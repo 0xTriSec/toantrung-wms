@@ -1,0 +1,1724 @@
+[
+  {
+    "code": "A100",
+    "name": "A100",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A200",
+    "name": "A200",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A2K",
+    "name": "Colorlight A2K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A35",
+    "name": "A35",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A4K",
+    "name": "Colorlight A4K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A500",
+    "name": "A500",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "A60",
+    "name": "A60",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "ALU-AC-IN",
+    "name": "Alu Alcorest trong nhà 3mmx0,10mm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "ALU-AC-OUT",
+    "name": "Alu Alcorest ngoài trời 3mmx0,21mm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "ALU-TC-IN",
+    "name": "Alu Triều Chen trong nhà 3mmx0,10mm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "ALU-TC-OUT",
+    "name": "Alu Triều Chen ngoài trời 3mmx0,20mm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "BUS-N",
+    "name": "Thanh đồng N, E (12P)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-5A-75E",
+    "name": "Card Colorlight 5A 75E",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-ACG7508",
+    "name": "Card Colorlight ACG7508",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-ACG7512",
+    "name": "Card Colorlight ACG7512",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-ACG7516",
+    "name": "Card Colorlight ACG7516",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-E120",
+    "name": "Card Colorlight E120",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-E320",
+    "name": "Card Colorlight E320",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-COL-E80",
+    "name": "Card Colorlight E80",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-G616",
+    "name": "Card KYSTAR G616",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-G628",
+    "name": "Card KYSTAR G628",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-KPB12",
+    "name": "Card KYSTAR KPB12",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-KR7512",
+    "name": "Card KYSTAR KR7512",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-KR7516",
+    "name": "Card KYSTAR KR7516",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "C-KYS-R12",
+    "name": "Card KYSTAR R12",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "CABINET",
+    "name": "CABINET",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X1120",
+    "name": "Cabinet_1280X1120",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X1280",
+    "name": "Cabinet_1280X1280",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X480",
+    "name": "Cabinet_1280x480",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X640",
+    "name": "Cabinet_1280x640",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X800",
+    "name": "Cabinet_1280X800",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-1280X960",
+    "name": "Cabinet_1280X960",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X1120",
+    "name": "Cabinet_640x1120",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X1280",
+    "name": "Cabinet_640x1280",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X480",
+    "name": "Cabinet_640x480",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X640",
+    "name": "Cabinet_640X640",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X800",
+    "name": "Cabinet_640x800",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-640X960",
+    "name": "Cabinet_640X960",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X1120",
+    "name": "Cabine_960X1120",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X1280",
+    "name": "Cabinet_960x1280",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X480",
+    "name": "Cabinet_960x480",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X640",
+    "name": "Cabinet_960x640",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X800",
+    "name": "Cabinet_960X800",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CB-960X960",
+    "name": "Cabinet_960x960",
+    "category": "Cabinet",
+    "unit": "Cái"
+  },
+  {
+    "code": "CT-3P12A",
+    "name": "Contactor 3P 12A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CT-3P18A",
+    "name": "Contactor 3P 18A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CT-3P32A",
+    "name": "Contactor 3P 32A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-2C-2.5",
+    "name": "CV 2x1Cx2.5mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-2C-4.0",
+    "name": "CV 2x1Cx4.0mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-2C-6.0",
+    "name": "CV 2x1Cx6.0mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-4C-2.5",
+    "name": "CV 4x1Cx2.5mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-4C-4.0",
+    "name": "CV 4x1Cx4.0mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-4C-6.0",
+    "name": "CV 4x1Cx6.0mm2",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-8C-2.5",
+    "name": "CV 8x1Cx2.5mm2 (2 đường nguồn)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-8C-2.5_2",
+    "name": "CV 8x1Cx2.5mm2 (2 đường nguồn)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-8C-4.0",
+    "name": "CV 8x1Cx4.0mm2 (2 đường nguồn)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-8C-4.0_2",
+    "name": "CV 8x1Cx4.0mm2 (2 đường nguồn)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV-8C-6.0",
+    "name": "CV 8x1Cx6.0mm2 (2 đường nguồn)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV2.5-840-G",
+    "name": "Dây CV2.5 dài 840mm - màu xanh",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV2.5-840-R",
+    "name": "Dây CV2.5 dài 840mm - màu đỏ",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "CV2.5-840-Y",
+    "name": "Dây CV2.5 dài 840mm - màu vàng",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DB-1100",
+    "name": "Dây bus 1.1 mét",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DB-1500",
+    "name": "Dây bus 1.5 mét",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DB-2000",
+    "name": "Dây bus 2 mét",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DC-5V-CARD-600",
+    "name": "Dây cấp nguồn 5V cho card (dây 1.5)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DC-5V-NGUON",
+    "name": "Dây câp nguồn 5V cho module nối dài",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DCARD-CABIN",
+    "name": "Đế card cabin",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DCARD-IN",
+    "name": "Đế card indoor",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DM-1000",
+    "name": "Dây mạng 1 mét",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DM-1500",
+    "name": "Dây mạng 1.5 mét",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DNDM",
+    "name": "Đầu nối dây mạng",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DNGUON-CABIN",
+    "name": "Đế nguồn cabin",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DOM-6P-30A",
+    "name": "Domino 6Pin 30A",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "DT-CAB-1500",
+    "name": "Dây nguồn thông cabin 1.5 mét (CVV3x2.5mm)",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "FC-KS-MFC630",
+    "name": "Card kystar MFC630",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "FC-LS-EX902D",
+    "name": "Card kystar EX902D",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "HOP-CARD",
+    "name": "Hộp card",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "HOP-ND",
+    "name": "Hộp nối dây",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "HOP-NG",
+    "name": "Hộp nguồn",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS12",
+    "name": "KLS12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS24",
+    "name": "KLS24",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS2C",
+    "name": "KLS2C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS4C",
+    "name": "KLS4C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS6C",
+    "name": "KLS6C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KLS8C",
+    "name": "KLS8C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP1",
+    "name": "KP1",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP2C",
+    "name": "KP2C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP2HC",
+    "name": "KP2HC",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP2K",
+    "name": "Kystar KP2K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP4HC",
+    "name": "KP4HC",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KP4K",
+    "name": "Kystar KP4K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "KPB12",
+    "name": "KPB12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "LS16",
+    "name": "LS16",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P1.25H",
+    "name": "Indoor P1.25H Hub 320",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P1.53H",
+    "name": "Indoor P1.53H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P1.8H",
+    "name": "Indoor P1.8 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P2.5H",
+    "name": "Indoor P2.5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P2H",
+    "name": "Indoor P2 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P3.0H",
+    "name": "Indoor P3.0 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P3H",
+    "name": "Indoor P3H(192x192)",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-P4M",
+    "name": "Indoor P4M",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-Q1.53R",
+    "name": "Indoor Q1.53 dẻo",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-Q2.5R",
+    "name": "Indoor P2.5 dẻo",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-I-Q2R",
+    "name": "Indoor Q2 dẻo",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-O-P2.5H",
+    "name": "Outdoor P2.5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-O-P3.0H",
+    "name": "Outdoor P3.0 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-O-P4H",
+    "name": "Outdoor P4 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-O-P5H",
+    "name": "Outdoor P5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-GK-O-P8H",
+    "name": "Outdoor P8 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P1.53P",
+    "name": "Module indoor P1.53 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P1.8P",
+    "name": "Module indoor P1.8P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P2.5P",
+    "name": "Module indoor P2.5P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P2P",
+    "name": "Module indoor P2 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P3.0P",
+    "name": "Module indoor P3.0 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P3P",
+    "name": "Module indoor P3 P (192X192)",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-I-P4P",
+    "name": "Module indoor P4 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-O-P3.0P",
+    "name": "Module outdoor P3.0 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-O-P4P",
+    "name": "Module outdoor P4 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LAM-O-P5P",
+    "name": "Module outdoor P5 P",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-LN-I-Q1.25GOB",
+    "name": "Module indoor Q1.25GOB",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q1.53H",
+    "name": "Indoor Q1.53 H- HUB 75",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q1.53H75",
+    "name": "Indoor Q1.53 H- HUB 75",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q1.8HR",
+    "name": "Indoor Q1.8 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q153H320",
+    "name": "Indoor Q1.53H 320",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q2.5H",
+    "name": "Indoor Q2.5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q2.5PRO",
+    "name": "Indoor Q2.5 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q2.6H",
+    "name": "Indoor q2.6H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q2H",
+    "name": "Indoor Q2 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q2PRO",
+    "name": "Indoor Q2 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q3.0H",
+    "name": "Indoor Q3.0 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q3.0PRO",
+    "name": "Indoor Q3.0PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q3.91",
+    "name": "Indoor Q3.91",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q3H",
+    "name": "Indoor Q3H(192x192)",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-Q3PRO",
+    "name": "Indoor Q3PRO(192x192)",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-R2.5H",
+    "name": "Indoor R2.5H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-I-RX2H",
+    "name": "Indoor RX2H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-P10FULL",
+    "name": "Outdoor P10 FULL",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-P10R",
+    "name": "Outdoor P10 R",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-P10RG",
+    "name": "Outdoor P10 RG",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q2.5H",
+    "name": "Outdoor Q2.5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q2.5PRO",
+    "name": "Outdoor Q2.5 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q3.0H",
+    "name": "Outdoor Q3.0 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q3.0PRO",
+    "name": "Outdoor Q3.0 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q3.91PRO",
+    "name": "Outdoor Q3.91 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q4H",
+    "name": "Outdoor Q4 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q4PRO",
+    "name": "Outdoor Q4 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q5H",
+    "name": "Outdoor Q5 H",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "M-QL-O-Q5PRO",
+    "name": "Outdoor Q5 PRO",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P0610K",
+    "name": "MCB 2P 6A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P1010K",
+    "name": "MCB 2P 10A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P1610K",
+    "name": "MCB 2P 16A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P2010K",
+    "name": "MCB 2P 20A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P2510K",
+    "name": "MCB 2P 25A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P3210K",
+    "name": "MCB 2P 32A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P4010K",
+    "name": "MCB 2P 40A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P5010K",
+    "name": "MCB 2P 50A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-2P6310K",
+    "name": "MCB 2P 63A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P1010K",
+    "name": "MCB 3P 10A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P1610K",
+    "name": "MCB 3P 16A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P2010K",
+    "name": "MCB 3P 20A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P2510K",
+    "name": "MCB 3P 25A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P3210K",
+    "name": "MCB 3P 32A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P4010K",
+    "name": "MCB 3P 40A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P5010K",
+    "name": "MCB 3P 50A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCB-3P6310K",
+    "name": "MCB 3P 63A 10kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P1515K",
+    "name": "MCCB 3P 15A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P1615K",
+    "name": "MCCB 3P 16A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P2015K",
+    "name": "MCCB 3P 20A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P2515K",
+    "name": "MCCB 3P 25A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P3015K",
+    "name": "MCCB 3P 30A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P4015K",
+    "name": "MCCB 3P 40A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P5015K",
+    "name": "MCCB 3P 50A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P6015K",
+    "name": "MCCB 3P 60A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "MCCB-3P7515K",
+    "name": "MCCB 3P 75A 15kA Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "N-CHAM",
+    "name": "Nam châm module",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "N-CL-A-350AK-5",
+    "name": "Nguồn CL 5V350W",
+    "category": "Nguồn",
+    "unit": "Cái"
+  },
+  {
+    "code": "N-MW-LRS-350-5",
+    "name": "Nguồn Meawell 5V350W",
+    "category": "Nguồn",
+    "unit": "Cái"
+  },
+  {
+    "code": "NC",
+    "name": "Nam châm card",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "N_Q1.8IGOB",
+    "name": "Indoor Q1.8GOB",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "N_Q2.6IGOB",
+    "name": "Indoor Q2.6GOB",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "N_QL-I-Q2GOB",
+    "name": "Indoor Q2GOB",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "N_QL-Q1.5IGOB",
+    "name": "Indoor Q1.5GOB",
+    "category": "Module",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-VX10",
+    "name": "Colorlight VX10",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X12",
+    "name": "Colorlight X12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X12M",
+    "name": "Colorlight X12M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X16E",
+    "name": "Colorlight X16E",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X20",
+    "name": "Colorlight X20",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X26M",
+    "name": "Colorlight X26M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X2M",
+    "name": "Colorlight X2M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X2S",
+    "name": "Colorlight X2S",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X40M",
+    "name": "Colorlight X40M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X4M",
+    "name": "Colorlight X4M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X4S",
+    "name": "Colorlight X4S",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X6",
+    "name": "Colorlight X6",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X7",
+    "name": "Colorlight X7",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-CL-X8M",
+    "name": "Colorlight X8M",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS12",
+    "name": "Kystar KLS12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS24",
+    "name": "Kystar KLS24",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS2C",
+    "name": "Kystar KLS2C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS4C",
+    "name": "Kystar KLS4C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS6C",
+    "name": "Kystar KLS6C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-KLS8C",
+    "name": "Kystar KLS8C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-LS16",
+    "name": "Kystar LS16",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-U1AU1S",
+    "name": "Kystar U1AU1S",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-U3PRO",
+    "name": "Kystar U3PRO",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OC-KS-U4",
+    "name": "Kystar U4",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A100",
+    "name": "Colorlight A100",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A200",
+    "name": "Colorlight A200",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A35",
+    "name": "Colorlight A35",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A500",
+    "name": "Colorlight A500",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A60",
+    "name": "Colorlight A60",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-CL-A800",
+    "name": "Colorlight A800",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-KS-KP1",
+    "name": "Kystar KP1",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-KS-KP2C",
+    "name": "Kystar K2C",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-KS-KP2HC",
+    "name": "Kystar KP2HC",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-KS-KP4HC",
+    "name": "Kystar KP4HC",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OF-KS-KPB12",
+    "name": "Kystar KPB12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "OL-3P13A",
+    "name": "Relay nhiệt 3P 13A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "OL-3P18A",
+    "name": "Relay nhiệt 3P 18A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "OL-3P25A",
+    "name": "Relay nhiệt 3P 25A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "OL-3P32A",
+    "name": "Relay nhiệt 3P 32A Schneider",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "PK-BN-NG",
+    "name": "bát nhựa gắn nguồn",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "PK-DR",
+    "name": "Dây rút",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "PK-NN-DC",
+    "name": "Núm nhựa đế card, xương cá",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "PK-VD-N",
+    "name": "Vít dù ngắn",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "RC-NV-MRV208",
+    "name": "Novastart MRV208",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "RC-NV-MRV316",
+    "name": "Novastart MRV316",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "RC-NV-MRV336",
+    "name": "Novastart MRV336",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "RC-NV-MRV366",
+    "name": "Novastart MRV366",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "SC-HD-HDT901",
+    "name": "HDT901",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "SC-KS-P2S",
+    "name": "Kystar P2S",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "SC-NV-MFN300",
+    "name": "Novastart  MFN300",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "SH3",
+    "name": "SH3",
+    "category": "Card",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-IN-302015",
+    "name": "Tủ điện trong nhà: 300x200x150mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-IN-403015",
+    "name": "Tủ điện trong nhà: 400x300x150mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-IN-504018",
+    "name": "Tủ điện trong nhà: 500x400x180mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-OUT-453020",
+    "name": "Tủ điện ngoài trời : 450x300x200mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-OUT-554020",
+    "name": "Tủ điện ngoài trời : 550x400x200mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TD-OUT-654020",
+    "name": "Tủ điện ngoài trời : 650x400x200mm",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "TM-24H-SEL",
+    "name": "Timer Selec 24H",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-CL-A2K",
+    "name": "Colorlight A2K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-CL-A4K",
+    "name": "Colorlight A4K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-CL-AX06",
+    "name": "Colorlight AX06",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-CL-AX08",
+    "name": "Colorlight AX08",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-KS-KP2K",
+    "name": "Kystart KP2K",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VP-KS-KP4K",
+    "name": "KP4k",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT001",
+    "name": "Sắt 20x40",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT002",
+    "name": "Sắt 20x20",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT003",
+    "name": "Sắt 30x60",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT004",
+    "name": "Tole ốp viền 1mm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT005",
+    "name": "Dây hàn mig, khí hàn",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT006",
+    "name": "Sơn tĩnh điện",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT007",
+    "name": "Pát L 15p",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT008",
+    "name": "Màn PE",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT009",
+    "name": "Tắc kê nhựa, vít gỗ",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT012",
+    "name": "Nhôm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT013",
+    "name": "Co nhôm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT014",
+    "name": "Ke góc vàng",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT015",
+    "name": "V nhôm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT016",
+    "name": "Vít dù ngắn",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT017",
+    "name": "Vít dù dài",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT018",
+    "name": "Ốc đen",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT019",
+    "name": "Sơn dặm",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT020",
+    "name": "Alu",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT021",
+    "name": "Phủ keo led",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT022",
+    "name": "Đục lỗ",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT023",
+    "name": "Keo silicon",
+    "category": "Vật tư cơ khí",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT025",
+    "name": "Quạt 5V (120x120) kèm nắp che chống nước",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT026",
+    "name": "Nắp che chống nước",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "VT027",
+    "name": "Quạt 5V (120x120) không kèm nắp che chống nước",
+    "category": "Vật tư điện",
+    "unit": "Cái"
+  },
+  {
+    "code": "VX10",
+    "name": "VX10",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VX20",
+    "name": "VX20",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "VX6",
+    "name": "VX6",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X12.",
+    "name": "X12",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X12M",
+    "name": "X12m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X16E",
+    "name": "X16E",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X20.",
+    "name": "X20",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X20M",
+    "name": "X20m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X26M",
+    "name": "X26m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X2M",
+    "name": "X2m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X2S",
+    "name": "X2s",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X40M",
+    "name": "X40m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X4M",
+    "name": "X4m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X4S",
+    "name": "X4s",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X6",
+    "name": "X6",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X7",
+    "name": "X7",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  },
+  {
+    "code": "X8M",
+    "name": "X8m",
+    "category": "Bộ xử lý",
+    "unit": "Cái"
+  }
+]
