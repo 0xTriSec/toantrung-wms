@@ -6,6 +6,7 @@ export interface AuthUser {
   username: string;
   fullName: string;
   role: string;
+  partnerId: string | null;
   permissions: string[];
   mustChangePassword: boolean;
 }

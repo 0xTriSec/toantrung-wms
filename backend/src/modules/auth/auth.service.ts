@@ -148,6 +148,7 @@ export class AuthService {
       username: account.username,
       fullName: account.fullName,
       role: account.role.code,
+      partnerId: account.partnerId,
       permissions: account.role.permissions.map((rp) => rp.permission.code),
       mustChangePassword: account.mustChangePassword,
     };
