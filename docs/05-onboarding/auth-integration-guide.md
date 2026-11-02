@@ -83,3 +83,33 @@ Tài khoản Kế toán tổng hợp đầu tiên ở production đọc từ `SE
 ## 5. Biến môi trường
 
 Xem `.env.example`. Các ngưỡng do IT quyết định, mặc định: access token 900 giây, phiên 8 giờ, mật khẩu tối thiểu 10 ký tự, đăng nhập sai 5 lần/15 phút, quên mật khẩu 5 lần/giờ/IP.
+
+Giới hạn đăng nhập gắn trực tiếp vào cấu hình qua `@Throttle` trong `auth.controller.ts`:
+`LOGIN_MAX_ATTEMPTS` + `LOGIN_WINDOW_MINUTES` cho `/auth/login`,
+`FORGOT_PASSWORD_MAX_PER_HOUR` cho `/auth/forgot-password`.
+`AuthThrottlerGuard` theo dõi theo `IP + username` ở login để tránh khóa chéo, các API khác theo IP.
+
+## 6. Xử lý lỗi chuẩn ở Frontend
+
+Dùng helper chung `src/features/auth/authErrors.ts`:
+`toApiError`, `authErrorMessage`, `isNetworkError`.
+`LoginPage`, `ForgotPasswordPage`, `ChangePasswordPage` đều dùng chung:
+429/`TOO_MANY_ATTEMPTS` → `Thử quá nhiều lần. Vui lòng đợi rồi thử lại.`,
+`ACCOUNT_LOCKED` → tài khoản bị khóa,
+`PASSWORD_CHANGE_REQUIRED` → phải đổi mật khẩu,
+mất mạng → `Không kết nối được máy chủ...`.
+`ChangePasswordPage` không tự xóa token/logout thủ công, chỉ gọi API rồi dùng `logout()` chung.
+
+## 7. Trạng thái tài khoản và mật khẩu tạm
+
+`AccountStatus` gồm `ACTIVE | LOCKED | DISABLED`.
+`DISABLED` giữ lại để ngừng sử dụng hẳn, không xóa cứng để giữ lịch sử.
+Cả `LOCKED` và `DISABLED` đều bị chặn ngay ở `JwtStrategy.validate` và khi đăng nhập trả `403 ACCOUNT_LOCKED`.
+`GET /users?status=` chỉ nhận 3 giá trị trên, sai trả `400 VALIDATION_ERROR`.
+Mật khẩu tạm khi duyệt reset dài tối thiểu 16 ký tự (`Tmp-` + 9 byte ngẫu nhiên, khoảng 72 bit entropy), chỉ hiển thị một lần.
+
+## 8. Kiểm thử đã có
+
+Backend unit: `password.util.spec`, `partner-scope.spec`, `auth.service.spec` (đổi mật khẩu), `jwt.strategy.spec` (đổi vai trò hiệu lực ngay, LOCKED/DISABLED bị từ chối).
+Backend E2E: `backend/test/auth.e2e-spec.ts` (login sai 401, login đúng + me, refresh xoay vòng + chống dùng lại, forgot-password 202 chung, status sai 400, đổi vai trò hiệu lực ngay).
+Frontend Vitest: `permissions.test.ts`, `authErrors.test.ts` (ánh xạ lỗi, lỗi mạng).
