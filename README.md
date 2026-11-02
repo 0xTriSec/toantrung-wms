@@ -22,34 +22,36 @@ Phạm vi bám theo tài liệu yêu cầu doanh nghiệp và sơ đồ BPMN AS-
 
 | Trạng thái | Ý nghĩa |
 |---|---|
-| Đã ghi nhận | Có trong yêu cầu do Kế toán kho cung cấp |
+| Đã ghi nhận | Có trong yêu cầu của Kế toán kho hoặc đã được BA xác nhận |
 | Theo AS-IS | Có trong BPMN hiện trạng, quy trình mới cần xác nhận lại |
 | Chờ xác nhận | Doanh nghiệp chưa chốt |
 | Đề xuất | Do nhóm đề xuất |
 
 | Module | Chức năng | Trạng thái |
 |---|---|---|
-| `auth`, `user-role` | Đăng nhập, phân quyền theo vai trò, quản lý người dùng | Đề xuất |
+| `auth`, `user-role` | Đăng nhập, phân quyền theo 5 vai trò, quản lý người dùng, quên mật khẩu (Kế toán tổng hợp duyệt cấp lại) | Đã ghi nhận |
 | `material-catalog` | Danh mục vật tư: mã SPCT, tên, chủng loại, đơn vị tính | Đã ghi nhận |
-| `material-catalog` | Quy tắc mã mới, hậu tố theo đợt nhập (ví dụ `N_ACG7512_1`) | Chờ xác nhận |
+| `material-catalog` | Mã vật tư không trùng, hậu tố theo đợt nhập khi giá thay đổi (ví dụ `N_ACG7512_1`), mong muốn sinh tự động | Đã ghi nhận |
+| `material-catalog` | Quy tắc sinh hậu tố cụ thể, nguồn mã SPCT theo hợp đồng | Chờ xác nhận |
 | `supplier`, `project-site` | Danh mục nhà cung cấp, công trình và đối tượng nhận | Đã ghi nhận |
 | `project-site` | Cách chuẩn hóa mã công trình | Chờ xác nhận |
 | `delivery-request` | Yêu cầu giao hàng gửi nhà cung cấp | Theo AS-IS |
 | `quality-inspection` | Kiểm tra chất lượng hàng hóa | Theo AS-IS |
 | `goods-receipt` | Tiếp nhận hàng, ghi mã lô, kiểm đếm theo phiếu giao hàng | Theo AS-IS |
 | `supplier-return` | Gửi lại hàng không đạt, nhận giao lại | Theo AS-IS |
-| `inbound-voucher` | Phiếu nhập: ngày, mã vật tư, số lượng, giá, nhà cung cấp, mã lô, công trình | Đã ghi nhận |
+| `inbound-voucher` | Phiếu nhập theo tiến trình (Vừa tạo đơn, Đang giao, Hoàn thành), trường dữ liệu theo `confirmed-business-rules.md` | Đã ghi nhận |
 | `outbound-voucher` | Phiếu xuất: ngày, mã vật tư, số lượng, đối tượng nhận, mã công trình | Đã ghi nhận |
-| `outbound-voucher` | Liên kết lệnh sản xuất đã duyệt với phiếu xuất | Chờ xác nhận |
+| `outbound-voucher` | Giám đốc duyệt lệnh xuất dựa trên hợp đồng, kho xác nhận xuất. Hai trường hợp: phiếu đã duyệt và phiếu do kế toán tự tạo | Đã ghi nhận |
+| `outbound-voucher` | Duyệt trong hệ thống hay ngoài hệ thống, người duyệt phiếu tự tạo | Chờ xác nhận |
 | `inventory-journal` | Nhật ký nhập – xuất chung, tự phân loại vào nhập kho và xuất kho, lọc theo thời gian, mã vật tư, lô, công trình | Đã ghi nhận |
 | `stock-card` | Thẻ kho từng mặt hàng: lịch sử nhập – xuất và tồn theo thời điểm | Đã ghi nhận |
 | `stock-report` | Báo cáo tồn vật tư theo mã vật tư và mã lô | Đã ghi nhận |
-| `stock-report` | Báo cáo tồn công cụ dụng cụ, tồn kho thu hồi | Chờ xác nhận |
+| `stock-report` | Báo cáo tồn công cụ dụng cụ, tồn kho thu hồi | Đã ghi nhận |
 | `stocktake` | Ghi nhận kiểm kê thực tế, đối chiếu và hiển thị chênh lệch | Đã ghi nhận |
-| `stocktake` | Quy trình xác nhận và xử lý chênh lệch | Chờ xác nhận |
-| `audit-log` | Lưu vết người thực hiện, xử lý sửa hoặc hủy giao dịch | Chờ xác nhận |
+| `stocktake` | Kế toán kho hoặc Kế toán tổng hợp xác nhận chênh lệch, Kế toán kho gửi yêu cầu Kế toán tổng hợp duyệt | Đã ghi nhận |
+| `audit-log` | Lưu vết người thực hiện, xử lý sửa hoặc hủy giao dịch | Đã ghi nhận |
 
-Giá vật tư và phương pháp tính giá trị tồn kho thuộc nhóm chờ xác nhận và chưa nằm trong phạm vi triển khai.
+Doanh nghiệp đã có công cụ tính giá (Fast). Cách hệ thống phối hợp với Fast (nhập giá hay tự tính giá xuất) chờ xác nhận, nên phần giá chưa nằm trong phạm vi triển khai đầu tiên.
 
 ### Nguyên tắc nghiệp vụ nhóm đề xuất
 
@@ -60,7 +62,8 @@ Các nguyên tắc dưới đây do nhóm đề xuất để thiết kế hệ t
 | Không cho xuất vượt số lượng tồn khả dụng | Đề xuất |
 | Phiếu xuất có trạng thái xử lý | Đề xuất |
 | Giao dịch đã ghi nhận phải có lịch sử thao tác | Đề xuất |
-| Điều chỉnh hoặc hủy giao dịch theo quy trình doanh nghiệp xác nhận | Chờ xác nhận |
+| Sửa, hủy giao dịch phải lưu vết người thực hiện | Đã ghi nhận |
+| Tồn kho cập nhật theo thời gian thực | Đã ghi nhận |
 | Số tồn kho phải đối chiếu được với các giao dịch nhập – xuất đã ghi nhận; điều chỉnh số tồn phải có căn cứ và lịch sử | Đề xuất |
 
 ### Phân biệt các module theo dõi
@@ -102,7 +105,7 @@ Người dùng (trình duyệt)
    Cơ sở dữ liệu
 ```
 
-Vai trò người dùng theo BPMN: Kế toán kho, Bộ phận kỹ thuật, Quản trị viên. Nhà cung cấp là bên ngoài, việc cho đăng nhập hệ thống hay không cần xác nhận.
+Hệ thống có 5 vai trò, mỗi tài khoản một vai trò: Kế toán kho, Kế toán tổng hợp, Giám đốc, Bộ phận kinh doanh (chỉ xem đơn xuất), Nhà cung cấp (mỗi nhà cung cấp một tài khoản, chỉ xem đơn của mình). Tài khoản do Kế toán tổng hợp tạo. Chi tiết tại `docs/02-design/authorization-matrix.md`.
 
 Chi tiết sơ đồ ERD và đặc tả API đặt tại `docs/02-design/`.
 
@@ -183,6 +186,7 @@ Hướng dẫn chi tiết (phiên bản công cụ, lệnh chạy) sẽ bổ sun
 | Sơ đồ BPMN AS-IS nhập kho | [bpmn-as-is-inbound.png](docs/01-business/bpmn-as-is-inbound.png) |
 | Câu hỏi cần xác nhận với doanh nghiệp | [open-questions.md](docs/01-business/open-questions.md) |
 | Sơ đồ BPMN bản gốc trên Drive | [Mở trên Google Drive](https://drive.google.com/file/d/1pXtCYsvHknKTlwvvfdyUg79PO0ahzynN/view?usp=sharing) |
+| Quy tắc nghiệp vụ đã xác nhận | [confirmed-business-rules.md](docs/01-business/confirmed-business-rules.md) |
 | Tài liệu BA (Google Docs) | [Mở tài liệu](https://docs.google.com/document/d/1-RlvbpUIdjlYWH6zTyZa-HpIxOToZ5ksbL4vJoAse7s/edit?tab=t.242tq6ghi5en) |
 
 ## 8. Quản lý công việc

@@ -1,0 +1,181 @@
+# Cơ sở dữ liệu Authentication
+
+Trạng thái: Bản nháp, đã cập nhật theo câu trả lời của BA. Tên model và cột dùng tiếng Anh, `snake_case` trong cơ sở dữ liệu. `partner_id` là Mã KH của đối tượng nhập (nhà cung cấp).
+
+## 1. Ai làm phần dữ liệu
+
+| Việc | Người phụ trách | Ghi chú |
+|---|---|---|
+| File `schema.prisma` duy nhất, vị trí, cấu hình Prisma, quy ước migration | Backend Lead | Chỉ một file, không để nhiều nơi cùng quản lý |
+| Các model Authentication (mục 2) và migration của chúng | Authentication | Đưa vào `schema.prisma` bằng Pull Request, Backend Lead duyệt |
+| Seed vai trò, quyền, tài khoản | Authentication | Chạy được lặp lại nhiều lần |
+| Bảng nghiệp vụ: danh mục vật tư, nhà cung cấp, công trình, lô, phiếu nhập, phiếu xuất, nhật ký | Backend (từng dev theo module) | Authentication không tạo bảng nghiệp vụ |
+| Bảng đối tượng nhập (nhà cung cấp, Mã KH) | Backend, module `supplier` | Authentication chỉ lưu `partner_id` tham chiếu tới bảng này |
+| Dữ liệu mẫu nghiệp vụ | Backend | Authentication không seed dữ liệu nghiệp vụ |
+
+## 2. Quan hệ
+
+```mermaid
+erDiagram
+  ROLE ||--o{ ACCOUNT : "gan cho"
+  ROLE ||--o{ ROLE_PERMISSION : "co"
+  PERMISSION ||--o{ ROLE_PERMISSION : "thuoc"
+  ACCOUNT ||--o{ SESSION : "co phien"
+  ACCOUNT ||--o{ PASSWORD_RESET_REQUEST : "gui yeu cau"
+  ACCOUNT ||--o{ AUTH_EVENT : "phat sinh"
+```
+
+Mỗi tài khoản có một vai trò (nhiều tài khoản, một vai trò).
+
+## 3. Prisma
+
+```prisma
+// Trạng thái tài khoản: ACTIVE đang hoạt động, LOCKED bị khóa, DISABLED ngừng sử dụng
+enum AccountStatus {
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+// Trạng thái yêu cầu cấp lại mật khẩu
+enum ResetRequestStatus {
+  PENDING   // chờ Kế toán tổng hợp xử lý
+  APPROVED  // đã duyệt và cấp mật khẩu tạm
+  REJECTED  // bị từ chối
+}
+
+// Vai trò, chỉ có 5 vai trò cố định, nạp bằng seed
+model Role {
+  id          String           @id @default(uuid())
+  code        String           @unique // ví dụ GENERAL_ACCOUNTANT
+  name        String
+  accounts    Account[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+// Quyền, mã theo dạng resource:action, ví dụ journal:cancel
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  resource    String
+  action      String
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+// Gán quyền cho vai trò
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// Tài khoản đăng nhập
+model Account {
+  id                 String               @id @default(uuid())
+  username           String               @unique // lưu chữ thường
+  passwordHash       String               @map("password_hash") // băm Argon2id
+  fullName           String               @map("full_name")
+  roleId             String               @map("role_id")
+  role               Role                 @relation(fields: [roleId], references: [id])
+  partnerId          String?              @unique @map("partner_id") // Mã KH, chỉ vai trò SUPPLIER, mỗi đối tượng một tài khoản
+  status             AccountStatus        @default(ACTIVE)
+  mustChangePassword Boolean              @default(true) @map("must_change_password")
+  lastLoginAt        DateTime?            @map("last_login_at")
+  createdById        String?              @map("created_by_id")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+  sessions           Session[]
+  resetRequests      PasswordResetRequest[]
+
+  @@index([roleId])
+  @@map("accounts")
+}
+
+// Phiên đăng nhập, mỗi dòng ứng với một refresh token
+model Session {
+  id               String    @id @default(uuid())
+  accountId        String    @map("account_id")
+  account          Account   @relation(fields: [accountId], references: [id])
+  refreshTokenHash String    @unique @map("refresh_token_hash") // chỉ lưu bản băm
+  familyId         String    @map("family_id") // nhóm token xoay vòng, dùng để phát hiện dùng lại
+  userAgent        String?   @map("user_agent")
+  ip               String?
+  createdAt        DateTime  @default(now()) @map("created_at") // thời điểm đăng nhập
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+
+  @@index([accountId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+// Yêu cầu cấp lại mật khẩu, do người quên mật khẩu gửi, Kế toán tổng hợp xử lý
+model PasswordResetRequest {
+  id           String             @id @default(uuid())
+  accountId    String             @map("account_id")
+  account      Account            @relation(fields: [accountId], references: [id])
+  status       ResetRequestStatus @default(PENDING)
+  requestedAt  DateTime           @default(now()) @map("requested_at")
+  requestIp    String?            @map("request_ip")
+  decidedById  String?            @map("decided_by_id")
+  decidedAt    DateTime?          @map("decided_at")
+  rejectReason String?            @map("reject_reason")
+  // Không lưu mật khẩu tạm. Mật khẩu tạm chỉ được băm vào accounts.password_hash
+
+  @@index([accountId, status])
+  @@index([status, requestedAt])
+  @@map("password_reset_requests")
+}
+
+// Sự kiện xác thực và quản lý tài khoản, bảng tạm cho đến khi module audit-log sẵn sàng
+model AuthEvent {
+  id                String   @id @default(uuid())
+  type              String   // LOGIN_SUCCESS, LOGIN_FAILED, LOGOUT, ACCOUNT_CREATED...
+  accountId         String?  @map("account_id")
+  usernameAttempted String?  @map("username_attempted")
+  ip                String?
+  userAgent         String?  @map("user_agent")
+  detail            Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([accountId, createdAt])
+  @@index([type, createdAt])
+  @@map("auth_events")
+}
+```
+
+Các loại sự kiện: `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ROLE_CHANGED`.
+
+Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_events` vào đó hay giữ riêng, tránh hai nơi cùng ghi một loại sự kiện.
+
+## 4. Ràng buộc
+
+| Ràng buộc | Cách thực thi |
+|---|---|
+| Tên đăng nhập duy nhất, không phân biệt hoa thường | Chuẩn hóa về chữ thường trước khi lưu, ràng buộc `UNIQUE` |
+| Mỗi nhà cung cấp một tài khoản | `partner_id` có ràng buộc `UNIQUE` (PostgreSQL cho phép nhiều giá trị rỗng, nên tài khoản không phải nhà cung cấp không bị ảnh hưởng) |
+| Vai trò `SUPPLIER` bắt buộc có `partner_id`, vai trò khác phải để trống | Kiểm tra ở service và thêm `CHECK` constraint bằng SQL trong migration |
+| Mỗi tài khoản chỉ có một yêu cầu cấp lại mật khẩu đang `PENDING` | Kiểm tra ở service. Có thể thêm chỉ mục duy nhất một phần bằng SQL trong migration |
+| Không xóa cứng tài khoản | Dùng `status = DISABLED`, giữ lịch sử |
+| Refresh token chỉ lưu bản băm | Lưu `refresh_token_hash`, không lưu token gốc |
+| Mật khẩu tạm không được lưu dạng đọc được | Chỉ băm vào `password_hash`, hiển thị một lần khi duyệt (xem câu hỏi 28) |
+| `partner_id` tham chiếu bảng đối tượng nhập | Thêm khóa ngoại khi module `supplier` có bảng, hiện để cột không ràng buộc |
+
+## 5. Dữ liệu khởi tạo (seed)
+
+| Dữ liệu | Nội dung |
+|---|---|
+| Role | 5 vai trò ở `authorization-matrix.md` |
+| Permission | 21 quyền ở `authorization-matrix.md` |
+| RolePermission | Gán theo ma trận |
+| Tài khoản đầu tiên | Một tài khoản Kế toán tổng hợp, tên đăng nhập và mật khẩu đọc từ biến môi trường, `must_change_password = true`. Seed từ chối chạy ở môi trường production nếu thiếu biến này |
+| Tài khoản thử (chỉ môi trường phát triển) | Mỗi vai trò một tài khoản. Riêng Nhà cung cấp có hai tài khoản thuộc hai `partner_id` khác nhau để kiểm thử việc cách ly dữ liệu |
