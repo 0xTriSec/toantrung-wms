@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Trạng thái tài khoản: ACTIVE đang hoạt động, LOCKED bị khóa, DISABLED ngừng sử dụng
+enum AccountStatus {
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+// Trạng thái yêu cầu cấp lại mật khẩu
+enum ResetRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Vai trò, chỉ có 5 vai trò cố định, nạp bằng seed
+model Role {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  name        String
+  accounts    Account[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+// Quyền, mã theo dạng resource:action, ví dụ journal:cancel
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  resource    String
+  action      String
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+// Gán quyền cho vai trò
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// Tài khoản đăng nhập
+model Account {
+  id                 String        @id @default(uuid())
+  username           String        @unique
+  passwordHash       String        @map("password_hash")
+  fullName           String        @map("full_name")
+  roleId             String        @map("role_id")
+  role               Role          @relation(fields: [roleId], references: [id])
+  partnerId          String?       @unique @map("partner_id")
+  status             AccountStatus @default(ACTIVE)
+  mustChangePassword Boolean       @default(true) @map("must_change_password")
+  lastLoginAt        DateTime?     @map("last_login_at")
+  createdById        String?       @map("created_by_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+  sessions           Session[]
+  resetRequests      PasswordResetRequest[]
+
+  @@index([roleId])
+  @@map("accounts")
+}
+
+// Phiên đăng nhập, mỗi dòng ứng với một refresh token
+model Session {
+  id               String    @id @default(uuid())
+  accountId        String    @map("account_id")
+  account          Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  familyId         String    @map("family_id")
+  userAgent        String?   @map("user_agent")
+  ip               String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+
+  @@index([accountId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+// Yêu cầu cấp lại mật khẩu
+model PasswordResetRequest {
+  id           String             @id @default(uuid())
+  accountId    String             @map("account_id")
+  account      Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  status       ResetRequestStatus @default(PENDING)
+  requestedAt  DateTime           @default(now()) @map("requested_at")
+  requestIp    String?            @map("request_ip")
+  decidedById  String?            @map("decided_by_id")
+  decidedAt    DateTime?          @map("decided_at")
+  rejectReason String?            @map("reject_reason")
+
+  @@index([accountId, status])
+  @@index([status, requestedAt])
+  @@map("password_reset_requests")
+}
+
+// Sự kiện xác thực và quản lý tài khoản
+model AuthEvent {
+  id                String   @id @default(uuid())
+  type              String
+  accountId         String?  @map("account_id")
+  usernameAttempted String?  @map("username_attempted")
+  ip                String?
+  userAgent         String?  @map("user_agent")
+  detail            Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([accountId, createdAt])
+  @@index([type, createdAt])
+  @@map("auth_events")
+}
