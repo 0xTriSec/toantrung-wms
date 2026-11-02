@@ -113,3 +113,37 @@ Mật khẩu tạm khi duyệt reset dài tối thiểu 16 ký tự (`Tmp-` + 9 
 Backend unit: `password.util.spec`, `partner-scope.spec`, `auth.service.spec` (đổi mật khẩu), `jwt.strategy.spec` (đổi vai trò hiệu lực ngay, LOCKED/DISABLED bị từ chối).
 Backend E2E: `backend/test/auth.e2e-spec.ts` (login sai 401, login đúng + me, refresh xoay vòng + chống dùng lại, forgot-password 202 chung, status sai 400, đổi vai trò hiệu lực ngay).
 Frontend Vitest: `permissions.test.ts`, `authErrors.test.ts` (ánh xạ lỗi, lỗi mạng).
+
+## 9. Bảng phân quyền chuẩn (5 vai trò x 21 quyền)
+
+Nguồn sự thật: `docs/02-design/authorization-matrix.md` và `backend/prisma/seed.ts` (biến `MATRIX`).
+Ký hiệu: `Có` = được phép, `—` = không được phép.
+
+| # | Chức năng | Permission | Kế toán kho | Kế toán tổng hợp | Giám đốc | Kinh doanh | Nhà cung cấp |
+|---|---|---|---|---|---|---|---|
+| 1 | Xem danh mục vật tư, lô, thành phẩm | `catalog:view` | Có | Có | — | — | — |
+| 2 | Thêm, sửa, xóa danh mục | `catalog:manage` | Có | Có | — | — | — |
+| 3 | Tạo đơn nhập, ghi nhập, cập nhật trạng thái | `inbound:manage` | Có | Có | — | — | — |
+| 4 | Xem đơn và phiếu xuất | `outbound:view` | Có | Có | Có | Có | — |
+| 5 | Tạo phiếu xuất (tự tạo) | `outbound:create` | Có | Có | — | — | — |
+| 6 | Xác nhận xuất kho | `outbound:confirm` | Có | Có | — | — | — |
+| 7 | Duyệt lệnh xuất | `outbound:approve` | — | — | Có | — | — |
+| 8 | Xem và tra cứu nhật ký | `journal:view` | Có | Có | — | — | — |
+| 9 | Sửa dòng nhật ký | `journal:update` | — | Có | — | — | — |
+| 10 | Hủy dòng nhật ký | `journal:cancel` | — | Có | — | — | — |
+| 11 | Xem lịch sử thay đổi | `history:view` | — | Có | — | — | — |
+| 12 | Xem tồn kho, thẻ kho | `stock:view` | Có | Có | Có | — | — |
+| 13 | Nhập thực kiểm, xác nhận chênh lệch | `stocktake:manage` | Có | Có | — | — | — |
+| 14 | Duyệt chênh lệch kiểm kê | `stocktake:approve` | — | Có | — | — | — |
+| 15 | Quản lý vật tư thu hồi | `recovery:manage` | Có | Có | — | — | — |
+| 16 | Quản lý công cụ dụng cụ | `ccdc:manage` | Có | Có | — | — | — |
+| 17 | Điều chỉnh giá | `costing:adjust` | — | Có | — | — | — |
+| 18 | Xem đơn nhập của chính mình | `supplier-order:view-own` | — | — | — | — | Có |
+| 19 | Xuất báo cáo Excel | `report:export` | Có | Có | Có | — | — |
+| 20 | Quản lý tài khoản | `user:manage` | — | Có | — | — | — |
+| 21 | Hỏi đáp AI | `ai:use` | Có | Có | — | — | — |
+
+Ghi chú:
+- Kế toán tổng hợp có toàn bộ quyền của Kế toán kho, cộng thêm `journal:update`, `journal:cancel`, `history:view`, `stocktake:approve`, `costing:adjust`, `user:manage`.
+- Giám đốc chỉ có 4 quyền: `outbound:view`, `outbound:approve`, `stock:view`, `report:export`. Mọi endpoint ghi, sửa, hủy khác đều trả 403.
+- Kinh doanh chỉ có `outbound:view`. Nhà cung cấp chỉ có `supplier-order:view-own` và bị lọc bắt buộc theo `partnerId` qua `partnerScope(user)`.
