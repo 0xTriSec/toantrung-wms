@@ -7,9 +7,6 @@ import { getJwtSecret } from '../config/configuration';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  private permCache = new Map<string, { permissions: string[]; at: number }>();
-  private readonly CACHE_TTL_MS = 60 * 1000;
-
   constructor(
     private config: ConfigService,
     private prisma: PrismaService,
@@ -30,18 +27,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!account || account.status !== 'ACTIVE') {
       return null;
     }
-    // MUST_CHANGE check handled by interceptor/guard at controller level; expose flag
-    let permissions: string[] | undefined;
-    const cached = this.permCache.get(account.roleId);
-    if (cached && Date.now() - cached.at < this.CACHE_TTL_MS) {
-      permissions = cached.permissions;
-    } else {
-      permissions = account.role.permissions.map((rp) => rp.permission.code);
-      this.permCache.set(account.roleId, { permissions, at: Date.now() });
-    }
+    // Đọc quyền trực tiếp từ DB mỗi lần để đổi vai trò có hiệu lực ngay,
+    // không dùng cache (tránh trễ 60 giây khi đổi vai trò hoặc ma trận quyền).
+    const permissions = account.role.permissions.map((rp) => rp.permission.code);
     return {
       id: account.id,
       username: account.username,
+      fullName: account.fullName,
       role: account.role.code,
       partnerId: account.partnerId,
       permissions,
@@ -49,8 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     };
   }
 
-  clearCache(roleId?: string) {
-    if (roleId) this.permCache.delete(roleId);
-    else this.permCache.clear();
+  clearCache() {
+    // Giữ lại để tương thích: trước đây có cache theo roleId, nay đã đọc trực tiếp từ DB.
   }
 }

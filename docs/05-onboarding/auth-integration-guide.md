@@ -1,0 +1,85 @@
+# Hướng dẫn tích hợp Authentication
+
+Dành cho Backend và Frontend các module khác. Chi tiết API xem `docs/02-design/api-spec/auth-api.md`.
+
+## 1. Backend dùng guard thế nào
+
+Mặc định mọi endpoint đều phải đăng nhập (`JwtAuthGuard` toàn cục).
+
+```ts
+// Endpoint công khai duy nhất mới thêm @Public()
+@Public()
+@Get('public-stuff')
+findPublic() { ... }
+
+// Endpoint cần quyền: thêm @RequirePermissions
+@RequirePermissions('journal:cancel')
+@Delete('journal/:id')
+cancelJournal(@CurrentUser() user: AuthUser) { ... }
+
+// Lấy người dùng hiện tại
+@Get('me-stuff')
+myStuff(@CurrentUser() user: AuthUser) {
+  // user = { id, username, fullName, role, partnerId, permissions, mustChangePassword }
+}
+```
+
+Quy tắc:
+- Kiểm tra quyền luôn ở backend, không tin frontend.
+- Tài khoản bị khóa (`LOCKED`/`DISABLED`) mất quyền ngay ở lần request tiếp theo (kiểm tra trong `JwtStrategy.validate`).
+- Đổi vai trò có hiệu lực ngay (quyền đọc trực tiếp từ DB trong `JwtStrategy.validate`, không cache; đổi vai trò đồng thời thu hồi mọi phiên trong `UserRoleService.updateUser`).
+- Tài khoản có `mustChangePassword = true` chỉ được gọi `/auth/me`, `/auth/change-password`, `/auth/logout`, `/auth/refresh` (do `MustChangePasswordGuard` chặn, trả `403 PASSWORD_CHANGE_REQUIRED`).
+
+## 2. Bộ lọc nhà cung cấp (bắt buộc)
+
+Module nào truy vấn dữ liệu của nhà cung cấp phải dùng helper `partnerScope(user)`:
+
+```ts
+import { partnerScope } from 'src/common/partner-scope';
+
+const scope = partnerScope(user); // SUPPLIER -> { partnerId }, vai trò khác -> {}
+// Dùng scope.partnerId để lọc WHERE, không lấy partnerId từ query/body client
+```
+
+Ví dụ kiểm thử đã chứng minh nhà cung cấp A (`KH0012`) không đọc được dữ liệu của B (`KH0034`): xem `src/common/partner-scope.spec.ts`.
+
+## 3. Frontend dùng quyền thế nào
+
+```tsx
+import { useAuth, usePermission } from '@/features/auth/AuthContext';
+import { RequirePermission } from '@/features/auth/guards';
+
+function Menu() {
+  const { user } = useAuth();
+  const canManageUser = usePermission('user:manage');
+  // Menu chỉ hiện mục user:manage khi có quyền
+}
+
+<RequirePermission code="user:manage">
+  <UserListPage />
+</RequirePermission>
+```
+
+- Access token chỉ giữ trong bộ nhớ (`services/api.ts`), không lưu `localStorage`.
+- Khi tải lại trang, gọi `refreshMe()` (refresh rồi `GET /auth/me`) để dựng lại user và menu.
+- Khi gặp 401, lớp `api` tự gọi `/auth/refresh` đúng 1 lần, nhiều request đồng thời dùng chung 1 lần refresh; thất bại thì về `/login`.
+- Liên kết "Quên mật khẩu" ở trang đăng nhập luôn hiện thông báo chung, không lộ tài khoản có tồn tại hay không.
+
+## 4. Tài khoản thử (môi trường phát triển)
+
+Seed ở `backend/prisma/seed.ts` (mật khẩu dev `Password123`, không dùng ở production):
+
+| Tên đăng nhập | Vai trò | Ghi chú |
+|---|---|---|
+| `ketoankho01` | WAREHOUSE_ACCOUNTANT | Kế toán kho |
+| `ketoantonghop01` | GENERAL_ACCOUNTANT | Kế toán tổng hợp, có `user:manage` |
+| `giamdoc01` | DIRECTOR | Duyệt lệnh xuất |
+| `kinhdoanh01` | SALES | Chỉ xem đơn xuất |
+| `ncc-abc01` | SUPPLIER | Mã KH `KH0012` |
+| `ncc-xyz01` | SUPPLIER | Mã KH `KH0034`, dùng để kiểm tra cách ly dữ liệu |
+
+Tài khoản Kế toán tổng hợp đầu tiên ở production đọc từ `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD`, bắt buộc đổi mật khẩu ở lần đăng nhập đầu.
+
+## 5. Biến môi trường
+
+Xem `.env.example`. Các ngưỡng do IT quyết định, mặc định: access token 900 giây, phiên 8 giờ, mật khẩu tối thiểu 10 ký tự, đăng nhập sai 5 lần/15 phút, quên mật khẩu 5 lần/giờ/IP.
