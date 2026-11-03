@@ -22,7 +22,7 @@ async function bootstrap() {
   app.useGlobalFilters(new GlobalHttpExceptionFilter());
 
   const config = new DocumentBuilder()
-    .setTitle('Toan Trung WMS - Auth API')
+    .setTitle('Toan Trung WMS API')
     .setVersion('0.1.0')
     .addBearerAuth()
     .build();
