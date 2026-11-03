@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
-import configuration, { validateEnvironment } from './config/configuration';
+import configuration from './config/configuration';
 import { AuthThrottlerGuard } from './common/auth-throttler.guard';
 import { PrismaModule } from './common/prisma.module';
 import { JwtStrategy } from './common/jwt.strategy';
@@ -14,12 +14,7 @@ import { UserRoleModule } from './modules/user-role/user-role.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      envFilePath: ['../.env', '.env'],
-      load: [configuration],
-      validate: validateEnvironment,
-    }),
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     ThrottlerModule.forRootAsync({
       useFactory: () => ({
         throttlers: [{ name: 'default', limit: 100, ttl: 60 * 1000 }],
