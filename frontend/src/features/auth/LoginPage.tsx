@@ -3,6 +3,7 @@ import { Form, Input, Button, Card, Typography, Alert } from 'antd';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { toApiError, authErrorMessage, isNetworkError, networkMessage } from './authErrors';
+import { ROUTES } from '../../routes/paths';
 
 const { Title } = Typography;
 
@@ -17,8 +18,8 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const user = await login(v.username.trim(), v.password);
-      if (user.mustChangePassword) nav('/doi-mat-khau');
-      else nav('/');
+      if (user.mustChangePassword) nav(ROUTES.changePassword);
+      else nav(ROUTES.dashboard);
     } catch (e: unknown) {
       if (isNetworkError(e)) {
         setErr(networkMessage());
@@ -45,7 +46,7 @@ export default function LoginPage() {
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={loading}>Đăng nhập</Button>
         </Form>
-        <div style={{ marginTop: 12 }}><Link to="/quen-mat-khau">Quên mật khẩu</Link></div>
+        <div style={{ marginTop: 12 }}><Link to={ROUTES.forgotPassword}>Quên mật khẩu</Link></div>
       </Card>
     </div>
   );
