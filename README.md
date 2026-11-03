@@ -187,11 +187,6 @@ Hướng dẫn chi tiết (phiên bản công cụ, lệnh chạy) sẽ bổ sun
 | Câu hỏi cần xác nhận với doanh nghiệp | [open-questions.md](docs/01-business/open-questions.md) |
 | Sơ đồ BPMN bản gốc trên Drive | [Mở trên Google Drive](https://drive.google.com/file/d/1pXtCYsvHknKTlwvvfdyUg79PO0ahzynN/view?usp=sharing) |
 | Quy tắc nghiệp vụ đã xác nhận | [confirmed-business-rules.md](docs/01-business/confirmed-business-rules.md) |
-| Backend Common conventions | [common-module-guide.md](docs/02-design/backend/common-module-guide.md) |
-| Backend environment configuration | [configuration-guide.md](docs/02-design/backend/configuration-guide.md) |
-| Inventory Core design | [inventory-core-design.md](docs/02-design/backend/inventory-core-design.md) |
-| Authentication integration | [auth-integration-guide.md](docs/02-design/backend/auth-integration-guide.md) |
-| Backend module integration | [backend-integration-guide.md](docs/02-design/backend/backend-integration-guide.md) |
 | Tài liệu BA (Google Docs) | [Mở tài liệu](https://docs.google.com/document/d/1-RlvbpUIdjlYWH6zTyZa-HpIxOToZ5ksbL4vJoAse7s/edit?tab=t.242tq6ghi5en) |
 
 ## 8. Quản lý công việc
