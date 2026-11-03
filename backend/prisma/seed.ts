@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { seedMasterData } from './master-data.seed';
 
 const prisma = new PrismaClient();
 
@@ -90,6 +91,7 @@ async function main() {
   }
 
   if (process.env.NODE_ENV !== 'production') {
+    await seedMasterData(prisma);
     const devAccounts = [
       { username: 'ketoankho01', fullName: 'Kế toán kho 01', roleCode: 'WAREHOUSE_ACCOUNTANT', partnerId: null },
       { username: 'ketoantonghop01', fullName: 'Kế toán tổng hợp 01', roleCode: 'GENERAL_ACCOUNTANT', partnerId: null },
