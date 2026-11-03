@@ -9,8 +9,6 @@ dist/
 build/
 target/
 *.log
-**/coverage/
-*.tsbuildinfo
 
 # IDE / OS
 .vscode/
