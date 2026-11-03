@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from './AuthContext';
 import { toApiError, authErrorMessage, isNetworkError, networkMessage } from './authErrors';
+import { ROUTES } from '../../routes/paths';
 
 export default function ChangePasswordPage() {
   const nav = useNavigate();
@@ -16,7 +17,7 @@ export default function ChangePasswordPage() {
     try {
       await api.post('/auth/change-password', v);
       await logout();
-      nav('/login');
+      nav(ROUTES.login);
     } catch (e: unknown) {
       if (isNetworkError(e)) {
         setErr(networkMessage());
