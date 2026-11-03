@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "outDir": "dist",
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": [
+    "*.ts",
+    "inbound-service.js",
+    "validation.js"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules"
+  ]
+}
