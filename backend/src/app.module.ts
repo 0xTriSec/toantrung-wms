@@ -11,6 +11,9 @@ import { PermissionsGuard } from './common/permissions.guard';
 import { MustChangePasswordGuard } from './common/must-change-password.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserRoleModule } from './modules/user-role/user-role.module';
+import { MaterialCatalogModule } from './modules/material-catalog/material-catalog.module';
+import { SupplierModule } from './modules/supplier/supplier.module';
+import { ProjectSiteModule } from './modules/project-site/project-site.module';
 
 @Module({
   imports: [
@@ -24,6 +27,9 @@ import { UserRoleModule } from './modules/user-role/user-role.module';
     PrismaModule,
     AuthModule,
     UserRoleModule,
+    MaterialCatalogModule,
+    SupplierModule,
+    ProjectSiteModule,
   ],
   providers: [
     JwtStrategy,
