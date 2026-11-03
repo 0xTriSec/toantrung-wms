@@ -154,7 +154,7 @@ model AuthEvent {
   @@map("auth_events")
 }
 
-=======
+
 model Material {
   id                   BigInt                  @id @default(autoincrement())
   materialCode         String                  @unique @map("material_code") @db.VarChar(50)
@@ -457,5 +457,5 @@ model ProjectMaterialCard {
   batch                  Batch?   @relation(fields: [batchId], references: [id])
 
   @@map("project_material_cards")
->>>>>>> 82cfe39 (create model prisma)
+
 }
