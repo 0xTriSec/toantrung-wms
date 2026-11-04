@@ -1,8 +1,8 @@
 -- CreateTable: stock_take_notes
 CREATE TABLE "stock_take_notes" (
-    "id" BIGSERIAL NOT NULL,
+    "id" TEXT NOT NULL,
     "stock_take_number" VARCHAR(50) NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "warehouse_id" TEXT NOT NULL,
     "stock_take_period" VARCHAR(50) NOT NULL,
     "stock_take_date" DATE NOT NULL,
     "stock_taker_id" TEXT NOT NULL,
@@ -16,10 +16,10 @@ CREATE TABLE "stock_take_notes" (
 
 -- CreateTable: stock_take_details
 CREATE TABLE "stock_take_details" (
-    "id" BIGSERIAL NOT NULL,
-    "stock_take_id" BIGINT NOT NULL,
+    "id" TEXT NOT NULL,
+    "stock_take_id" TEXT NOT NULL,
     "material_code" VARCHAR(50) NOT NULL,
-    "batch_id" BIGINT,
+    "batch_id" TEXT,
     "system_quantity" DECIMAL(18,3) NOT NULL,
     "actual_quantity" DECIMAL(18,3) NOT NULL,
     "discrepancy_quantity" DECIMAL(18,3),
@@ -31,10 +31,10 @@ CREATE TABLE "stock_take_details" (
 
 -- CreateTable: inventories
 CREATE TABLE "inventories" (
-    "id" BIGSERIAL NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "id" TEXT NOT NULL,
+    "warehouse_id" TEXT NOT NULL,
     "material_code" VARCHAR(50) NOT NULL,
-    "batch_id" BIGINT,
+    "batch_id" TEXT,
     "opening_stock" DECIMAL(18,3) DEFAULT 0,
     "total_imported" DECIMAL(18,3) DEFAULT 0,
     "total_exported" DECIMAL(18,3) DEFAULT 0,
@@ -46,15 +46,15 @@ CREATE TABLE "inventories" (
 
 -- CreateTable: inventory_transactions
 CREATE TABLE "inventory_transactions" (
-    "id" BIGSERIAL NOT NULL,
-    "receipt_id" BIGINT,
-    "issue_id" BIGINT,
-    "return_id" BIGINT,
+    "id" TEXT NOT NULL,
+    "receipt_id" TEXT,
+    "issue_id" TEXT,
+    "return_id" TEXT,
     "transaction_type" VARCHAR(20) NOT NULL,
-    "warehouse_id" BIGINT NOT NULL,
+    "warehouse_id" TEXT NOT NULL,
     "material_code" VARCHAR(50) NOT NULL,
-    "batch_id" BIGINT,
-    "project_id" BIGINT,
+    "batch_id" TEXT,
+    "project_id" TEXT,
     "quantity" DECIMAL(18,3) NOT NULL,
     "unit_price" DECIMAL(18,2) DEFAULT 0,
     "total_amount" DECIMAL(18,2) DEFAULT 0,
@@ -66,10 +66,10 @@ CREATE TABLE "inventory_transactions" (
 
 -- CreateTable: project_material_cards
 CREATE TABLE "project_material_cards" (
-    "id" BIGSERIAL NOT NULL,
-    "project_id" BIGINT,
+    "id" TEXT NOT NULL,
+    "project_id" TEXT,
     "material_code" VARCHAR(50) NOT NULL,
-    "batch_id" BIGINT,
+    "batch_id" TEXT,
     "total_issued_quantity" DECIMAL(18,3) NOT NULL DEFAULT 0,
     "total_returned_quantity" DECIMAL(18,3) NOT NULL DEFAULT 0,
     "net_used_quantity" DECIMAL(18,3),
@@ -101,7 +101,7 @@ ALTER TABLE "stock_take_details" ADD CONSTRAINT "stock_take_details_stock_take_i
     FOREIGN KEY ("stock_take_id") REFERENCES "stock_take_notes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "stock_take_details" ADD CONSTRAINT "stock_take_details_material_code_fkey"
-    FOREIGN KEY ("material_code") REFERENCES "wms_materials"("material_code") ON DELETE RESTRICT ON UPDATE CASCADE;
+    FOREIGN KEY ("material_code") REFERENCES "materials"("code") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "stock_take_details" ADD CONSTRAINT "stock_take_details_batch_id_fkey"
     FOREIGN KEY ("batch_id") REFERENCES "batches"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -110,7 +110,7 @@ ALTER TABLE "inventories" ADD CONSTRAINT "inventories_warehouse_id_fkey"
     FOREIGN KEY ("warehouse_id") REFERENCES "warehouses"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "inventories" ADD CONSTRAINT "inventories_material_code_fkey"
-    FOREIGN KEY ("material_code") REFERENCES "wms_materials"("material_code") ON DELETE RESTRICT ON UPDATE CASCADE;
+    FOREIGN KEY ("material_code") REFERENCES "materials"("code") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "inventories" ADD CONSTRAINT "inventories_batch_id_fkey"
     FOREIGN KEY ("batch_id") REFERENCES "batches"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -128,22 +128,22 @@ ALTER TABLE "inventory_transactions" ADD CONSTRAINT "inventory_transactions_ware
     FOREIGN KEY ("warehouse_id") REFERENCES "warehouses"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "inventory_transactions" ADD CONSTRAINT "inventory_transactions_material_code_fkey"
-    FOREIGN KEY ("material_code") REFERENCES "wms_materials"("material_code") ON DELETE RESTRICT ON UPDATE CASCADE;
+    FOREIGN KEY ("material_code") REFERENCES "materials"("code") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "inventory_transactions" ADD CONSTRAINT "inventory_transactions_batch_id_fkey"
     FOREIGN KEY ("batch_id") REFERENCES "batches"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE "inventory_transactions" ADD CONSTRAINT "inventory_transactions_project_id_fkey"
-    FOREIGN KEY ("project_id") REFERENCES "projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    FOREIGN KEY ("project_id") REFERENCES "project_sites"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE "inventory_transactions" ADD CONSTRAINT "inventory_transactions_performed_by_id_fkey"
     FOREIGN KEY ("performed_by_id") REFERENCES "accounts"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "project_material_cards" ADD CONSTRAINT "project_material_cards_project_id_fkey"
-    FOREIGN KEY ("project_id") REFERENCES "projects"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+    FOREIGN KEY ("project_id") REFERENCES "project_sites"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE "project_material_cards" ADD CONSTRAINT "project_material_cards_material_code_fkey"
-    FOREIGN KEY ("material_code") REFERENCES "wms_materials"("material_code") ON DELETE RESTRICT ON UPDATE CASCADE;
+    FOREIGN KEY ("material_code") REFERENCES "materials"("code") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "project_material_cards" ADD CONSTRAINT "project_material_cards_batch_id_fkey"
     FOREIGN KEY ("batch_id") REFERENCES "batches"("id") ON DELETE SET NULL ON UPDATE CASCADE;
