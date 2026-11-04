@@ -15,7 +15,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: getJwtSecret(config),
+      // Ghim thuật toán, chống downgrade sang none
       algorithms: ['HS256'],
+      issuer: config.get<string>('jwtIssuer') ?? 'toantrung-wms-auth',
+      audience: config.get<string>('jwtAudience') ?? 'toantrung-wms-fe',
     });
   }
 
