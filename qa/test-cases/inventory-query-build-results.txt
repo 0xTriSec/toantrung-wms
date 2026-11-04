@@ -1,0 +1,32 @@
+PS> npm.cmd run build
+
+> toantrung-wms-backend@0.1.0 build
+> nest build
+
+Exit code: 0
+
+PS> npm.cmd test -- --runInBand
+
+> toantrung-wms-backend@0.1.0 test
+> jest --runInBand
+
+PASS src/modules/supplier/supplier.service.spec.ts
+PASS src/modules/material-catalog/material-catalog.service.spec.ts
+PASS src/common/catalog.dto.spec.ts
+PASS src/modules/project-site/project-site.service.spec.ts
+PASS src/modules/auth/auth.service.spec.ts
+PASS src/common/jwt.strategy.spec.ts
+PASS src/common/partner-scope.spec.ts
+PASS src/common/password.util.spec.ts
+PASS src/modules/inventory-journal/inventory-query.service.spec.ts
+PASS src/modules/inventory-journal/inventory-query.http.spec.ts
+
+Test Suites: 10 passed, 10 total
+Tests:       77 passed, 77 total
+Snapshots:   0 total
+Time:        13.46 s, estimated 14 s
+Ran all test suites.
+Exit code: 0
+
+PS> npm.cmd exec -- eslint src/modules/inventory-journal src/modules/stock-card src/modules/stock-report
+Exit code: 0
