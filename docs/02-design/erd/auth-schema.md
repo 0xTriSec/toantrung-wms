@@ -6,7 +6,7 @@ Trạng thái: Bản nháp, đã cập nhật theo câu trả lời của BA. T�
 
 | Việc | Người phụ trách | Ghi chú |
 |---|---|---|
-| File `schema.prisma` duy nhất, vị trí, cấu hình Prisma, quy ước migration | Backend Lead | Chỉ một file, không để nhiều nơi cùng quản lý |
+| File `backend/prisma/schema.prisma` duy nhất, vị trí, cấu hình Prisma, quy ước migration | Backend Lead | Chỉ một file tại `backend/prisma/`, migration tại `backend/prisma/migrations/`, không để nhiều nơi cùng quản lý |
 | Các model Authentication (mục 2) và migration của chúng | Authentication | Đưa vào `schema.prisma` bằng Pull Request, Backend Lead duyệt |
 | Seed vai trò, quyền, tài khoản | Authentication | Chạy được lặp lại nhiều lần |
 | Bảng nghiệp vụ: danh mục vật tư, nhà cung cấp, công trình, lô, phiếu nhập, phiếu xuất, nhật ký | Backend (từng dev theo module) | Authentication không tạo bảng nghiệp vụ |
@@ -89,6 +89,7 @@ model Account {
   partnerId          String?              @unique @map("partner_id") // Mã KH, chỉ vai trò SUPPLIER, mỗi đối tượng một tài khoản
   status             AccountStatus        @default(ACTIVE)
   mustChangePassword Boolean              @default(true) @map("must_change_password")
+  tempPasswordExpiresAt DateTime?        @map("temp_password_expires_at") // hạn dùng của mật khẩu tạm, trống nếu là mật khẩu thường
   lastLoginAt        DateTime?            @map("last_login_at")
   createdById        String?              @map("created_by_id")
   createdAt          DateTime             @default(now()) @map("created_at")
@@ -112,6 +113,7 @@ model Session {
   createdAt        DateTime  @default(now()) @map("created_at") // thời điểm đăng nhập
   expiresAt        DateTime  @map("expires_at")
   revokedAt        DateTime? @map("revoked_at")
+  rotatedAt        DateTime? @map("rotated_at") // thời điểm token này được thay bằng token mới, dùng cho khoảng ân hạn
 
   @@index([accountId])
   @@index([familyId])
@@ -153,7 +155,7 @@ model AuthEvent {
 }
 ```
 
-Các loại sự kiện: `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ROLE_CHANGED`.
+Các loại sự kiện: `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ACCOUNT_DISABLED`, `ACCOUNT_ENABLED`, `ROLE_CHANGED`. Với `ROLE_CHANGED`, `detail` lưu vai trò cũ, vai trò mới, lý do và người thao tác.
 
 Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_events` vào đó hay giữ riêng, tránh hai nơi cùng ghi một loại sự kiện.
 
@@ -166,6 +168,8 @@ Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_eve
 | Vai trò `SUPPLIER` bắt buộc có `partner_id`, vai trò khác phải để trống | Kiểm tra ở service và thêm `CHECK` constraint bằng SQL trong migration |
 | Mỗi tài khoản chỉ có một yêu cầu cấp lại mật khẩu đang `PENDING` | Kiểm tra ở service. Có thể thêm chỉ mục duy nhất một phần bằng SQL trong migration |
 | Không xóa cứng tài khoản | Dùng `status = DISABLED`, giữ lịch sử |
+| Không khóa, ngừng sử dụng hoặc hạ vai trò Kế toán tổng hợp đang hoạt động cuối cùng | Kiểm tra ở service |
+| Mật khẩu tạm có hạn dùng | `temp_password_expires_at`, quá hạn thì chặn đăng nhập (403 `PASSWORD_EXPIRED`) |
 | Refresh token chỉ lưu bản băm | Lưu `refresh_token_hash`, không lưu token gốc |
 | Mật khẩu tạm không được lưu dạng đọc được | Chỉ băm vào `password_hash`, hiển thị một lần khi duyệt (xem câu hỏi 28) |
 | `partner_id` tham chiếu bảng đối tượng nhập | Thêm khóa ngoại khi module `supplier` có bảng, hiện để cột không ràng buộc |
@@ -176,6 +180,6 @@ Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_eve
 |---|---|
 | Role | 5 vai trò ở `authorization-matrix.md` |
 | Permission | 21 quyền ở `authorization-matrix.md` |
-| RolePermission | Gán theo ma trận |
+| RolePermission | Gán theo ma trận. Xóa và tạo lại trong một transaction. Chạy lại seed sẽ đặt lại toàn bộ ma trận theo `seed.ts` |
 | Tài khoản đầu tiên | Một tài khoản Kế toán tổng hợp, tên đăng nhập và mật khẩu đọc từ biến môi trường, `must_change_password = true`. Seed từ chối chạy ở môi trường production nếu thiếu biến này |
-| Tài khoản thử (chỉ môi trường phát triển) | Mỗi vai trò một tài khoản. Riêng Nhà cung cấp có hai tài khoản thuộc hai `partner_id` khác nhau để kiểm thử việc cách ly dữ liệu |
+| Tài khoản thử (chỉ khi `NODE_ENV` là `development` hoặc `test`, hoặc `SEED_DEV_ACCOUNTS=true`) | Mỗi vai trò một tài khoản. Riêng Nhà cung cấp có hai tài khoản thuộc hai `partner_id` khác nhau để kiểm thử việc cách ly dữ liệu |

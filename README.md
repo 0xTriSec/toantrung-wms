@@ -29,7 +29,7 @@ Phạm vi bám theo tài liệu yêu cầu doanh nghiệp và sơ đồ BPMN AS-
 
 | Module | Chức năng | Trạng thái |
 |---|---|---|
-| `auth`, `user-role` | Đăng nhập, phân quyền theo 5 vai trò, quản lý người dùng, quên mật khẩu (Kế toán tổng hợp duyệt cấp lại) | Đã ghi nhận |
+| `auth`, `user-role` | Đăng nhập, phân quyền theo 5 vai trò, quản lý người dùng (tạo, đổi vai trò, khóa, ngừng sử dụng), quên mật khẩu (Kế toán tổng hợp duyệt cấp lại) | Đã ghi nhận |
 | `material-catalog` | Danh mục vật tư: mã SPCT, tên, chủng loại, đơn vị tính | Đã ghi nhận |
 | `material-catalog` | Mã vật tư không trùng, hậu tố theo đợt nhập khi giá thay đổi (ví dụ `N_ACG7512_1`), mong muốn sinh tự động | Đã ghi nhận |
 | `material-catalog` | Quy tắc sinh hậu tố cụ thể, nguồn mã SPCT theo hợp đồng | Chờ xác nhận |
@@ -130,6 +130,10 @@ toantrung-wms/
 │   └── 05-onboarding/
 │
 ├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   ├── migrations/
+│   │   └── seed.ts
 │   └── src/
 │       ├── modules/
 │       ├── common/
@@ -142,11 +146,6 @@ toantrung-wms/
 │       ├── services/
 │       ├── routes/
 │       └── assets/
-│
-├── database/
-│   ├── schema/
-│   ├── migrations/
-│   └── seeds/
 │
 ├── qa/
 │   ├── test-plan/
