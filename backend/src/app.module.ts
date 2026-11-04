@@ -11,6 +11,27 @@ import { PermissionsGuard } from './common/permissions.guard';
 import { MustChangePasswordGuard } from './common/must-change-password.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserRoleModule } from './modules/user-role/user-role.module';
+import { MaterialCatalogModule } from './modules/material-catalog/material-catalog.module';
+import { SupplierModule } from './modules/supplier/supplier.module';
+import { ProjectSiteModule } from './modules/project-site/project-site.module';
+import { InventoryJournalModule } from './modules/inventory-journal/inventory-journal.module';
+import { StockCardModule } from './modules/stock-card/stock-card.module';
+import { StockReportModule } from './modules/stock-report/stock-report.module';
+import { PrismaService } from './common/prisma.service';
+import {
+  parseInventoryReadPolicy,
+  PrismaInventoryQuerySource,
+} from './modules/inventory-journal/prisma-inventory-query.source';
+
+const inventoryQueryModule = InventoryJournalModule.registerAsync({
+  imports: [PrismaModule],
+  inject: [PrismaService],
+  useFactory: (prisma: PrismaService) =>
+    new PrismaInventoryQuerySource(
+      prisma,
+      parseInventoryReadPolicy(process.env.INVENTORY_QUERY_POLICY),
+    ),
+});
 
 @Module({
   imports: [
@@ -39,6 +60,12 @@ import { UserRoleModule } from './modules/user-role/user-role.module';
     PrismaModule,
     AuthModule,
     UserRoleModule,
+    MaterialCatalogModule,
+    SupplierModule,
+    ProjectSiteModule,
+    inventoryQueryModule,
+    StockCardModule.register(inventoryQueryModule),
+    StockReportModule.register(inventoryQueryModule),
   ],
   providers: [
     JwtStrategy,
