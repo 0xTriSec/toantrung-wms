@@ -1,0 +1,67 @@
+name: Inventory Query checks
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [feature/inventory-query]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inventory-query-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: inventory_test
+          POSTGRES_PASSWORD: inventory_test
+          POSTGRES_DB: toantrung_wms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U inventory_test -d toantrung_wms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://inventory_test:inventory_test@localhost:5432/toantrung_wms_test
+      MASTER_DATA_TEST_DATABASE_URL: postgresql://inventory_test:inventory_test@localhost:5432/toantrung_wms_test
+      INVENTORY_QUERY_TEST_DATABASE_URL: postgresql://inventory_test:inventory_test@localhost:5432/toantrung_wms_test
+      JWT_SECRET: inventory-query-ci-only-secret-at-least-32-bytes
+      # Auth acceptance requires two GENERAL_ACCOUNTANT accounts in the test DB.
+      SEED_ADMIN_USERNAME: ci_general_accountant
+      SEED_ADMIN_PASSWORD: InventoryCiAdminPassword123!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Lint Inventory Query
+        run: npx eslint src/modules/inventory-journal src/modules/stock-card src/modules/stock-report
+      - name: Build backend
+        run: npm run build
+      - name: Unit and HTTP contract tests
+        run: npm test -- --runInBand
+      - name: Apply migrations and seed isolated PostgreSQL
+        run: |
+          npx prisma migrate deploy
+          npm run prisma:seed
+      - name: PostgreSQL E2E tests
+        run: npm run test:e2e -- --runInBand
