@@ -6,6 +6,9 @@ import LoginPage from '../features/auth/LoginPage';
 import DashboardPage from '../features/dashboard/DashboardPage';
 import { RequireAuth } from '../features/auth/guards';
 import MainLayout from '../layouts/MainLayout';
+import GoodsReceiptListPage from '../features/goods-receipt/GoodsReceiptListPage';
+import GoodsReceiptCreatePage from '../features/goods-receipt/GoodsReceiptCreatePage';
+import GoodsReceiptDetailPage from '../features/goods-receipt/GoodsReceiptDetailPage';
 import { ROUTES } from './paths';
 
 export function AppRoutes() {
@@ -25,6 +28,30 @@ export function AppRoutes() {
       <Route path={ROUTES.dashboard} element={<RequireAuth><MainLayout /></RequireAuth>}>
         <Route index element={<DashboardPage />} />
       </Route>
+      {/* Chỉ dùng để preview trong môi trường development */}
+      {import.meta.env.DEV && (
+        <Route path="/__preview" element={<MainLayout />}>
+          <Route
+            path="goods-receipt"
+            element={<GoodsReceiptListPage />}
+          />
+          <Route
+            path="goods-receipt/create"
+            element={<GoodsReceiptCreatePage />}
+          />
+          <Route
+          path="goods-receipt/:id"
+          element={<GoodsReceiptDetailPage />}
+        />
+        <Route
+          path="goods-receipt/:id/edit"
+          element={<GoodsReceiptCreatePage />}
+        />
+
+        </Route>
+        
+      )}
+
       <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
     </Routes>
   );
