@@ -124,6 +124,7 @@ export class InventoryQueryService {
         unit: string;
         warehouseCode: string;
         lotCode: string | null;
+        lotId?: string | null;
         stockType: InventoryMovement['stockType'];
         opening: Decimal;
         inbound: Decimal;
@@ -135,7 +136,7 @@ export class InventoryQueryService {
         m.stockType,
         m.warehouseCode,
         m.materialCode,
-        m.lotCode,
+        m.lotId ?? m.lotCode,
       ]);
       let g = groups.get(key);
       if (!g) {
@@ -145,6 +146,7 @@ export class InventoryQueryService {
           unit: m.unit,
           warehouseCode: m.warehouseCode,
           lotCode: m.lotCode,
+          lotId: m.lotId,
           stockType: m.stockType,
           opening: decimal(),
           inbound: decimal(),

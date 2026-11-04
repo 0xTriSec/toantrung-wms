@@ -17,9 +17,21 @@ import { ProjectSiteModule } from './modules/project-site/project-site.module';
 import { InventoryJournalModule } from './modules/inventory-journal/inventory-journal.module';
 import { StockCardModule } from './modules/stock-card/stock-card.module';
 import { StockReportModule } from './modules/stock-report/stock-report.module';
+import { PrismaService } from './common/prisma.service';
+import {
+  parseInventoryReadPolicy,
+  PrismaInventoryQuerySource,
+} from './modules/inventory-journal/prisma-inventory-query.source';
 
-// Replace with registerAsync(Core adapter) when the canonical ledger is available.
-const inventoryQueryModule = InventoryJournalModule.unconfigured();
+const inventoryQueryModule = InventoryJournalModule.registerAsync({
+  imports: [PrismaModule],
+  inject: [PrismaService],
+  useFactory: (prisma: PrismaService) =>
+    new PrismaInventoryQuerySource(
+      prisma,
+      parseInventoryReadPolicy(process.env.INVENTORY_QUERY_POLICY),
+    ),
+});
 
 @Module({
   imports: [

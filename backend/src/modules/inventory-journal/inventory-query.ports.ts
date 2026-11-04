@@ -23,6 +23,7 @@ export interface InventoryMovement {
   materialName: string;
   unit: string;
   lotCode: string | null;
+  lotId?: string | null;
   warehouseCode: string;
   projectCode: string | null;
   stockType: 'MATERIAL' | 'TOOL' | 'RECOVERED';
@@ -30,6 +31,9 @@ export interface InventoryMovement {
   spctCode: string | null;
   description: string | null;
   status: string;
+  sourceType?: string;
+  sourceId?: string;
+  performedById?: string;
 }
 
 export interface InventorySnapshot {
