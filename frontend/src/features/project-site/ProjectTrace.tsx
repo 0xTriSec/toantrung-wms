@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import type { ProjectSite } from "./ProjectList";
 import type { ProjectRecovery } from "./ProjectDetail";
 
-import type { OutboundVoucher, OutboundReturnRecord } from "./projectOutboundData";
+import type { OutboundVoucher, OutboundReturnRecord } from "./projectSiteOutboundMock";
 
 type TraceType = "ISSUED" | "RETURNED" | "RECOVERED";
 
