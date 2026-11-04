@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
 // Test fixtures intentionally use structural fake adapters; production contracts are typed in ports.
 import {test} from 'node:test';
