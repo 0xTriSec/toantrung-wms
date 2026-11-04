@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import configuration from './config/configuration';
@@ -11,25 +11,34 @@ import { PermissionsGuard } from './common/permissions.guard';
 import { MustChangePasswordGuard } from './common/must-change-password.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserRoleModule } from './modules/user-role/user-role.module';
-import { MaterialCatalogModule } from './modules/material-catalog/material-catalog.module';
-import { SupplierModule } from './modules/supplier/supplier.module';
-import { ProjectSiteModule } from './modules/project-site/project-site.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     ThrottlerModule.forRootAsync({
-      useFactory: () => ({
-        throttlers: [{ name: 'default', limit: 100, ttl: 60 * 1000 }],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [
+          { name: 'default', limit: 100, ttl: 60 * 1000 },
+          // 2.1: Chan quet tu mot IP (LOGIN_MAX_ATTEMPTS / LOGIN_WINDOW_MINUTES).
+          {
+            name: 'login-ip',
+            limit: config.get<number>('loginMaxAttempts') ?? 5,
+            ttl: (config.get<number>('loginWindowMinutes') ?? 15) * 60 * 1000,
+          },
+          // 2.1: Chan do mot tai khoan tu nhieu IP, gop theo IP+username.
+          {
+            name: 'login-user',
+            limit: config.get<number>('loginUserMaxAttempts') ?? 20,
+            ttl: (config.get<number>('loginUserWindowMinutes') ?? 15) * 60 * 1000,
+          },
+        ],
         errorMessage: 'Thử quá nhiều lần. Vui lòng đợi rồi thử lại.',
       }),
     }),
     PrismaModule,
     AuthModule,
     UserRoleModule,
-    MaterialCatalogModule,
-    SupplierModule,
-    ProjectSiteModule,
   ],
   providers: [
     JwtStrategy,
