@@ -1,9 +1,0 @@
-PS> cd backend
-PS> npm run build
-
-
-> toantrung-wms-backend@0.1.0 build
-> nest build
-
-
-Exit code: 0
