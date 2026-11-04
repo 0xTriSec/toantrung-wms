@@ -24,7 +24,7 @@ Thư mục dist và node_modules đã được bỏ qua bởi Git từ cấu hì
 - inbound-voucher.guard.ts: gọi Authentication adapter, gắn người dùng đã xác minh.
 - inbound-voucher.module.ts: đăng ký adapter trực tiếp hoặc thông qua DI factory.
 - inbound-voucher.ports.ts: contract TypeScript với các module khác.
-- inbound-service.js và validation.js: logic nghiệp vụ độc lập framework được tái sử dụng.
+- inbound-service.ts và validation.ts: logic nghiệp vụ độc lập framework được tái sử dụng.
 - inbound.test.ts: kiểm thử nghiệp vụ, HTTP NestJS và Swagger.
 - index.ts: xuất module, service, DTO và contract để tích hợp.
 
