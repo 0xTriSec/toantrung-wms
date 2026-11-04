@@ -8,9 +8,9 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { InboundVoucherModule } from './inbound-voucher.module';
-import {InboundService} from './inbound-service.js';
+import {InboundService} from './inbound-service';
 
-import {voucher} from './validation.js';
+import {voucher} from './validation';
 const actor={userId:'user-demo'};
 const data={warehouseId:'warehouse-demo',receivedDate:'2026-11-02',supplierId:'supplier-demo',lines:[{materialId:'material-demo',quantity:'100'}]};
 function fixture() {
