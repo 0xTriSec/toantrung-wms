@@ -50,7 +50,7 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `costing:adjust` | Điều chỉnh giá cuối tháng (chờ xác nhận, câu 14, 29) | | Có | | | | UC10 |
 | `supplier-order:view-own` | Xem đơn nhập của chính mình | | | | | Có | UC11 |
 | `report:export` | Xuất báo cáo ra Excel | Có | Có | Có | | | UC12, câu 19 |
-| `user:manage` | Quản lý tài khoản, khóa, mở khóa, cấp lại mật khẩu, duyệt yêu cầu quên mật khẩu | | Có | | | | UC13, câu 20 |
+| `user:manage` | Quản lý tài khoản: tạo, sửa, đổi vai trò, khóa, mở khóa, ngừng sử dụng, kích hoạt lại, duyệt yêu cầu quên mật khẩu | | Có | | | | UC13, câu 20 |
 | `ai:use` | Hỏi đáp và gợi ý bằng AI | Có | Có | | | | UC14 |
 
 Tổng cộng 21 quyền. Kế toán tổng hợp có toàn bộ quyền của Kế toán kho (Chương 5), triển khai bằng cách gán đủ danh sách quyền trong seed, không làm cơ chế thừa kế vai trò.
@@ -73,6 +73,22 @@ Phân quyền theo vai trò chưa đủ cho các trường hợp sau.
 | Giám đốc | Mọi endpoint ghi, sửa, hủy trả 403, ngoại trừ duyệt lệnh xuất | Guard phân quyền ở backend |
 | Nhà cung cấp | Không dùng AI, không lọc thêm, không xuất Excel | Guard phân quyền ở backend |
 
+### Phạm vi quyền của Kế toán tổng hợp
+
+Tài liệu BA mô tả Kế toán tổng hợp có "toàn bộ quyền của Kế toán kho" cộng thêm sửa và hủy dòng nhật ký, xem lịch sử, điều chỉnh giá, quản lý tài khoản (Chương 5, mục 5.1.3 và sơ đồ Đăng nhập). Đây không phải quyền vô hạn. Ma trận cho Kế toán tổng hợp 19 trên 21 quyền, không có `outbound:approve` (của Giám đốc) và `supplier-order:view-own` (của Nhà cung cấp).
+
+Quản lý tài khoản (UC13) được hiểu như sau:
+
+| Việc | Được phép | Căn cứ |
+|---|---|---|
+| Tạo, sửa họ tên, khóa, mở khóa tài khoản | Có | UC13, mục 5.1.3 |
+| Đổi vai trò của một tài khoản | Có, có kiểm soát (lý do, xác nhận mật khẩu với vai trò nhạy cảm, không tự đổi, không đổi giữa Nhà cung cấp và vai trò nội bộ) | UC13 "phân quyền", câu 34 |
+| Ngừng sử dụng và kích hoạt lại tài khoản | Có | Câu 13, câu 36 |
+| Xóa cứng tài khoản | Không | Câu 13: phải lưu vết người thực hiện |
+| Sửa quyền của từng vai trò từ giao diện | Không, vai trò cố định bằng seed | Chương 5, mục 5.1.3 |
+
+Rủi ro kiểm soát nội bộ: Kế toán tổng hợp vừa tạo được phiếu xuất vừa gán được vai trò Giám đốc, nên về lý thuyết có thể tự lập người duyệt cho mình. Vì vậy việc gán vai trò Giám đốc và Kế toán tổng hợp được xếp vào nhóm nhạy cảm, cần xác nhận mật khẩu và ghi lý do. Câu 35 hỏi BA có chấp nhận hay cần tách riêng.
+
 ## 5. Điểm còn chờ xác nhận
 
 | STT | Nội dung | Câu hỏi |
@@ -81,5 +97,8 @@ Phân quyền theo vai trò chưa đủ cho các trường hợp sau.
 | 2 | Lệnh xuất tự tạo (Kế toán kho, Kế toán tổng hợp) có cần duyệt không, ai duyệt | 26 |
 | 3 | Phạm vi Bộ phận kinh doanh xem đơn xuất, có thấy giá không. Bộ phận kỹ thuật và thủ kho có tài khoản không | 27 |
 | 4 | Điều chỉnh giá: cách phối hợp với công cụ Fast | 14, 29 |
+| 5 | "Phân quyền" trong UC13 chỉ là gán vai trò hay còn chỉnh quyền của từng vai trò. Ma trận giả định chỉ gán vai trò | 34 |
+| 6 | Kế toán tổng hợp có được gán vai trò Giám đốc và Kế toán tổng hợp không. Ma trận giả định được, kèm lý do và xác nhận mật khẩu | 35 |
+| 7 | Xóa người dùng là xóa hẳn hay ngừng sử dụng. Ma trận giả định ngừng sử dụng | 36 |
 
 Chương 5 (sơ đồ hoạt động Đăng nhập) cần BA chỉnh lại để khớp: bỏ quyền xuất dữ liệu sang Asia của Kế toán kho, thêm vai trò Bộ phận kinh doanh, và Giám đốc có thêm quyền duyệt lệnh xuất.

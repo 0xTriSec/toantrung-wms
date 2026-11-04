@@ -13,7 +13,7 @@ Module Authentication phụ trách cả backend và frontend của các chức n
 | Thuộc Authentication | Thuộc module khác |
 |---|---|
 | Đăng nhập, đăng xuất, làm mới phiên, đổi mật khẩu, yêu cầu cấp lại mật khẩu | Nghiệp vụ nhập, xuất, kiểm kê, thu hồi |
-| Tài khoản, vai trò, quyền, khóa và mở khóa tài khoản (UC13) | Lọc dữ liệu của nhà cung cấp (do module Supplier Portal thực hiện bằng bộ lọc Authentication cung cấp) |
+| Tài khoản, vai trò, quyền, đổi vai trò, khóa, mở khóa, ngừng sử dụng tài khoản (UC13) | Lọc dữ liệu của nhà cung cấp (do module Supplier Portal thực hiện bằng bộ lọc Authentication cung cấp) |
 | Guard xác thực và phân quyền dùng chung | Lịch sử sửa và hủy dòng nhật ký (module `audit-log`) |
 | Menu theo vai trò, bảo vệ trang, trang không đủ quyền | Giao diện của từng nghiệp vụ |
 | Ghi sự kiện đăng nhập và quản lý tài khoản | |
@@ -35,6 +35,9 @@ Hệ thống có 5 vai trò, mỗi tài khoản đúng một vai trò: Kế toá
 | Quên mật khẩu | Người dùng gửi yêu cầu, Kế toán tổng hợp duyệt và cấp lại mật khẩu tạm | Câu 20 |
 | Giám đốc xuất Excel | Có | Câu 19 |
 | Xuất dữ liệu sang Asia | Không có quyền này | Câu 21 |
+| Đổi vai trò của tài khoản | Được phép, có kiểm soát: lý do, xác nhận mật khẩu với vai trò nhạy cảm, không tự đổi, không đổi giữa Nhà cung cấp và vai trò nội bộ | UC13 "phân quyền", câu 34, 35 |
+| Xóa tài khoản | Không xóa cứng, dùng trạng thái `DISABLED` (ngừng sử dụng) để giữ lưu vết | Câu 13, 36 |
+| Sửa quyền từng vai trò từ giao diện | Không. Vai trò cố định bằng seed | Chương 5, mục 5.1.3 |
 
 ## 3. Kiến trúc
 
@@ -44,7 +47,7 @@ Hệ thống có 5 vai trò, mỗi tài khoản đúng một vai trò: Kế toá
 | Duy trì phiên | Refresh token ngẫu nhiên, lưu băm trong bảng `sessions`, sống 8 giờ, xoay vòng mỗi lần làm mới | Bảng `sessions` chính là "phiên đăng nhập" trong sơ đồ tuần tự |
 | Băm mật khẩu | Argon2id | Không dùng thuật toán băm nhanh |
 | Kiểm soát truy cập | `JwtAuthGuard` toàn cục, mặc định từ chối, và `PermissionsGuard` | Mọi endpoint phải đăng nhập, trừ endpoint đánh dấu công khai |
-| Quyền | Nạp quyền theo vai trò từ cơ sở dữ liệu và lưu đệm trong bộ nhớ | Đổi vai trò có hiệu lực ngay |
+| Quyền | Đọc vai trò, trạng thái và quyền từ cơ sở dữ liệu ở mỗi request, không lưu đệm | Đổi vai trò, khóa, ngừng sử dụng có hiệu lực ngay ở request kế tiếp |
 | Trạng thái tài khoản | Kiểm tra ở mỗi request | Khóa tài khoản có hiệu lực ngay, không đợi token hết hạn |
 | Frontend | Access token giữ trong bộ nhớ, refresh token trong cookie `HttpOnly` | Không dùng `localStorage` cho token |
 
@@ -96,14 +99,22 @@ Luồng làm mới phiên: khi access token hết hạn (401), frontend gọi `/
 | Brute-force | Giới hạn số lần thử theo cặp (địa chỉ IP, tên đăng nhập), vượt ngưỡng trả 429 tạm thời. Endpoint quên mật khẩu luôn trả cùng một phản hồi và có giới hạn riêng. Khóa tài khoản vĩnh viễn chỉ do Kế toán tổng hợp thao tác, tránh bị người khác cố ý làm khóa tài khoản |
 | JWT | Khóa ký tối thiểu 32 byte từ biến môi trường, thời hạn ngắn, kiểm tra thuật toán cố định |
 | Refresh token | Ngẫu nhiên 256 bit, chỉ lưu bản băm, xoay vòng, phát hiện dùng lại thì thu hồi cả nhóm phiên |
-| Thu hồi phiên | Khi đăng xuất, khóa tài khoản, đổi hoặc đặt lại mật khẩu, đổi vai trò |
+| Thu hồi phiên | Khi đăng xuất, khóa hoặc ngừng sử dụng tài khoản, đổi hoặc đặt lại mật khẩu, đổi vai trò |
 | CORS | Chỉ cho phép đúng địa chỉ frontend, bật gửi cookie |
 | CSRF | Cookie refresh dùng `SameSite=Strict`, giới hạn đường dẫn `/api/v1/auth`, kiểm tra `Origin`. Nếu frontend và backend khác site thì phải bổ sung CSRF token |
 | XSS | Không lưu token trong `localStorage`, không dùng `dangerouslySetInnerHTML`, bật Helmet |
 | Dữ liệu vào | DTO có kiểm tra, loại bỏ trường lạ, từ chối trường thừa |
 | Nhà cung cấp | Bộ lọc theo `partnerId` bắt buộc ở tầng truy vấn, không dựa vào tham số từ client |
-| Nhật ký | Ghi `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ROLE_CHANGED`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED` |
+| Nhật ký | Ghi `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ACCOUNT_DISABLED`, `ACCOUNT_ENABLED`, `ROLE_CHANGED`, `REFRESH_REUSE_DETECTED`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED` |
 | Bí mật | Biến môi trường, `.env.example` chỉ chứa giá trị giả, tài khoản khởi tạo bắt buộc đổi mật khẩu |
+| Khóa JWT | Từ chối khóa ngắn hơn 32 byte và các giá trị mẫu (bắt đầu bằng `replace-with`), ứng dụng không khởi động |
+| Địa chỉ IP phía sau proxy | Cấu hình `trust proxy` đúng số tầng proxy, proxy gửi `X-Forwarded-For`. Nếu không, giới hạn tốc độ gom mọi người về một IP |
+| Giới hạn đầu vào | Mật khẩu tối đa 128 ký tự, giới hạn số lần băm chạy đồng thời để tránh cạn tài nguyên |
+| Mật khẩu tạm | Có hạn dùng (mặc định 24 giờ). Phản hồi chứa token hoặc mật khẩu tạm đặt `Cache-Control: no-store` |
+| Làm mới phiên | Có khoảng ân hạn ngắn khi hai tab làm mới cùng lúc, ghi `REFRESH_REUSE_DETECTED` khi phát hiện dùng lại, dọn phiên hết hạn định kỳ |
+| Dữ liệu thử | Tài khoản thử chỉ tạo khi `NODE_ENV` là `development` hoặc `test`, hoặc `SEED_DEV_ACCOUNTS=true`. Giá trị lạ hoặc để trống coi như môi trường thật |
+| Swagger | Chỉ bật ở môi trường phát triển |
+| Thao tác tài khoản nhạy cảm | Đổi vai trò từ hoặc sang Giám đốc, Kế toán tổng hợp cần lý do và xác nhận lại mật khẩu của người thao tác |
 
 Các ngưỡng cụ thể (số lần thử, thời gian khóa tạm, thời hạn phiên, độ dài mật khẩu) do IT quyết định (câu hỏi 23, 30). Tài liệu đưa giá trị mặc định đề xuất và để cấu hình bằng biến môi trường, xem `api-spec/auth-api.md` mục 7.
 
@@ -115,6 +126,7 @@ Backend:
 |---|---|
 | Bắt buộc đăng nhập | Mặc định cho mọi endpoint. Chỉ endpoint công khai mới thêm `@Public()` |
 | Kiểm tra quyền | `@RequirePermissions('journal:cancel')` trên endpoint |
+| Từ chối mặc định | Endpoint không khai báo `@Public()`, `@RequirePermissions(...)` hoặc `@AuthenticatedOnly()` bị từ chối 403, có test duyệt toàn bộ route |
 | Lấy người dùng hiện tại | `@CurrentUser()` trả `id`, `role`, `partnerId` |
 | Lọc dữ liệu nhà cung cấp | Helper `partnerScope(user)` do Authentication cung cấp, module Supplier Portal bắt buộc dùng |
 | Ghi sự kiện | `AuditService.record(...)` |
@@ -141,6 +153,7 @@ Frontend:
 | 7 | Chương 5 gọi các module Inventory Journal, Costing, Finished Goods, Stocktake, Recovery và CCDC, Supplier Portal, Administration, AI Assistant, trong khi thư mục `backend/src/modules` đang theo 16 module chia từ BPMN nhập kho. Chưa có module thông báo | Chương 5 và cấu trúc repository | Không ảnh hưởng quyền của Authentication. Cần Trưởng nhóm và hai Lead thống nhất lại danh sách module |
 | 8 | Chưa có ERD chung | Chương 5, mục 5.7 | Schema Authentication là bản đề xuất, đối chiếu lại khi có ERD |
 | 9 | Repository mới có khung thư mục, chưa có project backend và frontend | Repository | Authentication không thể chạy trước khi hai Lead dựng khung, xem mục 9 |
+| 10 | Tài liệu BA ghi "quản lý người dùng và phân quyền" nhưng không mô tả đổi vai trò hay xóa người dùng, các sơ đồ BPMN cũng không có luồng này | Chương 5, BPMN | Câu hỏi 34 đến 36, tạm theo mặc định ở mục 2 |
 
 ## 8. Câu hỏi còn mở
 
@@ -152,6 +165,10 @@ Frontend:
 | 4 | Cách hiển thị mật khẩu mới khi cấp lại | Hiển thị một lần cho Kế toán tổng hợp | 28 |
 | 5 | Công cụ Fast và quyền điều chỉnh giá | Giữ quyền `costing:adjust` cho Kế toán tổng hợp | 29 |
 | 6 | Thời hạn phiên và chính sách mật khẩu | Access token 15 phút, phiên 8 giờ, mật khẩu tối thiểu 10 ký tự, cấu hình bằng biến môi trường | 30 |
+| 7 | "Phân quyền" trong UC13 là gì | Chỉ gán vai trò cho tài khoản, vai trò cố định bằng seed | 34 |
+| 8 | Kế toán tổng hợp gán vai trò Giám đốc, Kế toán tổng hợp | Được phép, có lý do và xác nhận mật khẩu | 35 |
+| 9 | Xóa người dùng | Không xóa cứng, dùng ngừng sử dụng để giữ lưu vết | 36 |
+| 10 | Nhà cung cấp đổi tên hoặc Mã KH, định dạng Mã KH | Tạo tài khoản mới, không đổi Mã KH | 38, 39 |
 
 ## 9. Kế hoạch bàn giao
 
@@ -161,7 +178,7 @@ Người phụ trách: Trưởng nhóm, đảm nhận cả backend và frontend 
 |---|---|---|---|
 | 0. Chuẩn bị | Đến 13/11 | Hai Lead dựng khung backend và frontend. Chốt vị trí `schema.prisma`, định dạng lỗi chung | Backend và frontend chạy được trên nhánh `develop` |
 | 1. Phần dùng chung | 16/11 đến 20/11 | Schema, seed vai trò và quyền, đăng nhập, làm mới, đăng xuất, `/auth/me`, guard, `@RequirePermissions`, trang đăng nhập, route guard, tài khoản thử mỗi vai trò | Các nhóm khác bắt đầu dùng được guard và tài khoản thử |
-| 2. Quản lý tài khoản | 23/11 đến 4/12 | API và giao diện người dùng (UC13), đổi mật khẩu, khóa và mở khóa, quên mật khẩu và duyệt cấp lại mật khẩu, sự kiện kiểm soát, bộ lọc theo `partnerId` | Kế toán tổng hợp tạo được tài khoản cho cả 5 vai trò |
+| 2. Quản lý tài khoản | 23/11 đến 4/12 | API và giao diện người dùng (UC13), đổi mật khẩu, đổi vai trò, khóa, mở khóa, ngừng sử dụng, quên mật khẩu và duyệt cấp lại mật khẩu, sự kiện kiểm soát, bộ lọc theo `partnerId` | Kế toán tổng hợp tạo được tài khoản cho cả 5 vai trò |
 | 3. Hoàn thiện | 7/12 đến 11/12 | Kiểm thử đầy đủ, rà soát bảo mật, tài liệu Swagger, hướng dẫn tích hợp | Qua nghiệm thu bên dưới |
 
 Tiêu chí nghiệm thu:
@@ -170,6 +187,8 @@ Tiêu chí nghiệm thu:
 - Mỗi vai trò chỉ gọi được các endpoint trong ma trận quyền, các endpoint khác trả 403. Có kiểm thử cho từng vai trò.
 - Nhà cung cấp không đọc được dữ liệu của nhà cung cấp khác, kể cả khi đoán mã.
 - Tài khoản bị khóa mất quyền truy cập ngay lập tức.
+- Đổi vai trò và ngừng sử dụng tài khoản có hiệu lực ngay, chặn đúng các trường hợp nguy hiểm: tự đổi vai trò, hạ Kế toán tổng hợp cuối cùng, đổi giữa Nhà cung cấp và vai trò nội bộ.
+- Endpoint mới không khai báo quyền thì bị từ chối, có test duyệt toàn bộ route.
 - Không có token hoặc mật khẩu trong nhật ký, trong `localStorage`, hoặc trong repository.
 - Swagger mô tả đủ endpoint. `.env.example` đủ biến cần thiết. Chạy được bằng Docker Compose.
 - Mọi thay đổi đi qua Pull Request vào `develop` theo `CONTRIBUTING.md`.
