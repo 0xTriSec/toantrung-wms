@@ -61,6 +61,7 @@ Ví dụ body tạo phiếu, sử dụng dữ liệu giả:
 ~~~json
 {
   "receivedDate": "2026-11-02",
+  "warehouseId": "warehouse-demo",
   "supplierId": "supplier-demo",
   "lines": [
     {
@@ -95,7 +96,7 @@ Factory cung cấp đầy đủ các adapter sau:
 - repository.markConfirmed(tx,id,version,actor): chuyển DRAFT thành CONFIRMED, tăng version, lưu người và thời điểm xác nhận. Kiểm tra trạng thái/version bằng cập nhật có điều kiện.
 - repository.audit(tx,{action,actor,before,after}): ghi nhật ký trong cùng transaction; không thay đổi snapshot before.
 - catalog.validate(tx,data): kiểm tra vật tư, nhà cung cấp và công trình tồn tại, hoạt động; lô thuộc đúng vật tư và đáp ứng chính sách nhà cung cấp. Bổ sung điều kiện tiếp nhận/chất lượng sau khi BA chốt. Dữ liệu không hợp lệ trả ApiError 400 hoặc 409.
-- inventory.postInbound(tx,input): gọi Inventory Core của Leader, ghi biến động dương và số dư nhất quán trong cùng transaction; không commit riêng. Database cần ràng buộc chống ghi nhận trùng sourceType/sourceId và hỗ trợ nhiều dòng trong một phiếu. Không chuyển chuỗi Decimal thành Number.
+- inventory.postInbound(tx,input): gọi Inventory Core của Leader, ghi biến động dương và số dư nhất quán trong cùng transaction; không commit riêng. Dùng chung contract trong `../inventory-core/interfaces/inventory-posting.interface.ts`; kho, vật tư, lô và người thao tác được ánh xạ từ ID hoặc mã. Core chống ghi trùng theo `sourceType/sourceId/sourceLineKey`. Không chuyển chuỗi Decimal thành Number.
 
 ## Nghiệp vụ và giới hạn
 

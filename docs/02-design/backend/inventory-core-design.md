@@ -1,0 +1,42 @@
+# Inventory Core: posting, movement và balance
+
+## Contract
+
+`backend/src/modules/inventory-core/interfaces/inventory-posting.interface.ts` là contract dùng chung cho inbound, outbound và return:
+
+- `postInbound(tx, input)`: ghi tăng kho.
+- `postOutbound(tx, input)`: ghi giảm kho; từ chối nếu tồn không đủ.
+- `postReturn(tx, input)`: ghi tăng kho từ nguồn trả hàng.
+- `getBalance(tx, dimension)` và `assertAvailable(tx, dimension, quantity)`: đọc tồn và kiểm tra khả dụng.
+
+Input bao gồm `sourceType`, `sourceId`, `warehouseId`, ngày giao dịch, actor, công trình và các dòng `materialId`, `lotId`, số lượng decimal dưới dạng chuỗi. ID hoặc mã kho/vật tư/lô/công trình được resolve ở backend. `lineKey` nên là ID dòng chứng từ ổn định; nếu module chưa có ID dòng, Core dùng vị trí dòng trong chứng từ đã khóa.
+
+## Transaction flow
+
+1. Module chứng từ mở transaction và khóa chứng từ/version.
+2. Module kiểm tra quyền và catalog trước khi gọi Core.
+3. Core xác thực kho, actor, vật tư, lô, công trình và số lượng; lấy advisory transaction lock theo nguồn để serialize lần xác nhận trùng.
+4. Core kiểm tra nguồn đã ghi trước đó. Cùng payload là replay idempotent; payload khác trả `409 INVENTORY_SOURCE_ALREADY_POSTED`.
+5. Core ghi movement và cập nhật balance trong transaction truyền vào. Outbound dùng conditional SQL update để không thể đưa tồn xuống âm kể cả khi hai phiếu xuất chạy đồng thời.
+6. Module chứng từ đánh dấu confirmed và ghi audit trong chính transaction đó. Lỗi bất kỳ làm toàn bộ thao tác rollback.
+
+Core không tự mở transaction/commit. Không chuyển decimal qua `Number`. `InventoryTransaction.transactionType` dùng `IN`, `OUT` hoặc `RETURN`; bảng lưu `sourceType/sourceId/sourceLineKey` và unique index chống duplicate line. `Inventory.batchKey` dùng chuỗi rỗng cho dòng không có lô để unique key áp dụng được cả khi `batchId` null.
+
+## Adapter của module
+
+Repository phải truyền `InventoryTransactionContext` với `context` là Prisma transaction client. Adapter module lấy `InventoryCoreService` từ `InventoryCoreModule` và chỉ map DTO sang posting input; không tự cập nhật `inventories` hoặc `inventory_transactions`.
+
+Inbound voucher có `warehouseId` bắt buộc. Outbound cũng phải xác định kho; không dùng kho mặc định ngầm. Nhóm nghiệp vụ cần chốt warehouse selection/authorization trước khi endpoint production được bật.
+
+Giá vốn/đơn giá chưa thuộc phạm vi đã xác nhận; Core hiện ghi `unitPrice` và `totalAmount` bằng 0. Không dùng các trường này làm báo cáo tài chính cho đến khi có rule giá từ BA/Fast.
+
+## Migration
+
+Migration `20261104000000_inventory_core_posting` backfill khóa nguồn cho movement cũ, thêm unique source-line key và chuẩn hóa các dòng tồn không lô. Nếu dữ liệu tồn có nhiều dòng cùng kho/vật tư/lô null, migration cộng các số dư/counters vào một dòng giữ lại trước khi tạo unique key.
+
+## Tích hợp còn phụ thuộc
+
+- Inbound repository adapter thật phải lưu `warehouseId` và thực hiện khóa/transaction PostgreSQL.
+- Outbound voucher module cần gọi `postOutbound` sau khi được duyệt theo nghiệp vụ.
+- Warehouse scope trong permission chưa được mô hình hóa; khi nhiều kho có quyền tách biệt, phải kiểm tra quyền kho trước khi post.
+- PostgreSQL concurrency/integration verification, migration rehearsal trên bản sao dữ liệu và CI là điều kiện trước khi bật production.

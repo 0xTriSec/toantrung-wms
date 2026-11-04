@@ -15,6 +15,154 @@ export function getJwtSecret(config: { get<T>(key: string): T | undefined }): st
   return secret;
 }
 
+const INTEGER_SETTINGS: Record<string, { min: number; max: number }> = {
+  PORT: { min: 1, max: 65535 },
+  ACCESS_TOKEN_TTL_SECONDS: { min: 1, max: 86400 },
+  SESSION_TTL_HOURS: { min: 1, max: 720 },
+  SESSION_CLEANUP_RETENTION_DAYS: { min: 1, max: 3650 },
+  SESSION_CLEANUP_INTERVAL_MINUTES: { min: 1, max: 10080 },
+  PASSWORD_MIN_LENGTH: { min: 8, max: 128 },
+  PASSWORD_MAX_LENGTH: { min: 8, max: 128 },
+  LOGIN_MAX_ATTEMPTS: { min: 1, max: 1000 },
+  LOGIN_WINDOW_MINUTES: { min: 1, max: 10080 },
+  FORGOT_PASSWORD_MAX_PER_HOUR: { min: 1, max: 1000 },
+  LOGIN_USER_MAX_ATTEMPTS: { min: 1, max: 10000 },
+  LOGIN_USER_WINDOW_MINUTES: { min: 1, max: 10080 },
+  STEP_UP_MAX_ATTEMPTS: { min: 1, max: 1000 },
+  TEMP_PASSWORD_TTL_HOURS: { min: 1, max: 720 },
+  REFRESH_REUSE_GRACE_SECONDS: { min: 0, max: 300 },
+  TRUST_PROXY_HOPS: { min: 0, max: 10 },
+};
+
+const BOOLEAN_SETTINGS = ['COOKIE_SECURE', 'SWAGGER_ENABLED', 'SEED_DEV_ACCOUNTS'] as const;
+
+/** Validate the raw environment before ConfigService exposes parsed settings. */
+export function validateEnvironment<T extends Record<string, unknown>>(env: T): T {
+  const errors: string[] = [];
+  const nodeEnv = String(env.NODE_ENV ?? 'development');
+  if (!['development', 'test', 'staging', 'production'].includes(nodeEnv)) {
+    errors.push('NODE_ENV must be development, test, staging, or production');
+  }
+
+  const databaseUrl = String(env.DATABASE_URL ?? '').trim();
+  if (nodeEnv !== 'test' && !databaseUrl) errors.push('DATABASE_URL is required');
+  for (const name of ['DATABASE_URL', 'DATABASE_URL_DOCKER']) {
+    const raw = String(env[name] ?? '').trim();
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+        errors.push(`${name} must use PostgreSQL`);
+      }
+    } catch {
+      errors.push(`${name} must be a valid PostgreSQL URL`);
+    }
+  }
+  const postgresUser = String(env.POSTGRES_USER ?? '');
+  const postgresPassword = String(env.POSTGRES_PASSWORD ?? '');
+  const postgresDb = String(env.POSTGRES_DB ?? '');
+  if (postgresUser && (postgresUser.length > 63 || /\s/.test(postgresUser))) {
+    errors.push('POSTGRES_USER must be at most 63 characters and contain no whitespace');
+  }
+  if (postgresDb && (postgresDb.length > 63 || /\s/.test(postgresDb))) {
+    errors.push('POSTGRES_DB must be at most 63 characters and contain no whitespace');
+  }
+  if (postgresPassword && postgresPassword.length < 16) {
+    errors.push('POSTGRES_PASSWORD must contain at least 16 characters');
+  }
+  if (postgresUser && postgresPassword) {
+    for (const name of ['DATABASE_URL', 'DATABASE_URL_DOCKER']) {
+      const raw = String(env[name] ?? '').trim();
+      if (!raw) continue;
+      try {
+        const parsed = new URL(raw);
+        if (decodeURIComponent(parsed.username) !== postgresUser
+          || decodeURIComponent(parsed.password) !== postgresPassword) {
+          errors.push(`${name} credentials must match POSTGRES_USER and POSTGRES_PASSWORD`);
+        }
+      } catch {
+        // The malformed URL error is reported above.
+      }
+    }
+  }
+
+  const jwtSecret = String(env.JWT_SECRET ?? '');
+  if (nodeEnv !== 'test') {
+    if (Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+      errors.push('JWT_SECRET must contain at least 32 bytes');
+    } else if (jwtSecret.startsWith('replace-with')) {
+      errors.push('JWT_SECRET must not use the sample value');
+    }
+  } else if (jwtSecret && Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+    errors.push('JWT_SECRET must contain at least 32 bytes when provided');
+  }
+  for (const name of ['JWT_ISSUER', 'JWT_AUDIENCE']) {
+    const value = String(env[name] ?? '').trim();
+    if (env[name] !== undefined && !value) errors.push(`${name} must not be empty`);
+    if (value.length > 200) errors.push(`${name} must be at most 200 characters`);
+  }
+  const allowedRoles = new Set(['WAREHOUSE_ACCOUNTANT', 'GENERAL_ACCOUNTANT', 'DIRECTOR', 'SALES', 'SUPPLIER']);
+  const sensitiveRoles = String(env.SENSITIVE_ROLES ?? 'GENERAL_ACCOUNTANT,DIRECTOR')
+    .split(',').map((role) => role.trim()).filter(Boolean);
+  if (!sensitiveRoles.length || sensitiveRoles.some((role) => !allowedRoles.has(role))) {
+    errors.push('SENSITIVE_ROLES must contain valid comma-separated role codes');
+  }
+
+  for (const [name, bounds] of Object.entries(INTEGER_SETTINGS)) {
+    const raw = env[name];
+    if (raw === undefined || raw === '') continue;
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed) || parsed < bounds.min || parsed > bounds.max) {
+      errors.push(`${name} must be an integer between ${bounds.min} and ${bounds.max}`);
+    }
+  }
+  const passwordMin = Number(env.PASSWORD_MIN_LENGTH ?? 10);
+  const passwordMax = Number(env.PASSWORD_MAX_LENGTH ?? 128);
+  if (passwordMin > passwordMax) errors.push('PASSWORD_MIN_LENGTH must not exceed PASSWORD_MAX_LENGTH');
+
+  for (const name of BOOLEAN_SETTINGS) {
+    const raw = env[name];
+    if (raw !== undefined && raw !== '' && raw !== 'true' && raw !== 'false') {
+      errors.push(`${name} must be true or false`);
+    }
+  }
+  if (!['development', 'test'].includes(nodeEnv) && env.SEED_DEV_ACCOUNTS === 'true') {
+    errors.push('SEED_DEV_ACCOUNTS must be false outside development and test');
+  }
+  if (!['development', 'test'].includes(nodeEnv) && env.COOKIE_SECURE === 'false') {
+    errors.push('COOKIE_SECURE must be true outside development and test');
+  }
+
+  const adminUsername = String(env.SEED_ADMIN_USERNAME ?? '').trim();
+  const adminPassword = String(env.SEED_ADMIN_PASSWORD ?? '');
+  if (adminUsername.length > 100) errors.push('SEED_ADMIN_USERNAME must be at most 100 characters');
+  if (!!adminUsername !== !!adminPassword) {
+    errors.push('SEED_ADMIN_USERNAME and SEED_ADMIN_PASSWORD must be set together');
+  }
+  if (nodeEnv !== 'test' && adminPassword
+    && (adminPassword.length < 10 || ['replace-with-strong-password', 'Password123', 'password', '123456'].includes(adminPassword))) {
+    errors.push('SEED_ADMIN_PASSWORD is too weak or uses a sample value');
+  }
+
+  const frontendUrl = String(env.FRONTEND_URL ?? 'http://localhost:5173');
+  for (const origin of frontendUrl.split(',').map((value) => value.trim()).filter(Boolean)) {
+    try {
+      const parsed = new URL(origin);
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin.replace(/\/$/, '')) {
+        errors.push('FRONTEND_URL must contain comma-separated HTTP(S) origins');
+        break;
+      }
+    } catch {
+      errors.push('FRONTEND_URL must contain comma-separated HTTP(S) origins');
+      break;
+    }
+  }
+  if (!frontendUrl.trim()) errors.push('FRONTEND_URL must not be empty');
+
+  if (errors.length) throw new Error(`Invalid environment configuration: ${errors.join('; ')}`);
+  return env;
+}
+
 export default () => ({
   port: parseInt(process.env.PORT ?? '3000', 10),
   databaseUrl: process.env.DATABASE_URL ?? '',
@@ -37,11 +185,13 @@ export default () => ({
   refreshReuseGraceSeconds: parseInt(process.env.REFRESH_REUSE_GRACE_SECONDS ?? '10', 10),
   sensitiveRoles: (process.env.SENSITIVE_ROLES ?? 'GENERAL_ACCOUNTANT,DIRECTOR').split(',').map((s) => s.trim()).filter(Boolean),
   trustProxyHops: parseInt(process.env.TRUST_PROXY_HOPS ?? '1', 10),
-  cookieSecure: (process.env.COOKIE_SECURE ?? (process.env.NODE_ENV === 'production' ? 'true' : 'false')) === 'true',
+  cookieSecure: (process.env.COOKIE_SECURE ?? (!['development', 'test'].includes(process.env.NODE_ENV ?? 'development') ? 'true' : 'false')) === 'true',
   // 2.5: Swagger chỉ bật khi đồng thời NODE_ENV=development VÀ SWAGGER_ENABLED=true.
   swaggerEnabled: process.env.NODE_ENV === 'development' && process.env.SWAGGER_ENABLED === 'true',
   seedDevAccounts: (process.env.SEED_DEV_ACCOUNTS ?? 'false') === 'true',
-  frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+  frontendUrl: (process.env.FRONTEND_URL ?? 'http://localhost:5173')
+    .split(',').map((origin) => origin.trim()).filter(Boolean)
+    .map((origin) => new URL(origin).origin).join(','),
   seedAdminUsername: process.env.SEED_ADMIN_USERNAME ?? '',
   seedAdminPassword: process.env.SEED_ADMIN_PASSWORD ?? '',
 });

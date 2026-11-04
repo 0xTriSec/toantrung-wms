@@ -18,6 +18,10 @@ export class InboundLineDto {
 }
 
 export class CreateInboundVoucherDto {
+  @ApiProperty({ example: 'warehouse-demo', description: 'Kho nhận hàng' })
+  @IsString() @Matches(/\S/) @MaxLength(128)
+  warehouseId!: string;
+
   @ApiProperty({ example: '2026-11-02', format: 'date' })
   @IsISO8601({ strict: true }) @Matches(/^\d{4}-\d{2}-\d{2}$/)
   receivedDate!: string;

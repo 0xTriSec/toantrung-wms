@@ -16,11 +16,11 @@ export function version(value) {
   return value.version;
 }
 export function voucher(value, update = false) {
-  object(value, ['receivedDate', 'supplierId', 'projectId', 'note', 'lines', ...(update ? ['version'] : [])]);
+  object(value, ['warehouseId', 'receivedDate', 'supplierId', 'projectId', 'note', 'lines', ...(update ? ['version'] : [])]);
   const date = value.receivedDate;
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) fail('receivedDate must be a valid YYYY-MM-DD date');
   if (!Array.isArray(value.lines) || !value.lines.length || value.lines.length > 200) fail('lines must contain 1 to 200 items');
-  const result = { receivedDate: date, supplierId: id(value.supplierId, 'supplierId'), lines: value.lines.map(line => {
+  const result = { warehouseId: id(value.warehouseId, 'warehouseId'), receivedDate: date, supplierId: id(value.supplierId, 'supplierId'), lines: value.lines.map(line => {
     object(line, ['materialId', 'lotId', 'quantity']);
     if (typeof line.quantity !== 'string' || !/^(?=.*[1-9])(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(line.quantity)) fail('quantity must be a positive decimal string (12 integer, 6 fractional digits)');
     return { materialId: id(line.materialId, 'materialId'), ...(line.lotId !== undefined ? {lotId: id(line.lotId, 'lotId')} : {}), quantity: line.quantity };

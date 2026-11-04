@@ -46,7 +46,20 @@ export class InboundService {
     return this.repository.transaction(async tx => {
       const before = await this.lockDraft(tx, id, expectedVersion);
       await this.catalog.validate(tx, before);
-      await this.inventory.postInbound(tx, {sourceType:'INBOUND_VOUCHER', sourceId:id, receivedDate:before.receivedDate, supplierId:before.supplierId, projectId:before.projectId, lines:before.lines, actor});
+      await this.inventory.postInbound(tx, {
+        sourceType:'INBOUND_VOUCHER',
+        sourceId:id,
+        warehouseId:before.warehouseId,
+        transactionDate:before.receivedDate,
+        performedById:actor.userId,
+        projectId:before.projectId,
+        lines:before.lines.map((line, index) => ({
+          lineKey: String(index + 1),
+          materialId:line.materialId,
+          lotId:line.lotId,
+          quantity:line.quantity,
+        })),
+      });
       const after = await this.repository.markConfirmed(tx, id, expectedVersion, actor);
       await this.repository.audit(tx, {action:'CONFIRM', actor, before, after});
       return after;
