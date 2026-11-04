@@ -1,0 +1,328 @@
+import { useEffect, useState } from 'react';
+import { Table, Button, Space, Select, Input, Tag, Modal, Form, message } from 'antd';
+import { api } from '../../services/api';
+import { toApiError, authErrorMessage } from '../auth/authErrors';
+import { useAuth } from '../auth/AuthContext';
+import {
+  ROLE_LABELS,
+  STATUS_LABELS,
+  ROLE_CODES,
+  ACCOUNT_STATUSES,
+  isSensitiveRole,
+  roleLabel,
+  statusLabel,
+} from './roleLabels';
+
+interface UserRow {
+  id: string;
+  username: string;
+  fullName: string;
+  role: string;
+  partnerId?: string | null;
+  status: string;
+}
+
+function errMsg(e: unknown, fallback: string) {
+  const { status, code, message } = toApiError(e);
+  const mapped = authErrorMessage(status, code, message ?? fallback);
+  // Ưu tiên message chi tiết từ backend nếu có
+  return message && mapped === (message ?? fallback) ? message : mapped;
+}
+
+export default function UserListPage() {
+  const { user: me } = useAuth();
+  const [data, setData] = useState<UserRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState<string | undefined>();
+  const [status, setStatus] = useState<string | undefined>();
+  const [open, setOpen] = useState(false);
+  const [form] = Form.useForm();
+  const watchRole = Form.useWatch('roleCode', form);
+
+  const [editUser, setEditUser] = useState<UserRow | null>(null);
+  const [editForm] = Form.useForm();
+  const watchEditRole = Form.useWatch('roleCode', editForm);
+  const [disableUser, setDisableUser] = useState<UserRow | null>(null);
+  const [disableForm] = Form.useForm();
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get('/users', { params: { q, role, status, page: 1, pageSize: 20 } });
+      setData(res.data.items);
+      setTotal(res.data.total);
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Tải danh sách thất bại'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const onCreate = async (v: Record<string, string>) => {
+    try {
+      await api.post('/users', v);
+      message.success('Tạo tài khoản thành công (bắt buộc đổi mật khẩu ở lần đăng nhập đầu)');
+      setOpen(false);
+      form.resetFields();
+      await load();
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Tạo thất bại'));
+    }
+  };
+
+  // Khóa/Mở khóa/Kích hoạt lại dùng hộp xác nhận, KHÔNG có nút xóa cứng
+  const confirmLock = (r: UserRow) => {
+    Modal.confirm({
+      title: `Khóa tài khoản ${r.username}?`,
+      content: 'Tài khoản bị khóa mất quyền ngay ở request kế tiếp, mọi phiên bị thu hồi.',
+      okText: 'Khóa',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        try {
+          await api.post(`/users/${r.id}/lock`);
+          message.success('Đã khóa');
+          await load();
+        } catch (e: unknown) {
+          message.error(errMsg(e, 'Khóa thất bại'));
+        }
+      },
+    });
+  };
+
+  const unlock = async (id: string) => {
+    try {
+      await api.post(`/users/${id}/unlock`);
+      message.success('Đã mở khóa');
+      await load();
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Mở khóa thất bại'));
+    }
+  };
+
+  const enable = async (id: string) => {
+    try {
+      await api.post(`/users/${id}/enable`);
+      message.success('Đã kích hoạt lại');
+      await load();
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Kích hoạt thất bại'));
+    }
+  };
+
+  const onEdit = async (v: { fullName?: string; roleCode?: string; reason?: string; currentPassword?: string }) => {
+    if (!editUser) return;
+    try {
+      await api.patch(`/users/${editUser.id}`, v);
+      message.success('Đã cập nhật (đổi vai trò có hiệu lực ngay, mọi phiên cũ bị thu hồi)');
+      setEditUser(null);
+      editForm.resetFields();
+      await load();
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Cập nhật thất bại'));
+    }
+  };
+
+  const onDisable = async (v: { reason: string; currentPassword?: string }) => {
+    if (!disableUser) return;
+    try {
+      await api.post(`/users/${disableUser.id}/disable`, v);
+      message.success('Đã ngừng sử dụng (không xóa cứng để giữ lịch sử)');
+      setDisableUser(null);
+      disableForm.resetFields();
+      await load();
+    } catch (e: unknown) {
+      message.error(errMsg(e, 'Ngừng sử dụng thất bại'));
+    }
+  };
+
+  // Vai trò hiển thị trong ô sửa: NCC thì khóa ô vai trò (chỉ đọc), nội bộ thì ẩn lựa chọn NCC
+  const isEditSupplier = editUser?.role === 'SUPPLIER';
+  const editRoleOptions = isEditSupplier
+    ? [{ value: 'SUPPLIER', label: roleLabel('SUPPLIER') }]
+    : ROLE_CODES.filter((c) => c !== 'SUPPLIER').map((c) => ({ value: c, label: roleLabel(c) }));
+  // Có đổi vai trò không -> hiện ô lý do bắt buộc
+  const isRoleChanged = !!watchEditRole && !!editUser && watchEditRole !== editUser.role;
+  // Vai trò cũ hoặc mới nhạy cảm -> hiện ô mật khẩu xác nhận
+  const needStepUp =
+    !!isRoleChanged && (isSensitiveRole(editUser?.role) || isSensitiveRole(watchEditRole));
+
+  return (
+    <div style={{ padding: 24 }}>
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Input
+          placeholder="Tìm tên đăng nhập / họ tên"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          style={{ width: 260 }}
+        />
+        <Select
+          placeholder="Vai trò"
+          allowClear
+          style={{ width: 220 }}
+          value={role}
+          onChange={setRole}
+          options={ROLE_CODES.map((c) => ({ value: c, label: ROLE_LABELS[c] }))}
+        />
+        <Select
+          placeholder="Trạng thái"
+          allowClear
+          style={{ width: 180 }}
+          value={status}
+          onChange={setStatus}
+          options={ACCOUNT_STATUSES.map((c) => ({ value: c, label: STATUS_LABELS[c] }))}
+        />
+        <Button onClick={load}>Tìm</Button>
+        <Button type="primary" onClick={() => setOpen(true)}>
+          Tạo tài khoản
+        </Button>
+      </Space>
+      <Table
+        rowKey="id"
+        loading={loading}
+        dataSource={data}
+        pagination={{ total, showTotal: (t) => `Tổng ${t}` }}
+        columns={[
+          { title: 'Tên đăng nhập', dataIndex: 'username' },
+          { title: 'Họ tên', dataIndex: 'fullName' },
+          { title: 'Vai trò', dataIndex: 'role', render: (c: string) => roleLabel(c) },
+          { title: 'Mã KH', dataIndex: 'partnerId' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            render: (s: string) => (
+              <Tag color={s === 'ACTIVE' ? 'green' : s === 'LOCKED' ? 'red' : 'default'}>
+                {statusLabel(s)}
+              </Tag>
+            ),
+          },
+          {
+            title: 'Thao tác',
+            render: (_: unknown, r: UserRow) => {
+              const isSelf = me?.id === r.id;
+              return (
+                <Space wrap>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setEditUser(r);
+                      editForm.setFieldsValue({ fullName: r.fullName, roleCode: r.role });
+                    }}
+                  >
+                    Sửa / Đổi vai trò
+                  </Button>
+                  {r.status === 'ACTIVE' && (
+                    <Button size="small" disabled={isSelf} title={isSelf ? 'Không thể tự khóa chính mình' : ''} onClick={() => confirmLock(r)}>
+                      Khóa
+                    </Button>
+                  )}
+                  {r.status === 'LOCKED' && <Button size="small" onClick={() => unlock(r.id)}>Mở khóa</Button>}
+                  {(r.status === 'ACTIVE' || r.status === 'LOCKED') && (
+                    <Button
+                      size="small"
+                      danger
+                      disabled={isSelf}
+                      title={isSelf ? 'Không thể tự ngừng sử dụng chính mình' : ''}
+                      onClick={() => {
+                        setDisableUser(r);
+                        disableForm.resetFields();
+                      }}
+                    >
+                      Ngừng sử dụng
+                    </Button>
+                  )}
+                  {r.status === 'DISABLED' && <Button size="small" onClick={() => enable(r.id)}>Kích hoạt lại</Button>}
+                </Space>
+              );
+            },
+          },
+        ]}
+      />
+      <Modal title="Tạo tài khoản" open={open} onCancel={() => setOpen(false)} footer={null}>
+        <Form form={form} layout="vertical" onFinish={onCreate}>
+          <Form.Item label="Tên đăng nhập" name="username" rules={[{ required: true, min: 4, pattern: /^[a-z0-9._-]+$/ }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="Họ tên" name="fullName" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item label="Vai trò" name="roleCode" rules={[{ required: true }]}>
+            <Select options={ROLE_CODES.map((c) => ({ value: c, label: ROLE_LABELS[c] }))} />
+          </Form.Item>
+          {watchRole === 'SUPPLIER' && (
+            <Form.Item label="Mã KH (partnerId)" name="partnerId" rules={[{ required: true }]}>
+              <Input placeholder="VD: KH0012" />
+            </Form.Item>
+          )}
+          <Form.Item label="Mật khẩu ban đầu (tối thiểu 10 ký tự)" name="initialPassword" rules={[{ required: true, min: 10 }]}>
+            <Input.Password />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block>
+            Tạo
+          </Button>
+        </Form>
+      </Modal>
+      <Modal title={`Sửa / Đổi vai trò — ${editUser?.username ?? ''}`} open={!!editUser} onCancel={() => setEditUser(null)} footer={null}>
+        <Form form={editForm} layout="vertical" onFinish={onEdit}>
+          <Form.Item label="Họ tên" name="fullName">
+            <Input />
+          </Form.Item>
+          <Form.Item label="Vai trò" name="roleCode">
+            <Select allowClear={!isEditSupplier} disabled={isEditSupplier} options={editRoleOptions} />
+          </Form.Item>
+          {isEditSupplier && (
+            <Form.Item label="Mã KH (partnerId, chỉ đọc)">
+              <Input value={editUser?.partnerId ?? ''} disabled />
+            </Form.Item>
+          )}
+          {isRoleChanged && (
+            <p>
+              Đổi từ <b>{roleLabel(editUser?.role ?? '')}</b> sang <b>{roleLabel(watchEditRole)}</b>
+            </p>
+          )}
+          {isRoleChanged && (
+            <Form.Item label="Lý do (bắt buộc khi đổi vai trò, tối thiểu 5 ký tự)" name="reason" rules={[{ required: true, min: 5 }]}>
+              <Input.TextArea rows={2} placeholder="VD: Chuyển công tác sang kế toán tổng hợp" />
+            </Form.Item>
+          )}
+          {needStepUp && (
+            <Form.Item
+              label="Mật khẩu của bạn (bắt buộc khi vai trò cũ/mới là Kế toán tổng hợp hoặc Giám đốc)"
+              name="currentPassword"
+              rules={[{ required: true }]}
+            >
+              <Input.Password />
+            </Form.Item>
+          )}
+          <Button type="primary" htmlType="submit" block>
+            Lưu
+          </Button>
+        </Form>
+      </Modal>
+      <Modal title={`Ngừng sử dụng — ${disableUser?.username ?? ''}`} open={!!disableUser} onCancel={() => setDisableUser(null)} footer={null}>
+        <Form form={disableForm} layout="vertical" onFinish={onDisable}>
+          <Form.Item label="Lý do (bắt buộc, tối thiểu 5 ký tự)" name="reason" rules={[{ required: true, min: 5 }]}>
+            <Input.TextArea rows={2} placeholder="VD: Nghỉ việc, hết hạn sử dụng" />
+          </Form.Item>
+          {isSensitiveRole(disableUser?.role) && (
+            <Form.Item
+              label="Mật khẩu của bạn (bắt buộc vì tài khoản thuộc nhóm nhạy cảm)"
+              name="currentPassword"
+              rules={[{ required: true }]}
+            >
+              <Input.Password />
+            </Form.Item>
+          )}
+          <Button type="primary" danger htmlType="submit" block>
+            Xác nhận ngừng sử dụng
+          </Button>
+        </Form>
+      </Modal>
+    </div>
+  );
+}

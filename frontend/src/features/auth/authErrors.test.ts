@@ -17,6 +17,15 @@ describe('authErrors helper (Giai doan C2)', () => {
     expect(authErrorMessage(400, 'VALIDATION_ERROR')).toBe('Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.');
   });
 
+  it('2B: ma doi vai tro va trang thai map tieng Viet', () => {
+    expect(authErrorMessage(403, 'CANNOT_CHANGE_OWN_ROLE')).toContain('Không được tự đổi vai trò');
+    expect(authErrorMessage(403, 'STEP_UP_FAILED')).toBe('Mật khẩu xác nhận của người thao tác không đúng.');
+    expect(authErrorMessage(409, 'LAST_GENERAL_ACCOUNTANT')).toContain('Kế toán tổng hợp');
+    expect(authErrorMessage(409, 'ROLE_CHANGE_NOT_ALLOWED')).toContain('Nhà cung cấp');
+    expect(authErrorMessage(409, 'INVALID_STATUS_TRANSITION')).toBe('Chuyển trạng thái tài khoản không hợp lệ.');
+    expect(authErrorMessage(403, 'PASSWORD_EXPIRED')).toContain('Mật khẩu tạm đã hết hạn');
+  });
+
   it('toApiError boc tach status/code/message', () => {
     const e = { response: { status: 401, data: { code: 'INVALID_CREDENTIALS', message: 'Sai' } } };
     expect(toApiError(e)).toEqual({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Sai' });
