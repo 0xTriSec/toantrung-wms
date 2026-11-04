@@ -164,17 +164,17 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       ('draft-detail', 'draft', 'VT001', 999), ('receipt-detail1', 'receipt', 'VT001', 60), ('receipt-detail2', 'receipt', 'VT001', 40)`;
     await prisma.$executeRaw`INSERT INTO goods_issue_notes(id, issue_number, warehouse_id, project_id, created_by_id, status) VALUES
       ('issue', 'PX001', 'warehouse', 'project', 'WAREHOUSE_ACCOUNTANT', 'POSTED')`;
-    await prisma.$executeRaw`INSERT INTO inventories(id, warehouse_id, material_code, batch_id, opening_stock, total_imported, total_exported, closing_stock)
-      VALUES ('balance', 'warehouse', 'VT001', 'lot1', 0, 110.125, 20, 90.125)`;
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, receipt_id, issue_id, transaction_type, warehouse_id, material_code,
+    await prisma.$executeRaw`INSERT INTO inventories(id, warehouse_id, material_code, batch_id, batch_key, opening_stock, total_imported, total_exported, closing_stock)
+      VALUES ('balance', 'warehouse', 'VT001', 'lot1', 'lot1', 0, 110.125, 20, 90.125)`;
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, receipt_id, issue_id, transaction_type, warehouse_id, material_code,
       batch_id, project_id, quantity, transaction_date, performed_by_id) VALUES
-      ('opening', NULL, NULL, 'OPENING', 'warehouse', 'VT001', 'lot1', NULL, 10.125, '2026-10-31 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('inbound', 'receipt', NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot1', 'project', 100, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('outbound', NULL, 'issue', 'ISSUE', 'warehouse', 'VT001', 'lot1', 'project', 20, '2026-11-02 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('future', NULL, NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot1', NULL, 999, '2026-12-01 00:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('other-lot', NULL, NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot2', NULL, 777, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('tools', NULL, NULL, 'RECEIPT', 'tools', 'VT002', NULL, NULL, 5, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
-      ('recovered', NULL, NULL, 'RECEIPT', 'recovered', 'VT002', NULL, NULL, 7, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT')`;
+      ('opening', 'LEGACY', 'opening', '1', NULL, NULL, 'OPENING', 'warehouse', 'VT001', 'lot1', NULL, 10.125, '2026-10-31 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('inbound', 'GOODS_RECEIPT', 'receipt', 'inbound', 'receipt', NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot1', 'project', 100, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('outbound', 'GOODS_ISSUE', 'issue', 'outbound', NULL, 'issue', 'ISSUE', 'warehouse', 'VT001', 'lot1', 'project', 20, '2026-11-02 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('future', 'LEGACY', 'future', '1', NULL, NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot1', NULL, 999, '2026-12-01 00:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('other-lot', 'LEGACY', 'other-lot', '1', NULL, NULL, 'RECEIPT', 'warehouse', 'VT001', 'lot2', NULL, 777, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('tools', 'LEGACY', 'tools', '1', NULL, NULL, 'RECEIPT', 'tools', 'VT002', NULL, NULL, 5, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT'),
+      ('recovered', 'LEGACY', 'recovered', '1', NULL, NULL, 'RECEIPT', 'recovered', 'VT002', NULL, NULL, 7, '2026-11-01 10:00:00', 'WAREHOUSE_ACCOUNTANT')`;
 
     process.env.INVENTORY_QUERY_POLICY = JSON.stringify(policy);
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -357,8 +357,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       closing: '90.125',
     });
     // 17:00 UTC Nov 30 is already Dec 1 in Vietnam and must be excluded.
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
-      VALUES ('boundary', 'RECEIPT', 'warehouse', 'VT001', 'lot1', 3, '2026-11-30 17:00:00', 'WAREHOUSE_ACCOUNTANT')`;
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+      VALUES ('boundary', 'LEGACY', 'boundary', '1', 'RECEIPT', 'warehouse', 'VT001', 'lot1', 3, '2026-11-30 17:00:00', 'WAREHOUSE_ACCOUNTANT')`;
     try {
       expect((await get('stock-cards/VT001').expect(200)).body.closing).toBe(
         '90.125',
@@ -369,8 +369,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
   });
 
   it('fails on unknown operation types and undated opening balances instead of returning false totals', async () => {
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
-      VALUES ('unknown', 'UNMAPPED', 'warehouse', 'VT001', 'lot1', 1, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+      VALUES ('unknown', 'LEGACY', 'unknown', '1', 'UNMAPPED', 'warehouse', 'VT001', 'lot1', 1, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
     try {
       expect((await get('stock-reports').expect(503)).body.code).toBe(
         'INVENTORY_CONTRACT_MISMATCH',
@@ -389,8 +389,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
   });
 
   it('uses the canonical ledger for reversal entries', async () => {
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
-      VALUES ('reversal', 'REVERSE_IN', 'warehouse', 'VT001', 'lot1', 100, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+      VALUES ('reversal', 'LEGACY', 'reversal', '1', 'REVERSE_IN', 'warehouse', 'VT001', 'lot1', 100, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
     try {
       expect((await get('stock-cards/VT001').expect(200)).body).toMatchObject({
         outbound: '120',
@@ -402,8 +402,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
   });
 
   it('keeps different batch IDs separate even when their human-readable lot codes match', async () => {
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
-      VALUES ('duplicate-lot-code', 'RECEIPT', 'warehouse', 'VT001', 'lot-duplicate', 2, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+      VALUES ('duplicate-lot-code', 'LEGACY', 'duplicate-lot-code', '1', 'RECEIPT', 'warehouse', 'VT001', 'lot-duplicate', 2, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
     try {
       const { body } = await get('stock-reports').expect(200);
       expect(body.total).toBe(2);
@@ -441,8 +441,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
                 );
                 if (!posted) {
                   posted = true;
-                  await writer.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
-                  VALUES ('concurrent-post', 'RECEIPT', 'warehouse', 'VT001', 'lot1', 0.875, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
+                  await writer.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+                  VALUES ('concurrent-post', 'LEGACY', 'concurrent-post', '1', 'RECEIPT', 'warehouse', 'VT001', 'lot1', 0.875, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
                 }
                 return result;
               };
@@ -474,8 +474,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
   });
 
   it('rejects oversized snapshots instead of silently truncating history', async () => {
-    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, transaction_type, warehouse_id, material_code, quantity, transaction_date, performed_by_id)
-      SELECT 'scan-limit-' || n, 'RECEIPT', 'warehouse', 'VT002', 1, TIMESTAMP '2026-11-03', 'WAREHOUSE_ACCOUNTANT'
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, quantity, transaction_date, performed_by_id)
+      SELECT 'scan-limit-' || n, 'LEGACY', 'scan-limit-' || n, '1', 'RECEIPT', 'warehouse', 'VT002', 1, TIMESTAMP '2026-11-03', 'WAREHOUSE_ACCOUNTANT'
       FROM generate_series(1, 50001) n`;
     try {
       const { body } = await get('stock-reports', {
