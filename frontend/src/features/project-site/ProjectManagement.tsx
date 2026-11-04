@@ -13,7 +13,7 @@ import ProjectDetail, {
 
 import ProjectTrace from "./ProjectTrace";
 
-import { demoOutboundVouchers, type OutboundVoucher, type OutboundReturnRecord } from "./projectOutboundData";
+import { demoOutboundVouchers, type OutboundVoucher, type OutboundReturnRecord } from "./projectSiteOutboundMock";
 
 interface ProjectManagementProps {
   projects?: ProjectSite[];

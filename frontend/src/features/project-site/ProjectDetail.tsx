@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 
 import type { ProjectSite } from "./ProjectList";
-import type { OutboundVoucher, OutboundReturnRecord } from "./projectOutboundData";
+import type { OutboundVoucher, OutboundReturnRecord } from "./projectSiteOutboundMock";
 
 export interface ProjectRecovery {
   id: string;
