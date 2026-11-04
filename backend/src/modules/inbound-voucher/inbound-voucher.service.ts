@@ -13,7 +13,7 @@ export class InboundVoucherService {
   }
   private async execute<T>(work: () => Promise<T>): Promise<T> {
     try { return await work(); }
-    catch (error) {
+    catch (error: unknown) {
       if (error instanceof ApiError) throw new HttpException(error.message, error.status);
       throw error;
     }
