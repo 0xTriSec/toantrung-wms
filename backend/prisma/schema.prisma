@@ -73,8 +73,18 @@ model Account {
   updatedAt          DateTime      @updatedAt @map("updated_at")
   sessions           Session[]
   resetRequests      PasswordResetRequest[]
+  authEvents            AuthEvent[]
+  goodsReceiptCreators  GoodsReceiptNote[]     @relation("GoodsReceiptCreator")
+  goodsReceiptApprovers GoodsReceiptNote[]     @relation("GoodsReceiptApprover")
+  goodsIssueCreators    GoodsIssueNote[]       @relation("GoodsIssueCreator")
+  goodsIssueApprovers   GoodsIssueNote[]       @relation("GoodsIssueApprover")
+  materialReturns       MaterialReturn[]
+  stockTakeTakers       StockTakeNote[]        @relation("StockTakeTaker")
+  stockTakeApprovers    StockTakeNote[]        @relation("StockTakeApprover")
+  inventoryTransactions InventoryTransaction[]
 
   @@index([roleId])
+  @@index([partnerId], map: "idx_accounts_partner_id")
   @@map("accounts")
 }
 
@@ -119,6 +129,7 @@ model AuthEvent {
   id                String   @id @default(uuid())
   type              String
   accountId         String?  @map("account_id")
+  account           Account? @relation(fields: [accountId], references: [id])
   usernameAttempted String?  @map("username_attempted")
   ip                String?
   userAgent         String?  @map("user_agent")
@@ -128,4 +139,343 @@ model AuthEvent {
   @@index([accountId, createdAt])
   @@index([type, createdAt])
   @@map("auth_events")
+}
+
+// Master Data baseline: codes are retained when a record is deactivated.
+model Material {
+  id          String   @id @default(uuid())
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(200)
+  category    String   @db.VarChar(100)
+  unit        String   @db.VarChar(50)
+  // Manual contract reference until the SPCT source/contract schema is confirmed.
+  spctCode    String?  @map("spct_code") @db.VarChar(100)
+  description String?  @db.VarChar(1000)
+  minStockThreshold     Decimal                 @default(0) @map("min_stock_threshold") @db.Decimal(18, 3)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  batches               Batch[]
+  goodsReceiptDetails   GoodsReceiptDetail[]
+  goodsIssueDetails     GoodsIssueDetail[]
+  materialReturnDetails MaterialReturnDetail[]
+  stockTakeDetails      StockTakeDetail[]
+  inventories           Inventory[]
+  inventoryTransactions InventoryTransaction[]
+  projectMaterialCards  ProjectMaterialCard[]
+
+  @@index([isActive, code])
+  @@index([category])
+  @@index([spctCode])
+  @@map("materials")
+}
+
+model Supplier {
+  id          String   @id @default(uuid())
+  // Corresponds to Account.partnerId (Ma KH). Kept immutable by the API.
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(200)
+  taxCode     String?  @map("tax_code") @db.VarChar(50)
+  address     String?  @db.VarChar(500)
+  contactName String?  @map("contact_name") @db.VarChar(100)
+  phone       String?  @db.VarChar(30)
+  email       String?  @db.VarChar(254)
+  description String?  @db.VarChar(1000)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  batches           Batch[]
+  goodsReceiptNotes GoodsReceiptNote[]
+
+  @@index([isActive, code])
+  @@map("suppliers")
+}
+
+model ProjectSite {
+  id          String   @id @default(uuid())
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(200)
+  address     String?  @db.VarChar(500)
+  description String?  @db.VarChar(1000)
+  contractNumber        String?                @map("contract_number") @db.VarChar(100)
+  isInternal            Boolean                @default(false) @map("is_internal")
+  status                String?                @default("IN_PROGRESS") @db.VarChar(50)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  goodsIssueNotes       GoodsIssueNote[]
+  materialReturns       MaterialReturn[]
+  inventoryTransactions InventoryTransaction[]
+  projectMaterialCards  ProjectMaterialCard[]
+
+  @@index([isActive, code])
+  @@map("project_sites")
+}
+
+model Batch {
+  id                    String                  @id @default(uuid())
+  batchCode             String?                 @map("batch_code") @db.VarChar(100)
+  materialCode          String                  @map("material_code") @db.VarChar(50)
+  supplierId            String                  @map("supplier_id")
+  manufactureDate       DateTime?               @map("manufacture_date") @db.Date
+  firstImportedDate     DateTime?               @map("first_imported_date") @db.Date
+  note                  String?                 @db.Text
+  material              Material                @relation(fields: [materialCode], references: [code])
+  supplier              Supplier                @relation(fields: [supplierId], references: [id])
+  goodsReceiptDetails   GoodsReceiptDetail[]
+  goodsIssueDetails     GoodsIssueDetail[]
+  materialReturnDetails MaterialReturnDetail[]
+  stockTakeDetails      StockTakeDetail[]
+  inventories           Inventory[]
+  inventoryTransactions InventoryTransaction[]
+  projectMaterialCards  ProjectMaterialCard[]
+
+  @@index([materialCode], map: "idx_batches_material_code")
+  @@index([supplierId], map: "idx_batches_supplier_id")
+  @@map("batches")
+}
+
+model Warehouse {
+  id                    String                 @id @default(uuid())
+  warehouseCode         String                 @unique @map("warehouse_code") @db.VarChar(50)
+  warehouseName         String                 @map("warehouse_name") @db.VarChar(100)
+  warehouseType         String                 @map("warehouse_type") @db.VarChar(50)
+  goodsReceiptNotes     GoodsReceiptNote[]
+  goodsIssueNotes       GoodsIssueNote[]
+  materialReturns       MaterialReturn[]
+  stockTakeNotes        StockTakeNote[]
+  inventories           Inventory[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@map("warehouses")
+}
+
+model GoodsReceiptNote {
+  id                    String                 @id @default(uuid())
+  receiptNumber         String?                @unique @map("receipt_number") @db.VarChar(50)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamp
+  warehouseId           String                 @map("warehouse_id")
+  supplierId            String                 @map("supplier_id")
+  createdById           String                 @map("created_by_id")
+  approvedById          String?                @map("approved_by_id")
+  approvedAt            DateTime?              @map("approved_at") @db.Timestamp
+  status                String                 @default("PENDING") @db.VarChar(30)
+  totalAmount           Decimal?               @default(0) @map("total_amount") @db.Decimal(18, 2)
+  cancelReason          String?                @map("cancel_reason") @db.Text
+  fileImportName        String?                @map("file_import_name") @db.VarChar(255)
+
+  warehouse             Warehouse              @relation(fields: [warehouseId], references: [id])
+  supplier              Supplier               @relation(fields: [supplierId], references: [id])
+  createdBy             Account                @relation("GoodsReceiptCreator", fields: [createdById], references: [id])
+  approvedBy            Account?               @relation("GoodsReceiptApprover", fields: [approvedById], references: [id])
+  details               GoodsReceiptDetail[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([warehouseId], map: "idx_goods_receipt_warehouse")
+  @@index([supplierId], map: "idx_goods_receipt_supplier")
+  @@index([createdById], map: "idx_goods_receipt_creator")
+  @@map("goods_receipt_notes")
+}
+
+model GoodsReceiptDetail {
+  id           String           @id @default(uuid())
+  receiptId    String           @map("receipt_id")
+  materialCode String           @map("material_code") @db.VarChar(50)
+  batchId      String?          @map("batch_id")
+  quantity     Decimal          @db.Decimal(18, 3)
+  unitPrice    Decimal          @default(0) @map("unit_price") @db.Decimal(18, 2)
+  lineTotal    Decimal          @default(0) @map("line_total") @db.Decimal(18, 2)
+  returnReason String?          @map("return_reason") @db.Text
+  note         String?          @db.Text
+  receipt      GoodsReceiptNote @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  material     Material         @relation(fields: [materialCode], references: [code])
+  batch        Batch?           @relation(fields: [batchId], references: [id])
+
+  @@index([receiptId], map: "idx_receipt_details_receipt")
+  @@index([materialCode], map: "idx_receipt_details_material")
+  @@map("goods_receipt_details")
+}
+
+model GoodsIssueNote {
+  id                    String                 @id @default(uuid())
+  issueNumber           String?                @unique @map("issue_number") @db.VarChar(50)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamp
+  warehouseId           String                 @map("warehouse_id")
+  projectId             String?                @map("project_id")
+  isInternal            Boolean                @default(false) @map("is_internal")
+  internalIssueReason   String?                @map("internal_issue_reason") @db.Text
+  createdById           String                 @map("created_by_id")
+  approvedById          String?                @map("approved_by_id")
+  approvedAt            DateTime?              @map("approved_at") @db.Timestamp
+  status                String                 @default("PENDING") @db.VarChar(30)
+  cancelReason          String?                @map("cancel_reason") @db.Text
+  fileImportName        String?                @map("file_import_name") @db.VarChar(255)
+
+  warehouse             Warehouse              @relation(fields: [warehouseId], references: [id])
+  project               ProjectSite?           @relation(fields: [projectId], references: [id])
+  createdBy             Account                @relation("GoodsIssueCreator", fields: [createdById], references: [id])
+  approvedBy            Account?               @relation("GoodsIssueApprover", fields: [approvedById], references: [id])
+  details               GoodsIssueDetail[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([warehouseId], map: "idx_goods_issue_warehouse")
+  @@index([projectId], map: "idx_goods_issue_project")
+  @@index([createdById], map: "idx_goods_issue_creator")
+  @@map("goods_issue_notes")
+}
+
+model GoodsIssueDetail {
+  id           String          @id @default(uuid())
+  issueId      String?         @map("issue_id")
+  materialCode String          @map("material_code") @db.VarChar(50)
+  batchId      String?         @map("batch_id")
+  quantity     Decimal         @db.Decimal(18, 3)
+  note         String?         @db.Text
+  issue        GoodsIssueNote? @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  material     Material        @relation(fields: [materialCode], references: [code])
+  batch        Batch?          @relation(fields: [batchId], references: [id])
+
+  @@index([issueId], map: "idx_issue_details_issue")
+  @@index([materialCode], map: "idx_issue_details_material")
+  @@map("goods_issue_details")
+}
+
+model MaterialReturn {
+  id                    String                 @id @default(uuid())
+  returnNumber          String?                @unique @map("return_number") @db.VarChar(50)
+  projectId             String?                @map("project_id")
+  returnWarehouseId     String                 @map("return_warehouse_id")
+  returnDate            DateTime               @map("return_date") @db.Date
+  returnedById          String                 @map("returned_by_id")
+  status                String?                @default("PENDING_PROCESSING") @db.VarChar(50)
+  note                  String?                @db.Text
+
+  project               ProjectSite?           @relation(fields: [projectId], references: [id])
+  returnWarehouse       Warehouse              @relation(fields: [returnWarehouseId], references: [id])
+  returnedBy            Account                @relation(fields: [returnedById], references: [id])
+  details               MaterialReturnDetail[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@map("material_returns")
+}
+
+model MaterialReturnDetail {
+  id                     String         @id @default(uuid())
+  returnId               String         @map("return_id")
+  materialCode           String         @map("material_code") @db.VarChar(50)
+  batchId                String?        @map("batch_id")
+  reconciliationQuantity Decimal        @map("reconciliation_quantity") @db.Decimal(18, 3)
+  materialCondition      String         @map("material_condition") @db.VarChar(50)
+  note                   String?        @db.Text
+
+  materialReturn         MaterialReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  material               Material       @relation(fields: [materialCode], references: [code])
+  batch                  Batch?         @relation(fields: [batchId], references: [id])
+
+  @@map("material_return_details")
+}
+
+model StockTakeNote {
+  id              String            @id @default(uuid())
+  stockTakeNumber String            @unique @map("stock_take_number") @db.VarChar(50)
+  warehouseId     String            @map("warehouse_id")
+  stockTakePeriod String            @map("stock_take_period") @db.VarChar(50)
+  stockTakeDate   DateTime          @map("stock_take_date") @db.Date
+  stockTakerId    String            @map("stock_taker_id")
+  approvedById    String?           @map("approved_by_id")
+  status          String            @default("IN_PROGRESS") @db.VarChar(30)
+  approvedAt      DateTime?         @map("approved_at") @db.Timestamp
+  note            String?           @db.Text
+
+  warehouse       Warehouse         @relation(fields: [warehouseId], references: [id])
+  stockTaker      Account           @relation("StockTakeTaker", fields: [stockTakerId], references: [id])
+  approvedBy      Account?          @relation("StockTakeApprover", fields: [approvedById], references: [id])
+  details         StockTakeDetail[]
+
+  @@map("stock_take_notes")
+}
+
+model StockTakeDetail {
+  id                  String        @id @default(uuid())
+  stockTakeId         String        @map("stock_take_id")
+  materialCode        String        @map("material_code") @db.VarChar(50)
+  batchId             String?       @map("batch_id")
+  systemQuantity      Decimal       @map("system_quantity") @db.Decimal(18, 3)
+  actualQuantity      Decimal       @map("actual_quantity") @db.Decimal(18, 3)
+  discrepancyQuantity Decimal?      @default(dbgenerated()) @map("discrepancy_quantity") @db.Decimal(18, 3) // Thể hiện cột GENERATED ALWAYS AS
+  isCounted           Boolean       @default(true) @map("is_counted")
+  discrepancyReason   String?       @map("discrepancy_reason") @db.Text
+
+  stockTake           StockTakeNote @relation(fields: [stockTakeId], references: [id], onDelete: Cascade)
+  material            Material      @relation(fields: [materialCode], references: [code])
+  batch               Batch?        @relation(fields: [batchId], references: [id])
+
+  @@map("stock_take_details")
+}
+
+model Inventory {
+  id            String    @id @default(uuid())
+  warehouseId   String    @map("warehouse_id")
+  materialCode  String    @map("material_code") @db.VarChar(50)
+  batchId       String?   @map("batch_id")
+  openingStock  Decimal?  @default(0) @map("opening_stock") @db.Decimal(18, 3)
+  totalImported Decimal?  @default(0) @map("total_imported") @db.Decimal(18, 3)
+  totalExported Decimal?  @default(0) @map("total_exported") @db.Decimal(18, 3)
+  closingStock  Decimal?  @default(0) @map("closing_stock") @db.Decimal(18, 3)
+  updatedAt     DateTime? @default(now()) @map("updated_at") @db.Timestamp
+
+  warehouse     Warehouse @relation(fields: [warehouseId], references: [id])
+  material      Material  @relation(fields: [materialCode], references: [code])
+  batch         Batch?    @relation(fields: [batchId], references: [id])
+
+  @@unique([warehouseId, materialCode, batchId], map: "uq_inventories")
+  @@index([warehouseId], map: "idx_inventories_warehouse")
+  @@index([materialCode], map: "idx_inventories_material")
+  @@map("inventories")
+}
+
+model InventoryTransaction {
+  id              String            @id @default(uuid())
+  receiptId       String?           @map("receipt_id")
+  issueId         String?           @map("issue_id")
+  returnId        String?           @map("return_id")
+  transactionType String            @map("transaction_type") @db.VarChar(20)
+  warehouseId     String            @map("warehouse_id")
+  materialCode    String            @map("material_code") @db.VarChar(50)
+  batchId         String?           @map("batch_id")
+  projectId       String?           @map("project_id")
+  quantity        Decimal           @db.Decimal(18, 3)
+  unitPrice       Decimal?          @default(0) @map("unit_price") @db.Decimal(18, 2)
+  totalAmount     Decimal?          @default(0) @map("total_amount") @db.Decimal(18, 2)
+  transactionDate DateTime          @default(now()) @map("transaction_date") @db.Timestamp
+  performedById   String            @map("performed_by_id")
+
+  receipt         GoodsReceiptNote? @relation(fields: [receiptId], references: [id])
+  issue           GoodsIssueNote?   @relation(fields: [issueId], references: [id])
+  materialReturn  MaterialReturn?   @relation(fields: [returnId], references: [id])
+  warehouse       Warehouse         @relation(fields: [warehouseId], references: [id])
+  material        Material          @relation(fields: [materialCode], references: [code])
+  batch           Batch?            @relation(fields: [batchId], references: [id])
+  project         ProjectSite?      @relation(fields: [projectId], references: [id])
+  performedBy     Account           @relation(fields: [performedById], references: [id])
+
+  @@index([materialCode, batchId, projectId, transactionType, transactionDate], map: "idx_inventory_transactions_filter")
+  @@index([warehouseId], map: "idx_inventory_transactions_warehouse")
+  @@map("inventory_transactions")
+}
+
+model ProjectMaterialCard {
+  id                    String       @id @default(uuid())
+  projectId             String?      @map("project_id")
+  materialCode          String       @map("material_code") @db.VarChar(50)
+  batchId               String?      @map("batch_id")
+  totalIssuedQuantity   Decimal      @default(0) @map("total_issued_quantity") @db.Decimal(18, 3)
+  totalReturnedQuantity Decimal      @default(0) @map("total_returned_quantity") @db.Decimal(18, 3)
+  netUsedQuantity       Decimal?     @default(dbgenerated()) @map("net_used_quantity") @db.Decimal(18, 3) // Thể hiện cột GENERATED ALWAYS AS
+
+  project               ProjectSite? @relation(fields: [projectId], references: [id])
+  material              Material     @relation(fields: [materialCode], references: [code])
+  batch                 Batch?       @relation(fields: [batchId], references: [id])
+
+  @@map("project_material_cards")
 }
