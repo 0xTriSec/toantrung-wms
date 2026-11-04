@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomBytes, createHash } from 'crypto';
 import { PrismaService } from '../../common/prisma.service';
 import { hashPassword, verifyPassword, getDummyHash } from '../../common/password.util';
+import { LoginThrottleService } from '../../common/login-throttle.service';
 
 function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -24,6 +25,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwt: JwtService,
     private config: ConfigService,
+    private loginThrottle?: LoginThrottleService,
   ) {}
 
   private get accessTtl(): number {
@@ -32,6 +34,14 @@ export class AuthService {
 
   private get sessionTtlHours(): number {
     return this.config.get<number>('sessionTtlHours') ?? 8;
+  }
+
+  private get tempPasswordTtlHours(): number {
+    return this.config.get<number>('tempPasswordTtlHours') ?? 24;
+  }
+
+  private get refreshReuseGraceSeconds(): number {
+    return this.config.get<number>('refreshReuseGraceSeconds') ?? 10;
   }
 
   private signAccess(accountId: string, role: string, partnerId: string | null) {
@@ -82,6 +92,12 @@ export class AuthService {
 
   async login(usernameRaw: string, password: string, ip?: string, userAgent?: string) {
     const username = usernameRaw.trim().toLowerCase();
+    // 2.1 (sửa bug đếm cả lần thành công): chặn sớm nếu vượt ngưỡng SỐ LẦN SAI.
+    // Bộ đếm chỉ tăng khi sai (LOGIN_FAILED) và reset khi thành công, nên văn phòng
+    // chung IP (NAT) đăng nhập hợp lệ nhiều lần không bị khóa oan.
+    if (this.loginThrottle) {
+      await this.loginThrottle.assertNotBlocked(username, ip);
+    }
     const account = await this.prisma.account.findUnique({
       where: { username },
       include: { role: { include: { permissions: { include: { permission: true } } } } },
@@ -123,6 +139,19 @@ export class AuthService {
       });
     }
 
+    // 2.3: Mật khẩu tạm hết hạn thì chặn đăng nhập, yêu cầu gửi yêu cầu mới (403 PASSWORD_EXPIRED).
+    if (
+      account.mustChangePassword &&
+      account.tempPasswordExpiresAt &&
+      account.tempPasswordExpiresAt.getTime() < Date.now()
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'PASSWORD_EXPIRED',
+        message: 'Mật khẩu tạm đã hết hạn, vui lòng gửi yêu cầu cấp lại mới',
+      });
+    }
+
     const familyId = randomBytes(16).toString('hex');
     const refreshToken = generateRefreshToken();
     const expiresAt = new Date(Date.now() + this.sessionTtlHours * 3600 * 1000);
@@ -140,7 +169,16 @@ export class AuthService {
       where: { id: account.id },
       data: { lastLoginAt: new Date() },
     });
-    await this.recordEvent({ type: 'LOGIN_SUCCESS', accountId: account.id, ip, userAgent });
+    // Ghi cả usernameAttempted để LoginThrottleService tính "số lần sai kể từ
+    // lần thành công gần nhất" được đúng. Thiếu trường này, lần thành công
+    // không bao giờ được tìm thấy và văn phòng chung IP bị khóa oan.
+    await this.recordEvent({
+      type: 'LOGIN_SUCCESS',
+      accountId: account.id,
+      usernameAttempted: username,
+      ip,
+      userAgent,
+    });
 
     const accessToken = this.signAccess(account.id, account.role.code, account.partnerId);
     const user = {
@@ -175,18 +213,30 @@ export class AuthService {
         message: 'Phiên làm việc không hợp lệ',
       });
     }
-    // Phát hiện dùng lại token đã xoay vòng -> thu hồi cả nhóm phiên
+    // Phát hiện dùng lại token đã xoay vòng -> thu hồi cả nhóm phiên.
+    // 2.4: Ân hạn ngắn cho 2 tab cùng refresh: nếu token vừa xoay vòng trong
+    // REFRESH_REUSE_GRACE_SECONDS thì không coi là đánh cắp (không thu hồi cả họ,
+    // không ghi sự kiện), chỉ từ chối request trùng.
     if (session.revokedAt) {
+      const rotatedAtMs = session.rotatedAt?.getTime() ?? session.revokedAt.getTime();
+      const ageSec = (Date.now() - rotatedAtMs) / 1000;
+      if (ageSec <= this.refreshReuseGraceSeconds) {
+        throw new UnauthorizedException({
+          statusCode: 401,
+          code: 'REFRESH_TOKEN_INVALID',
+          message: 'Phiên làm việc không hợp lệ',
+        });
+      }
       await this.prisma.session.updateMany({
         where: { familyId: session.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
       await this.recordEvent({
-        type: 'LOGOUT',
+        type: 'REFRESH_REUSE_DETECTED',
         accountId: session.accountId,
         ip,
         userAgent,
-        detail: { reason: 'refresh_reuse_detected', familyId: session.familyId },
+        detail: { familyId: session.familyId },
       });
       throw new UnauthorizedException({
         statusCode: 401,
@@ -213,9 +263,10 @@ export class AuthService {
       });
     }
     // Xoay vòng: thu hồi token cũ, cấp token mới cùng family
+    const now = new Date();
     await this.prisma.session.update({
       where: { id: session.id },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now, rotatedAt: now },
     });
     const newRefresh = generateRefreshToken();
     const expiresAt = new Date(Date.now() + this.sessionTtlHours * 3600 * 1000);
@@ -264,11 +315,19 @@ export class AuthService {
 
   async changePassword(accountId: string, currentPassword: string, newPassword: string) {
     const minLen = this.config.get<number>('passwordMinLength') ?? 10;
+    const maxLen = this.config.get<number>('passwordMaxLength') ?? 128;
     if (newPassword.length < minLen) {
       throw new BadRequestException({
         statusCode: 400,
         code: 'VALIDATION_ERROR',
         message: `Mật khẩu phải có ít nhất ${minLen} ký tự`,
+      });
+    }
+    if (newPassword.length > maxLen || currentPassword.length > maxLen) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: `Mật khẩu tối đa ${maxLen} ký tự`,
       });
     }
     const account = await this.prisma.account.findUnique({ where: { id: accountId } });
@@ -296,7 +355,7 @@ export class AuthService {
     }
     await this.prisma.account.update({
       where: { id: accountId },
-      data: { passwordHash: await hashPassword(newPassword), mustChangePassword: false },
+      data: { passwordHash: await hashPassword(newPassword), mustChangePassword: false, tempPasswordExpiresAt: null },
     });
     // Thu hồi mọi phiên khác
     await this.prisma.session.updateMany({

@@ -1,6 +1,6 @@
-import { Controller, Get, Post, Patch, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, Query, UseGuards, Header, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { UserRoleService, CreateAccountDto, UpdateAccountDto, RejectDto } from './user-role.service';
+import { UserRoleService, CreateAccountDto, UpdateAccountDto, RejectDto, StatusActionDto } from './user-role.service';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/permissions.guard';
 import { RequirePermissions } from '../../common/require-permissions.decorator';
@@ -34,6 +34,8 @@ export class UserRoleController {
 
   @Post('password-reset-requests/:id/approve')
   @ApiOperation({ summary: 'Duyệt yêu cầu, sinh mật khẩu tạm (hiển thị một lần)' })
+  // 2.3: Phản hồi chứa mật khẩu tạm đặt Cache-Control: no-store.
+  @Header('Cache-Control', 'no-store')
   approve(@Param('id') id: string, @CurrentUser('id') by: string) {
     return this.service.approveReset(id, by);
   }
@@ -51,21 +53,37 @@ export class UserRoleController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Sửa họ tên, vai trò, partnerId' })
-  update(@Param('id') id: string, @Body() dto: UpdateAccountDto) {
-    return this.service.updateUser(id, dto);
+  @ApiOperation({ summary: 'Sửa họ tên, vai trò, partnerId (đổi vai trò cần reason, vai trò nhạy cảm cần currentPassword)' })
+  update(@Param('id') id: string, @Body() dto: UpdateAccountDto, @CurrentUser('id') actorId: string) {
+    return this.service.updateUser(id, dto, actorId);
   }
 
   @Post(':id/lock')
-  @ApiOperation({ summary: 'Khóa tài khoản, thu hồi mọi phiên' })
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Khóa tài khoản, thu hồi mọi phiên (chỉ ACTIVE -> LOCKED)' })
   lock(@Param('id') id: string, @CurrentUser('id') selfId: string) {
     return this.service.lockUser(id, selfId);
   }
 
   @Post(':id/unlock')
-  @ApiOperation({ summary: 'Mở khóa tài khoản' })
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Mở khóa tài khoản (chỉ LOCKED -> ACTIVE)' })
   unlock(@Param('id') id: string) {
     return this.service.unlockUser(id);
+  }
+
+  @Post(':id/disable')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Ngừng sử dụng tài khoản, thu hồi mọi phiên (ACTIVE/LOCKED -> DISABLED)' })
+  disable(@Param('id') id: string, @CurrentUser('id') selfId: string, @Body() dto?: StatusActionDto) {
+    return this.service.disableUser(id, selfId, dto);
+  }
+
+  @Post(':id/enable')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Kích hoạt lại tài khoản DISABLED' })
+  enable(@Param('id') id: string) {
+    return this.service.enableUser(id);
   }
 }
 
