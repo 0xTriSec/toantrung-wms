@@ -1,0 +1,543 @@
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+
+import {
+  FilterOutlined,
+  InfoCircleOutlined,
+  PlusOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
+
+import {
+  Button,
+  Empty,
+  Input,
+  Pagination,
+  Result,
+  Select,
+  Skeleton,
+  Table,
+  Tag,
+  Tabs,
+  Tooltip,
+  message,
+} from "antd";
+
+import type { TableColumnsType } from "antd";
+
+import type {
+  AuditAction,
+  AuditLogData,
+  AuditLogEntry,
+  MockMode,
+  PermissionRow,
+} from "./auditLogtypes";
+
+import { getAuditLogData } from "./auditLogservice";
+
+import "./AuditLog.css";
+
+const ACTION_LABELS: Record<AuditAction, string> = {
+  edit: "Sửa",
+  cancel: "Hủy",
+  adjust: "Điều chỉnh",
+};
+
+type AuditPageProps = {
+  data: AuditLogData;
+};
+
+// ====================================================
+// COMMON COMPONENTS
+// ====================================================
+
+function PageHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="al-page-header">
+      <div className="al-page-title">
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </div>
+
+      {action && (
+        <div className="al-page-action">
+          {action}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PermissionCheck({ allowed }: { allowed: boolean }) {
+  return (
+    <span
+      className={`al-permission-mark ${
+        allowed ? "allowed" : "denied"
+      }`}
+      aria-label={allowed ? "Có quyền" : "Không có quyền"}
+      title={allowed ? "Có quyền" : "Không có quyền"}
+    >
+      {allowed ? "✓" : "—"}
+    </span>
+  );
+}
+
+function ActionBadge({ action }: { action: AuditAction }) {
+  return (
+    <Tag className={`al-action-badge al-action-${action}`}>
+      <span className="al-badge-dot" />
+      {ACTION_LABELS[action]}
+    </Tag>
+  );
+}
+
+// ====================================================
+// SCREEN 1: NGƯỜI DÙNG & PHÂN QUYỀN
+// Read-only UI. User management belongs to Auth team.
+// ====================================================
+
+function PermissionMatrix({ data }: AuditPageProps) {
+  const [activeTab, setActiveTab] = useState("permissions");
+
+  const columns: TableColumnsType<PermissionRow> = [
+    {
+      title: "CHỨC NĂNG",
+      dataIndex: "functionName",
+      key: "functionName",
+      width: 375,
+      className: "al-permission-function",
+    },
+    {
+      title: "KẾ TOÁN KHO",
+      dataIndex: "warehouseAccountant",
+      key: "warehouseAccountant",
+      align: "center",
+      width: 210,
+      render: (allowed: boolean) => (
+        <PermissionCheck allowed={allowed} />
+      ),
+    },
+    {
+      title: "KẾ TOÁN TỔNG HỢP",
+      dataIndex: "generalAccountant",
+      key: "generalAccountant",
+      align: "center",
+      width: 280,
+      render: (allowed: boolean) => (
+        <PermissionCheck allowed={allowed} />
+      ),
+    },
+    {
+      title: "BAN GIÁM ĐỐC",
+      dataIndex: "boardOfDirectors",
+      key: "boardOfDirectors",
+      align: "center",
+      width: 225,
+      render: (allowed: boolean) => (
+        <PermissionCheck allowed={allowed} />
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Người dùng & phân quyền"
+        description="Ba vai trò cố định phục vụ vận hành và kiểm soát kho"
+        action={
+      <Tooltip title="Chức năng quản lý người dùng thuộc team Authentication">
+      <Button
+        className="al-primary-button"
+        type="primary"
+        icon={<PlusOutlined />}
+        onClick={() => {
+        message.info(
+          "Chức năng thêm người dùng sẽ được tích hợp từ module Authentication."
+        );
+      }}
+    >
+      Thêm người dùng
+    </Button>
+  </Tooltip>
+}
+      />
+
+      <Tabs
+        className="al-role-tabs"
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          {
+            key: "users",
+            label: "Người dùng",
+          },
+          {
+            key: "permissions",
+            label: "Vai trò & phân quyền",
+          },
+        ]}
+      />
+
+      {activeTab === "users" ? (
+        <section className="al-panel al-users-placeholder">
+          <Result
+            icon={<InfoCircleOutlined />}
+            title="Danh sách người dùng do team Authentication quản lý"
+            subTitle="Màn hình này sẽ sử dụng API hoặc component của module user-role sau khi được tích hợp."
+          />
+        </section>
+      ) : (
+        <section className="al-panel al-permission-panel">
+          <div className="al-role-summary">
+            {data.roles.map((role) => (
+              <div className="al-role-card" key={role.key}>
+                <strong>{role.name}</strong>
+                <p>{role.description}</p>
+              </div>
+            ))}
+          </div>
+
+          <Table<PermissionRow>
+            className="al-table al-permission-table"
+            columns={columns}
+            dataSource={data.permissions}
+            rowKey="key"
+            pagination={false}
+            size="small"
+            scroll={{ x: 1050 }}
+            locale={{
+              emptyText: (
+                <Empty
+                  description="Chưa có dữ liệu phân quyền"
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                />
+              ),
+            }}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+// ====================================================
+// SCREEN 2: NHẬT KÝ HOẠT ĐỘNG
+// ====================================================
+
+function ActivityLogTable({ data }: AuditPageProps) {
+  const [search, setSearch] = useState("");
+  const [actionFilter, setActionFilter] = useState("all");
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const pageSize = 3;
+
+  const filteredLogs = useMemo(() => {
+    const keyword = search.trim().toLocaleLowerCase("vi-VN");
+
+    return data.logs.filter((log) => {
+      const searchContent = [
+        log.actor,
+        log.target,
+        log.reference,
+        log.reason,
+        log.oldValue,
+        log.newValue,
+      ]
+        .join(" ")
+        .toLocaleLowerCase("vi-VN");
+
+      const matchesSearch =
+        keyword.length === 0 || searchContent.includes(keyword);
+
+      const matchesAction =
+        actionFilter === "all" || log.action === actionFilter;
+
+      const matchesGroup =
+        groupFilter === "all" ||
+        log.materialGroup === groupFilter;
+
+      return matchesSearch && matchesAction && matchesGroup;
+    });
+  }, [data.logs, search, actionFilter, groupFilter]);
+
+  const total = filteredLogs.length;
+  const startIndex = (currentPage - 1) * pageSize;
+
+  const visibleLogs = filteredLogs.slice(
+    startIndex,
+    startIndex + pageSize
+  );
+
+  const resetPage = () => setCurrentPage(1);
+
+  const handleSearch = (value: string) => {
+    setSearch(value);
+    resetPage();
+  };
+
+  const handleActionFilter = (value: string) => {
+    setActionFilter(value);
+    resetPage();
+  };
+
+  const handleGroupFilter = (value: string) => {
+    setGroupFilter(value);
+    resetPage();
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    setActionFilter("all");
+    setGroupFilter("all");
+    resetPage();
+  };
+
+  const columns: TableColumnsType<AuditLogEntry> = [
+    {
+      title: "THỜI GIAN",
+      dataIndex: "timestamp",
+      key: "timestamp",
+      width: 170,
+    },
+    {
+      title: "NGƯỜI THAO TÁC",
+      dataIndex: "actor",
+      key: "actor",
+      width: 165,
+    },
+    {
+      title: "HÀNH ĐỘNG",
+      dataIndex: "action",
+      key: "action",
+      width: 115,
+      render: (action: AuditAction) => (
+        <ActionBadge action={action} />
+      ),
+    },
+    {
+      title: "ĐỐI TƯỢNG",
+      dataIndex: "target",
+      key: "target",
+      width: 125,
+    },
+    {
+      title: "MÃ THAM CHIẾU",
+      dataIndex: "reference",
+      key: "reference",
+      width: 155,
+    },
+    {
+      title: "GIÁ TRỊ CŨ",
+      dataIndex: "oldValue",
+      key: "oldValue",
+      width: 135,
+    },
+    {
+      title: "GIÁ TRỊ MỚI",
+      dataIndex: "newValue",
+      key: "newValue",
+      width: 135,
+    },
+    {
+      title: "LÝ DO",
+      dataIndex: "reason",
+      key: "reason",
+      width: 240,
+      ellipsis: {
+        showTitle: false,
+      },
+      render: (reason: string) => (
+        <Tooltip title={reason}>
+          <span>{reason}</span>
+        </Tooltip>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Nhật ký hoạt động"
+        description="Lưu đầy đủ thao tác sửa, hủy và điều chỉnh dữ liệu kho"
+      />
+
+      <section className="al-panel al-audit-panel">
+        <div className="al-filter-bar">
+          <Input
+            className="al-search"
+            prefix={<SearchOutlined />}
+            placeholder="Tìm người thao tác hoặc đối tượng..."
+            value={search}
+            onChange={(event) => handleSearch(event.target.value)}
+            allowClear
+            suffix={<kbd>⌘ K</kbd>}
+          />
+
+          <Select
+            className="al-filter-select"
+            value={actionFilter}
+            onChange={handleActionFilter}
+            options={[
+              { label: "Trạng thái", value: "all" },
+              { label: "Sửa", value: "edit" },
+              { label: "Hủy", value: "cancel" },
+              { label: "Điều chỉnh", value: "adjust" },
+            ]}
+          />
+
+          <Select
+            className="al-filter-select"
+            value={groupFilter}
+            onChange={handleGroupFilter}
+            options={[
+              { label: "Nhóm vật tư", value: "all" },
+              { label: "Chứng từ", value: "Chứng từ" },
+              { label: "Tồn kho", value: "Tồn kho" },
+            ]}
+          />
+
+          <Button
+            className="al-filter-button"
+            icon={<FilterOutlined />}
+            onClick={resetFilters}
+          >
+            Bộ lọc
+          </Button>
+        </div>
+
+        <Table<AuditLogEntry>
+          className="al-table al-audit-table"
+          columns={columns}
+          dataSource={visibleLogs}
+          rowKey="id"
+          pagination={false}
+          size="small"
+          scroll={{ x: 1230 }}
+          locale={{
+            emptyText: (
+              <Empty
+                description="Không có nhật ký hoạt động phù hợp"
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            ),
+          }}
+        />
+
+        <div className="al-pagination-footer">
+          <span>
+            {total === 0
+              ? "Hiển thị 0 trong 0 kết quả"
+              : `Hiển thị ${startIndex + 1}–${Math.min(
+                  startIndex + pageSize,
+                  total
+                )} trong ${total} kết quả`}
+          </span>
+
+          <Pagination
+            size="small"
+            current={currentPage}
+            total={total}
+            pageSize={pageSize}
+            onChange={(page) => setCurrentPage(page)}
+            showSizeChanger={false}
+          />
+        </div>
+      </section>
+    </>
+  );
+}
+
+// ====================================================
+// ROOT COMPONENT
+// ====================================================
+
+export default function AuditLog() {
+  const location = useLocation();
+
+  const isPermissionPage =
+    location.pathname.startsWith("/audit-log/permissions");
+
+  const [data, setData] = useState<AuditLogData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const queryMode = new URLSearchParams(location.search).get("mock");
+
+  const mockMode: MockMode =
+    queryMode === "empty" || queryMode === "error"
+      ? queryMode
+      : "success";
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await getAuditLogData(mockMode);
+      setData(result);
+    } catch (err) {
+      setData(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Đã xảy ra lỗi không xác định."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [mockMode]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, reloadKey]);
+
+  if (loading) {
+    return (
+      <div className="al-page al-loading">
+        <Skeleton active paragraph={{ rows: 2 }} />
+        <Skeleton active paragraph={{ rows: 6 }} />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="al-page">
+        <Result
+          status="error"
+          title="Không thể tải dữ liệu"
+          subTitle={error}
+          extra={
+            <Button
+              type="primary"
+              onClick={() => setReloadKey((value) => value + 1)}
+            >
+              Thử lại
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="al-page">
+      {isPermissionPage ? (
+        <PermissionMatrix data={data} />
+      ) : (
+        <ActivityLogTable data={data} />
+      )}
+    </div>
+  );
+}
