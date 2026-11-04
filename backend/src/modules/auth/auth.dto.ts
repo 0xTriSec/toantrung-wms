@@ -12,7 +12,7 @@ export class LoginDto {
   @ApiProperty({ example: 'MatKhauManh123' })
   @IsString()
   @MinLength(1)
-  @MaxLength(200)
+  @MaxLength(128)
   password!: string;
 }
 
@@ -20,12 +20,13 @@ export class ChangePasswordDto {
   @ApiProperty()
   @IsString()
   @MinLength(1)
+  @MaxLength(128)
   currentPassword!: string;
 
   @ApiProperty({ example: 'MatKhauMoi123' })
   @IsString()
   @MinLength(10)
-  @MaxLength(200)
+  @MaxLength(128)
   newPassword!: string;
 }
 
