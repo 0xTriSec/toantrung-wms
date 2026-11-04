@@ -11,6 +11,15 @@ import { PermissionsGuard } from './common/permissions.guard';
 import { MustChangePasswordGuard } from './common/must-change-password.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserRoleModule } from './modules/user-role/user-role.module';
+import { MaterialCatalogModule } from './modules/material-catalog/material-catalog.module';
+import { SupplierModule } from './modules/supplier/supplier.module';
+import { ProjectSiteModule } from './modules/project-site/project-site.module';
+import { InventoryJournalModule } from './modules/inventory-journal/inventory-journal.module';
+import { StockCardModule } from './modules/stock-card/stock-card.module';
+import { StockReportModule } from './modules/stock-report/stock-report.module';
+
+// Replace with registerAsync(Core adapter) when the canonical ledger is available.
+const inventoryQueryModule = InventoryJournalModule.unconfigured();
 
 @Module({
   imports: [
@@ -39,6 +48,12 @@ import { UserRoleModule } from './modules/user-role/user-role.module';
     PrismaModule,
     AuthModule,
     UserRoleModule,
+    MaterialCatalogModule,
+    SupplierModule,
+    ProjectSiteModule,
+    inventoryQueryModule,
+    StockCardModule.register(inventoryQueryModule),
+    StockReportModule.register(inventoryQueryModule),
   ],
   providers: [
     JwtStrategy,
