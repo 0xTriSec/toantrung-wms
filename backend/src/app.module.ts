@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
-import configuration from './config/configuration';
+import configuration, { validateEnvironment } from './config/configuration';
 import { AuthThrottlerGuard } from './common/auth-throttler.guard';
 import { PrismaModule } from './common/prisma.module';
 import { JwtStrategy } from './common/jwt.strategy';
@@ -22,6 +22,7 @@ import {
   parseInventoryReadPolicy,
   PrismaInventoryQuerySource,
 } from './modules/inventory-journal/prisma-inventory-query.source';
+import { InventoryCoreModule } from './modules/inventory-core/inventory-core.module';
 
 const inventoryQueryModule = InventoryJournalModule.registerAsync({
   imports: [PrismaModule],
@@ -35,7 +36,7 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnvironment }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -66,6 +67,7 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     inventoryQueryModule,
     StockCardModule.register(inventoryQueryModule),
     StockReportModule.register(inventoryQueryModule),
+    InventoryCoreModule,
   ],
   providers: [
     JwtStrategy,
