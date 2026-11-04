@@ -14,7 +14,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       }
       return res.status(status).json({
         statusCode: status,
-        code: status === 429 ? 'TOO_MANY_ATTEMPTS' : 'ERROR',
+        code: status === 429 ? 'TOO_MANY_ATTEMPTS' : status === 400 ? 'VALIDATION_ERROR' : 'ERROR',
         message: (payload as any)?.message ?? exception.message,
       });
     }

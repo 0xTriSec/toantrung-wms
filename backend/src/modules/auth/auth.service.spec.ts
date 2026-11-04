@@ -19,7 +19,13 @@ describe('AuthService.changePassword', () => {
       session: { updateMany: jest.fn().mockResolvedValue({}) },
       authEvent: { create: jest.fn().mockResolvedValue({}) },
     };
-    config = { get: jest.fn().mockReturnValue(10) };
+    config = {
+      get: jest.fn((key: string) => {
+        if (key === 'passwordMinLength') return 10;
+        if (key === 'passwordMaxLength') return 128;
+        return 10;
+      }),
+    };
     jwt = { sign: jest.fn() };
     service = new AuthService(prisma, jwt, config);
   });

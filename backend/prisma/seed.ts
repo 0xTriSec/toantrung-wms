@@ -1,6 +1,5 @@
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { seedMasterData } from './master-data.seed';
 
 const prisma = new PrismaClient();
 
@@ -57,22 +56,30 @@ async function main() {
   }
   for (const [roleCode, perms] of Object.entries(MATRIX)) {
     const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode } });
-    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
-    for (const code of perms) {
-      const perm = await prisma.permission.findUniqueOrThrow({ where: { code } });
-      await prisma.rolePermission.create({ data: { roleId: role.id, permissionId: perm.id } });
-    }
+    // Xóa và tạo lại ma trận trong một transaction để tránh dở dang
+    await prisma.$transaction(async (tx) => {
+      await tx.rolePermission.deleteMany({ where: { roleId: role.id } });
+      for (const code of perms) {
+        const perm = await tx.permission.findUniqueOrThrow({ where: { code } });
+        await tx.rolePermission.create({ data: { roleId: role.id, permissionId: perm.id } });
+      }
+    });
   }
 
   const adminUser = process.env.SEED_ADMIN_USERNAME ?? '';
   const adminPass = process.env.SEED_ADMIN_PASSWORD ?? '';
   const weakDefaults = new Set(['', 'replace-with-strong-password', 'Password123', 'password', '123456']);
-  if (process.env.NODE_ENV === 'production') {
+  const nodeEnv = process.env.NODE_ENV ?? '';
+  // Danh sách cho phép: chỉ development, test hoặc SEED_DEV_ACCOUNTS=true mới được tạo tài khoản thử.
+  // NODE_ENV rỗng, lạ, staging, production đều coi như môi trường thật.
+  const allowDevAccounts =
+    nodeEnv === 'development' || nodeEnv === 'test' || process.env.SEED_DEV_ACCOUNTS === 'true';
+  if (!allowDevAccounts) {
     if (!adminUser || !adminPass) {
-      throw new Error('Seed từ chối chạy ở production khi thiếu SEED_ADMIN_USERNAME/SEED_ADMIN_PASSWORD');
+      throw new Error('Seed từ chối chạy ở môi trường thật khi thiếu SEED_ADMIN_USERNAME/SEED_ADMIN_PASSWORD');
     }
     if (weakDefaults.has(adminPass) || adminPass.length < 10) {
-      throw new Error('Seed từ chối chạy ở production vì SEED_ADMIN_PASSWORD quá yếu hoặc là giá trị mặc định');
+      throw new Error('Seed từ chối chạy vì SEED_ADMIN_PASSWORD quá yếu hoặc là giá trị mặc định');
     }
   }
   if (adminUser && adminPass) {
@@ -90,8 +97,7 @@ async function main() {
     });
   }
 
-  if (process.env.NODE_ENV !== 'production') {
-    await seedMasterData(prisma);
+  if (allowDevAccounts) {
     const devAccounts = [
       { username: 'ketoankho01', fullName: 'Kế toán kho 01', roleCode: 'WAREHOUSE_ACCOUNTANT', partnerId: null },
       { username: 'ketoantonghop01', fullName: 'Kế toán tổng hợp 01', roleCode: 'GENERAL_ACCOUNTANT', partnerId: null },
@@ -117,8 +123,8 @@ async function main() {
     }
   }
   console.log('Seed OK: 5 roles, 21 permissions. Chạy lại seed sẽ đặt lại toàn bộ ma trận quyền theo seed.ts');
-  if (process.env.NODE_ENV === 'production') {
-    console.log('Seed production: chỉ tạo vai trò, quyền và tài khoản Kế toán tổng hợp đầu tiên, không tạo tài khoản thử');
+  if (!allowDevAccounts) {
+    console.log('Seed môi trường thật: chỉ tạo vai trò, quyền và tài khoản Kế toán tổng hợp đầu tiên, không tạo tài khoản thử');
   }
 }
 
