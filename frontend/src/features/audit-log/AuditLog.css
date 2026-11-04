@@ -1,0 +1,535 @@
+
+
+
+/* ============================================
+   TOAN TRUNG WMS - AUDIT LOG & PERMISSIONS
+   ============================================ */
+
+.al-page {
+  width: 100%;
+  min-width: 0;
+  color: #1b2c3c;
+  font-family: "Inter", Arial, sans-serif;
+}
+
+.al-page * {
+  box-sizing: border-box;
+}
+
+/* PAGE HEADER */
+
+.al-page-header {
+  min-height: 54px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 15px;
+}
+
+.al-page-title h1 {
+  margin: 0;
+  color: #1b2c3c;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 26.4px;
+}
+
+.al-page-title p {
+  margin: 5px 0 0;
+  color: #667889;
+  font-size: 11px;
+  line-height: 16.5px;
+  font-weight: 400;
+}
+
+.al-page-action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.al-primary-button.ant-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  border-color: #034ea2;
+  background: linear-gradient(95deg, #034ea2, #0874bf);
+  box-shadow: 0 2px 5px #034ea224;
+}
+
+.al-primary-button.ant-btn:disabled {
+  background: #d9e5ed;
+  border-color: #d9e5ed;
+  color: #667889;
+  box-shadow: none;
+}
+
+/* PANELS */
+
+.al-panel {
+  width: 100%;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #d9e5ed;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px #034ea20d;
+}
+
+/* ROLE TABS */
+
+.al-role-tabs {
+  margin-bottom: 10px;
+}
+
+.al-role-tabs .ant-tabs-nav {
+  margin-bottom: 0;
+}
+
+.al-role-tabs .ant-tabs-nav::before {
+  border-bottom-color: #d9e5ed;
+}
+
+.al-role-tabs .ant-tabs-tab {
+  margin: 0 10px 0 0 !important;
+  padding: 11px 13px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #667889;
+}
+
+.al-role-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #034ea2 !important;
+}
+
+.al-role-tabs .ant-tabs-ink-bar {
+  height: 2px !important;
+  background: #034ea2;
+}
+
+.al-role-tabs .ant-tabs-content-holder {
+  display: none;
+}
+
+/* ROLE CARDS */
+
+.al-role-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 64px;
+  border-bottom: 1px solid #d9e5ed;
+}
+
+.al-role-card {
+  padding: 12px 14px;
+  min-width: 0;
+  border-right: 1px solid #d9e5ed;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+}
+
+.al-role-card:last-child {
+  border-right: none;
+}
+
+.al-role-card strong {
+  font-size: 11px;
+  line-height: 16px;
+  color: #034ea2;
+  font-weight: 700;
+}
+
+.al-role-card p {
+  margin: 0;
+  font-size: 9px;
+  line-height: 14px;
+  color: #667889;
+}
+
+/* COMMON TABLE */
+
+.al-table .ant-table {
+  font-size: 10px;
+  font-family: "Inter", Arial, sans-serif;
+  background: #fff;
+}
+
+.al-table .ant-table-thead > tr > th {
+  height: 35px;
+  background: #f8fafc !important;
+  border-bottom: 1px solid #d9e5ed;
+  color: #667c91;
+  font-size: 9px;
+  line-height: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  padding: 0 12px !important;
+}
+
+.al-table .ant-table-tbody > tr > td {
+  height: 45px;
+  padding: 7px 12px !important;
+  border-bottom: 1px solid #e9eff5;
+  color: #3c566e;
+  font-size: 10px;
+  line-height: 15px;
+  vertical-align: middle;
+}
+
+.al-table .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.al-table .ant-table-tbody > tr:hover > td {
+  background: #f7fbfe !important;
+}
+
+/* PERMISSION MATRIX */
+
+.al-permission-table .ant-table-thead > tr > th:not(:first-child) {
+  text-align: center;
+}
+
+.al-permission-table .ant-table-tbody > tr > td:not(:first-child) {
+  text-align: center;
+}
+
+.al-permission-table .ant-table-tbody > tr > td:first-child {
+  text-align: left;
+}
+
+.al-permission-mark {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.al-permission-mark.allowed,
+.al-permission-mark.denied {
+  color: #159765;
+}
+
+.al-users-placeholder {
+  min-height: 350px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.al-users-placeholder .ant-result-title {
+  font-size: 16px;
+}
+
+.al-users-placeholder .ant-result-subtitle {
+  font-size: 12px;
+}
+
+/* ACTIVITY LOG FILTER BAR */
+
+.al-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  min-height: 58px;
+}
+
+.al-search.ant-input-affix-wrapper {
+  width: 280px;
+  min-width: 200px;
+  height: 34px;
+  border: 1px solid #d9e5ed;
+  border-radius: 6px;
+  padding: 0 9px;
+  box-shadow: none;
+}
+
+.al-search .ant-input-prefix {
+  font-size: 13px;
+  color: #667889;
+}
+
+.al-search .ant-input {
+  font-size: 11px;
+  color: #4b647b;
+}
+
+.al-search .ant-input::placeholder {
+  color: #91a0af;
+}
+
+.al-search kbd {
+  display: inline-block;
+  padding: 2px 5px;
+  border: 1px solid #d9e5ed;
+  border-radius: 4px;
+  background: #f3f6f9;
+  font-family: Consolas, monospace;
+  font-size: 9px;
+  color: #8b9aaa;
+  white-space: nowrap;
+}
+
+.al-filter-select {
+  width: 130px;
+}
+
+.al-filter-select .ant-select-selector {
+  height: 34px !important;
+  border: 1px solid #d9e5ed !important;
+  border-radius: 5px !important;
+  display: flex;
+  align-items: center;
+  box-shadow: none !important;
+}
+
+.al-filter-select .ant-select-selection-item {
+  color: #4b647b;
+  font-size: 11px;
+  line-height: 32px !important;
+}
+
+.al-filter-button.ant-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #d9e5ed;
+  border-radius: 5px;
+  background: #fff;
+  color: #38536b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.al-filter-button:hover {
+  border-color: #00b9f2 !important;
+  color: #034ea2 !important;
+}
+
+/* ACTION TAGS */
+
+.al-action-badge.ant-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.al-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.al-action-edit {
+  background: #e8f3fc;
+  color: #116ebd;
+}
+
+.al-action-cancel {
+  background: #fdebec;
+  color: #e5484d;
+}
+
+.al-action-adjust {
+  background: #fff2e1;
+  color: #b7690c;
+}
+
+/* PAGINATION */
+
+.al-pagination-footer {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid #e9eff5;
+}
+
+.al-pagination-footer > span {
+  color: #667889;
+  font-size: 10px;
+}
+
+.al-pagination-footer .ant-pagination {
+  margin: 0;
+}
+
+.al-pagination-footer .ant-pagination-item {
+  min-width: 26px;
+  height: 26px;
+  line-height: 24px;
+  border: 1px solid #d9e5ed;
+  border-radius: 4px;
+}
+
+.al-pagination-footer .ant-pagination-item a {
+  font-size: 10px;
+}
+
+.al-pagination-footer .ant-pagination-item-active {
+  background: #034ea2;
+  border-color: #034ea2;
+}
+
+.al-pagination-footer .ant-pagination-item-active a {
+  color: #fff !important;
+}
+
+.al-pagination-footer .ant-pagination-prev,
+.al-pagination-footer .ant-pagination-next {
+  min-width: 26px;
+  height: 26px;
+  border-radius: 4px;
+}
+
+/* LOADING */
+
+.al-loading {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #d9e5ed;
+  border-radius: 6px;
+}
+
+.al-loading .ant-skeleton {
+  margin-bottom: 16px;
+}
+
+/* SIDEBAR - THIẾT LẬP */
+
+.wms-setup-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wms-setup-submenu .wms-side-item {
+  min-height: 36px;
+  height: auto;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.wms-setup-submenu .wms-side-item.active {
+  color: #034ea2;
+  font-weight: 700;
+  background: #e5f9ff;
+  border-left: 3px solid #00b9f2;
+}
+
+.wms-setup-submenu .wms-side-item span {
+  line-height: 15px;
+  text-align: left;
+}
+
+.wms-setup-submenu .wms-side-item:hover {
+  background: #f1f9fc;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 1199px) {
+  .al-search.ant-input-affix-wrapper {
+    width: 240px;
+  }
+
+  .al-role-card {
+    padding: 11px;
+  }
+}
+
+@media (max-width: 900px) {
+  .al-page-header {
+    align-items: flex-start;
+  }
+
+  .al-role-card strong {
+    font-size: 10px;
+  }
+
+  .al-role-card p {
+    font-size: 9px;
+  }
+
+  .al-filter-bar {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .al-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .al-page-title h1 {
+    font-size: 20px;
+  }
+
+  .al-page-title p {
+    font-size: 10px;
+  }
+
+  .al-role-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .al-role-card {
+    min-height: 58px;
+    border-right: none;
+    border-bottom: 1px solid #d9e5ed;
+  }
+
+  .al-role-card:last-child {
+    border-bottom: none;
+  }
+
+  .al-role-tabs .ant-tabs-tab {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .al-search.ant-input-affix-wrapper {
+    width: 100%;
+  }
+
+  .al-filter-select {
+    flex: 1;
+    min-width: 115px;
+  }
+
+  .al-pagination-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .al-pagination-footer .ant-pagination {
+    align-self: flex-end;
+  }
+}
