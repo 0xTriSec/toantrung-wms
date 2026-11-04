@@ -12,7 +12,8 @@ export type IconName =
   | 'settings'
   | 'search'
   | 'bell'
-  | 'chevron';
+  | 'chevron'
+  | 'close';
 
 const iconPaths: Record<IconName, ReactNode> = {
   grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
@@ -27,6 +28,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
   chevron: <path d="m9 6 6 6-6 6"/>,
+  close: <path d="m6 6 12 12M18 6 6 18"/>,
 };
 
 export function AppIcon({ name, size = 18 }: { name: IconName; size?: number }) {

@@ -1,6 +1,13 @@
 export const ROUTES = {
   home: '/',
   dashboard: '/dashboard',
+  inventory: '/inventory',
+  inventoryLots: '/inventory/lots',
+  inventoryFinished: '/inventory/finished',
+  inventoryRecovered: '/inventory/recovered',
+  inventoryJournal: '/inventory/journal',
+  inventoryStockCard: '/inventory/stock-card',
+  inventoryMaterialDetail: '/inventory/materials/:materialCode',
   login: '/login',
   forgotPassword: '/quen-mat-khau',
   changePassword: '/doi-mat-khau',
