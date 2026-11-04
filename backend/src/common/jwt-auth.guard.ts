@@ -2,6 +2,7 @@ import { Injectable, ExecutionContext, UnauthorizedException } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import { AUTHENTICATED_ONLY_KEY } from './authenticated-only.decorator';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -15,6 +16,18 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
     if (isPublic) return true;
+    // 1.1: refresh/logout dùng cookie refresh token, không dùng Bearer.
+    // Cho qua Jwt ở tầng global, service sẽ kiểm tra cookie và trả 401 nếu sai.
+    // me/change-password vẫn bắt buộc Bearer nên đi tiếp super.canActivate.
+    const isAuthOnly = this.reflector.getAllAndOverride<boolean>(AUTHENTICATED_ONLY_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isAuthOnly) {
+      const req = context.switchToHttp().getRequest();
+      const url: string = (req?.url ?? req?.originalUrl ?? '') as string;
+      if (url.includes('/auth/refresh') || url.includes('/auth/logout')) return true;
+    }
     return super.canActivate(context);
   }
 
