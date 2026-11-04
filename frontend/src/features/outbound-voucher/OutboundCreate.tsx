@@ -8,10 +8,36 @@ import type {
   OutboundType,
 } from "./OutboundList";
 
-import {
-  demoProjects,
-  type ProjectSite,
-} from "../project-site/ProjectList";
+// Kiểu dữ liệu công trình sử dụng riêng cho module Xuất kho.
+// Khi tích hợp backend, có thể truyền danh sách thật qua props projects.
+type ProjectSite = {
+  id: string;
+  code: string;
+  name: string;
+  customer: string;
+  address: string;
+  status: "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+};
+
+// Dữ liệu demo để kiểm thử khi chưa kết nối API Công trình.
+const demoProjects: ProjectSite[] = [
+  {
+    id: "1",
+    code: "CT-001",
+    name: "Thi công màn hình LED Quận 1",
+    customer: "Khách hàng demo",
+    address: "Quận 1, TP.HCM",
+    status: "IN_PROGRESS",
+  },
+  {
+    id: "2",
+    code: "CT-002",
+    name: "Lắp đặt hệ thống LED",
+    customer: "Khách hàng demo",
+    address: "TP.HCM",
+    status: "PLANNED",
+  },
+];
 
 type WarehouseCode = "KCTY" | "KHOTP" | "THUHOI";
 
@@ -186,8 +212,7 @@ export default function OutboundCreate({
   const isEditing = Boolean(initialVoucher);
 
   const [warehouse, setWarehouse] = useState<WarehouseCode>(
-    (initialVoucher?.warehouse as WarehouseCode) ||
-      "KCTY"
+    (initialVoucher?.warehouse as WarehouseCode) || "KCTY"
   );
 
   const [type, setType] = useState<OutboundType>(
@@ -224,7 +249,7 @@ export default function OutboundCreate({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  // Chỉ cho phép xuất theo công trình chưa bị hủy.
+  // Chỉ hiển thị công trình đang lập kế hoạch hoặc đang triển khai.
   const availableProjects = useMemo(
     () =>
       projects.filter(
@@ -239,7 +264,7 @@ export default function OutboundCreate({
     (project) => project.code === projectCode
   );
 
-  // Lọc tồn theo kho đang chọn.
+  // Lọc tồn kho theo kho đang chọn.
   const warehouseStock = useMemo(
     () =>
       stockLots.filter(
@@ -269,7 +294,7 @@ export default function OutboundCreate({
     );
   };
 
-  // Tổng số lượng đã chọn của cùng mã lô trên form.
+  // Tổng số lượng được chọn của cùng một mã lô.
   const allocatedQuantity = (
     materialCode: string,
     lotCode: string
@@ -311,10 +336,12 @@ export default function OutboundCreate({
       return "Số lượng phải là số nguyên dương";
     }
 
-    if (allocatedQuantity(
-      line.materialCode,
-      line.lotCode
-    ) > lot.available) {
+    if (
+      allocatedQuantity(
+        line.materialCode,
+        line.lotCode
+      ) > lot.available
+    ) {
       return `Vượt tồn khả dụng (${formatNumber(
         lot.available
       )} ${lot.unit})`;
@@ -346,8 +373,7 @@ export default function OutboundCreate({
     setLines((current) => [
       ...current,
       createLine(
-        Math.max(0, ...current.map((line) => line.id)) +
-          1
+        Math.max(0, ...current.map((line) => line.id)) + 1
       ),
     ]);
   };
