@@ -1,3 +1,7 @@
+import InboundPreviewLayout from '../features/inbound-voucher/InboundPreviewLayout';
+import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
+import QualityInspectionPage from '../features/quality-inspection/QualityInspectionPage';
+import SupplierReturnPage from '../features/supplier-return/SupplierReturnPage';
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ChangePasswordPage from '../features/auth/ChangePasswordPage';
@@ -6,9 +10,9 @@ import LoginPage from '../features/auth/LoginPage';
 import DashboardPage from '../features/dashboard/DashboardPage';
 import { RequireAuth } from '../features/auth/guards';
 import MainLayout from '../layouts/MainLayout';
-import GoodsReceiptListPage from '../features/goods-receipt/GoodsReceiptListPage';
-import GoodsReceiptCreatePage from '../features/goods-receipt/GoodsReceiptCreatePage';
-import GoodsReceiptDetailPage from '../features/goods-receipt/GoodsReceiptDetailPage';
+import InboundVoucherListPage from '../features/inbound-voucher/InboundVoucherListPage';
+import InboundVoucherFormPage from '../features/inbound-voucher/InboundVoucherFormPage';
+import InboundVoucherDetailPage from '../features/inbound-voucher/InboundVoucherDetailPage';
 import { ROUTES } from './paths';
 
 export function AppRoutes() {
@@ -31,26 +35,36 @@ export function AppRoutes() {
       {/* Chỉ dùng để preview trong môi trường development */}
       {import.meta.env.DEV && (
         <Route path="/__preview" element={<MainLayout />}>
-          <Route
-            path="goods-receipt"
-            element={<GoodsReceiptListPage />}
-          />
-          <Route
-            path="goods-receipt/create"
-            element={<GoodsReceiptCreatePage />}
-          />
-          <Route
-          path="goods-receipt/:id"
-          element={<GoodsReceiptDetailPage />}
-        />
-        <Route
-          path="goods-receipt/:id/edit"
-          element={<GoodsReceiptCreatePage />}
-        />
-
+          <Route element={<InboundPreviewLayout />}>
+            <Route path="receiving" element={<GoodsReceivingPage />} />
+            <Route
+              path="quality-inspection"
+              element={<QualityInspectionPage />}
+            />
+            <Route
+              path="supplier-return"
+              element={<SupplierReturnPage />}
+            />
+            <Route
+              path="goods-receipt"
+              element={<InboundVoucherListPage />}
+            />
+            <Route
+              path="goods-receipt/create"
+              element={<InboundVoucherFormPage />}
+            />
+            <Route
+              path="goods-receipt/:id"
+              element={<InboundVoucherDetailPage />}
+            />
+            <Route
+              path="goods-receipt/:id/edit"
+              element={<InboundVoucherFormPage />}
+            />
+          </Route>
         </Route>
-        
       )}
+
 
       <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
     </Routes>
