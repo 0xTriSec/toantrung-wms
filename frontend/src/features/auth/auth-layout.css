@@ -1,0 +1,407 @@
+/* Bố cục trang xác thực: chỉ áp dụng trong phạm vi .auth-layout. */
+.auth-layout {
+  --auth-primary: #0c4ca3;
+  --auth-primary-hover: #0a3f86;
+  --auth-accent: #d97706;
+  --auth-text: #16283a;
+  --auth-muted: #54697d;
+  --auth-border: #d6e2ec;
+  --auth-card-bg: #fff;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--auth-text);
+  background: #fff;
+}
+
+/* Cột trái: căn giữa cả hai trục, nội dung gọn trong 560px. */
+.auth-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 56px;
+  background:
+    radial-gradient(600px 320px at 15% 10%, rgb(17 182 231 / 12%), transparent 70%),
+    linear-gradient(180deg, #fff 0%, #eef5fc 55%, #e3f0fb 100%);
+}
+
+.auth-left-inner {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.auth-logo {
+  height: 56px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  object-position: left center;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgb(12 76 163 / 12%));
+}
+
+/* Khối tên sản phẩm tách khỏi logo bằng đường kẻ và chữ eyebrow. */
+.auth-heading {
+  padding-top: 16px;
+  border-top: 1px solid var(--auth-border);
+}
+
+.auth-eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--auth-accent);
+}
+
+.auth-product {
+  margin: 0;
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: -0.4px;
+  color: #0a2f5c;
+}
+
+.auth-subtitle {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--auth-muted);
+}
+
+/* Ảnh banner LED: thấy hết toàn bộ ảnh, không cắt chữ 2 mép. */
+.auth-hero {
+  position: relative;
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgb(12 76 163 / 18%);
+  background: #fff;
+  border: 1px solid var(--auth-border);
+  isolation: isolate;
+}
+
+.auth-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  transform: scale(1.01);
+  transition: transform 1.2s ease;
+}
+
+.auth-hero:hover img {
+  transform: scale(1.05);
+}
+
+.auth-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 44%;
+  background: linear-gradient(180deg, transparent, rgb(6 38 76 / 55%));
+  z-index: 1;
+}
+
+.auth-hero-cap {
+  position: absolute;
+  left: 14px;
+  bottom: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  color: #0a2f5c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Dấu chấm cam căn giữa dòng đầu bằng flex, không lệch. */
+.auth-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--auth-text);
+  transition: transform 0.25s ease;
+}
+
+.auth-points li:hover {
+  transform: translateX(4px);
+}
+
+.auth-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--auth-accent);
+  box-shadow: 0 0 0 4px rgb(217 119 6 / 14%);
+}
+
+.auth-copyright {
+  width: 100%;
+  max-width: 480px;
+  font-size: 12px;
+  color: var(--auth-muted);
+}
+
+/* Cột phải: thẻ biểu mẫu căn giữa cả hai chiều. */
+.auth-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  background:
+    radial-gradient(500px 300px at 80% 15%, rgb(12 76 163 / 6%), transparent 70%),
+    #fff;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+  border: 1px solid var(--auth-border);
+  border-radius: 12px;
+  background: var(--auth-card-bg);
+  box-shadow: 0 10px 30px rgb(12 76 163 / 10%);
+}
+
+/* Hiệu ứng xuất hiện mượt, ổn định: mỗi khối lệch nhau 80ms, dưới 600ms. */
+.auth-anim {
+  opacity: 0;
+  animation: auth-rise 0.55s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.auth-anim-1 { animation-delay: 0.08s; }
+.auth-anim-2 { animation-delay: 0.16s; }
+.auth-anim-3 { animation-delay: 0.24s; }
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.auth-card-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  color: var(--auth-text);
+}
+
+.auth-card-subtitle {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--auth-muted);
+}
+
+.auth-card .ant-form {
+  margin-top: 24px;
+}
+
+.auth-card .ant-form-item-label > label {
+  font-size: 14px;
+}
+
+.auth-card .ant-input,
+.auth-card .ant-input-password {
+  min-height: 44px;
+  border-radius: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-card .ant-input:focus,
+.auth-card .ant-input-password:focus-within {
+  border-color: var(--auth-primary);
+  box-shadow: 0 0 0 3px rgb(12 76 163 / 12%);
+}
+
+.auth-card .ant-btn-primary {
+  height: 44px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  background: linear-gradient(180deg, #0e56b8, var(--auth-primary));
+  border-color: var(--auth-primary);
+  box-shadow: 0 6px 16px rgb(12 76 163 / 22%);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.auth-card .ant-btn-primary:hover:not(:disabled) {
+  background: var(--auth-primary-hover);
+  border-color: var(--auth-primary-hover);
+  box-shadow: 0 8px 20px rgb(12 76 163 / 28%);
+  transform: translateY(-1px);
+}
+
+.auth-card .ant-btn-primary:active:not(:disabled) {
+  background: var(--auth-primary-hover);
+  border-color: var(--auth-primary-hover);
+  transform: translateY(0);
+  box-shadow: 0 4px 12px rgb(12 76 163 / 20%);
+}
+
+.auth-card .ant-btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Vòng focus rõ ràng màu chính. */
+.auth-card :focus-visible {
+  outline: 2px solid var(--auth-primary);
+  outline-offset: 2px;
+}
+
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -8px 0 8px;
+}
+
+.auth-forgot-row a {
+  font-size: 13px;
+  color: var(--auth-primary);
+  transition: color 0.18s ease;
+}
+
+.auth-forgot-row a:hover {
+  color: var(--auth-primary-hover);
+  text-decoration: underline;
+}
+
+.auth-contact {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--auth-muted);
+  text-align: center;
+}
+
+.auth-back {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.auth-back a {
+  font-size: 13px;
+  color: var(--auth-primary);
+}
+
+.auth-hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--auth-muted);
+}
+
+.auth-caps {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--auth-accent);
+}
+
+/* Màn hình trung bình 768-1023px: một cột, ẩn ảnh và ba ý. */
+@media (max-width: 1023px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-left {
+    padding: 32px 24px 0;
+    background: linear-gradient(180deg, #fff 0%, #f2f8fd 100%);
+  }
+
+  .auth-left-inner {
+    align-items: center;
+    text-align: center;
+  }
+
+  .auth-logo {
+    object-position: center;
+  }
+
+  .auth-heading {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .auth-hero,
+  .auth-points {
+    display: none;
+  }
+
+  .auth-copyright {
+    display: none;
+  }
+
+  .auth-right {
+    padding: 24px;
+    align-items: flex-start;
+  }
+}
+
+/* Màn hình nhỏ dưới 768px: thẻ gần full, nút đủ lớn để chạm. */
+@media (max-width: 767px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-left {
+    padding: 24px 16px 0;
+  }
+
+  .auth-right {
+    padding: 16px;
+  }
+
+  .auth-card {
+    max-width: 100%;
+    padding: 20px;
+  }
+
+  .auth-card .ant-btn-primary {
+    min-height: 44px;
+  }
+}
+
+/* Tôn trọng chế độ giảm chuyển động: tắt toàn bộ hiệu ứng. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-anim {
+    opacity: 1;
+    animation: none;
+  }
+
+  .auth-hero img,
+  .auth-points li,
+  .auth-card .ant-btn-primary {
+    transition: none;
+    transform: none;
+  }
+
+  .auth-hero:hover img {
+    transform: none;
+  }
+}
