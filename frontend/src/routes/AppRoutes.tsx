@@ -1,4 +1,5 @@
 import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
+import QualityInspectionPage from '../features/quality-inspection/QualityInspectionPage';
 import CatalogLayout from '../features/material-catalog/CatalogLayout';
 import MaterialCatalogPage from '../features/material-catalog/MaterialCatalogPage';
 import MaterialFormPage from '../features/material-catalog/MaterialFormPage';
@@ -121,6 +122,13 @@ export function AppRoutes() {
           <Route path="lots" element={<CatalogLotsPage />} />
         </Route>
       </Route>
+
+      {import.meta.env.DEV && (
+        <Route
+          path="/__preview/quality-inspection"
+          element={<QualityInspectionPage />}
+        />
+      )}
 
       {/* ROUTE KHÔNG TỒN TẠI */}
 
