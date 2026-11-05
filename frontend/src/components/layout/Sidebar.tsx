@@ -6,10 +6,10 @@ const railItems: Array<{ label: string; icon: IconName; to?: string }> = [
   { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
   { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory },
   { label: 'Nhập kho', icon: 'in' },
-  { label: 'Xuất kho', icon: 'out' },
-  { label: 'Công trình', icon: 'building' },
+  { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound },
+  { label: 'Công trình', icon: 'building', to: ROUTES.projects },
   { label: 'Kiểm kê', icon: 'check' },
-  { label: 'Báo cáo', icon: 'report' },
+  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports },
   { label: 'Danh mục', icon: 'layers' },
   { label: 'Thiết lập', icon: 'settings' },
 ];
@@ -17,16 +17,32 @@ const railItems: Array<{ label: string; icon: IconName; to?: string }> = [
 export default function Sidebar() {
   const { pathname } = useLocation();
   const inventoryActive = pathname.startsWith('/inventory');
+  const outboundActive = pathname.startsWith(ROUTES.outbound);
+  const projectsActive = pathname.startsWith(ROUTES.projects);
+  const reportsActive = pathname.startsWith(ROUTES.reports);
   const menuItems = inventoryActive ? [
-    { label: 'Tồn theo mã vật tư', to: ROUTES.inventory, end: true },
+    { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots },
-    { label: 'Tồn thành phẩm', to: ROUTES.inventoryFinished },
-    { label: 'Tồn kho thu hồi', to: ROUTES.inventoryRecovered },
     { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal },
     { label: 'Thẻ kho', to: ROUTES.inventoryStockCard },
+  ] : outboundActive ? [
+    { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true },
+  ] : projectsActive ? [
+    { label: 'Danh sách công trình', to: ROUTES.projects, end: true },
+  ] : reportsActive ? [
+    { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
+  const sectionTitle = inventoryActive
+    ? 'Tồn kho'
+    : outboundActive
+      ? 'Xuất kho'
+      : projectsActive
+        ? 'Công trình'
+        : reportsActive
+          ? 'Báo cáo'
+          : 'Tổng quan';
 
   return (
     <>
@@ -61,7 +77,7 @@ export default function Sidebar() {
           <img src="/brand/toan-trung-logo.png" alt="Toàn Trung" />
           <span>Warehouse Management System</span>
         </div>
-        <div className="side-group-title">{inventoryActive ? 'Tồn kho' : 'Tổng quan'}</div>
+        <div className="side-group-title">{sectionTitle}</div>
         <div className="side-menu">
           {menuItems.map((item) => (
             <NavLink
