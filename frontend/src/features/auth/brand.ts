@@ -3,7 +3,11 @@
 export const BRAND = {
   companyName: 'Công ty Cổ phần Điện tử Viễn thông Toàn Trung',
   productName: 'Toàn Trung WMS',
-  productSubtitle: 'Hệ thống quản lý kho',
+  // Tiêu đề hiển thị ở cột trái: không lặp lại chữ trong logo.
+  // Logo ảnh đã có chữ TOÀN TRUNG nên H1 chỉ nêu công năng.
+  heroEyebrow: 'NỘI BỘ • KHO VẬN HÀNH',
+  heroTitle: 'Hệ thống quản lý kho',
+  heroSubtitle: 'Nền tảng quản trị nhập – xuất – tồn của Toàn Trung.',
   copyright: '© 2026 Công ty Cổ phần Điện tử Viễn thông Toàn Trung',
   loginTitle: 'Đăng nhập',
   loginSubtitle: 'Dùng tài khoản do Kế toán tổng hợp cấp.',
