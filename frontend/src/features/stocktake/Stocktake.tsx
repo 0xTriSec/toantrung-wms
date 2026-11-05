@@ -6,6 +6,8 @@ import type {
   ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+import { ROUTES } from "../../routes/paths";
 
 import {
   ArrowDownOutlined,
@@ -58,11 +60,6 @@ import {
 
 import "./Stocktake.css";
 
-// =====================================================
-// 1. DEMO PERMISSIONS
-// Thay bằng contract của team Authentication khi tích hợp.
-// =====================================================
-
 type Access = {
   canView: boolean;
   canCreate: boolean;
@@ -72,17 +69,15 @@ type Access = {
   canAdjust: boolean;
 };
 
-function getDemoAccess(): Access {
-  const role =
-    import.meta.env.VITE_STOCKTAKE_DEMO_ROLE ?? "demo-all";
-
+export function getStocktakeAccess(permissions: string[]): Access {
+  const canManage = permissions.includes("stocktake:manage");
   return {
-    canView: role !== "deny",
-    canCreate: ["demo-all", "general"].includes(role),
-    canUpload: ["demo-all", "general"].includes(role),
-    canCount: ["demo-all", "warehouse"].includes(role),
-    canExplain: ["demo-all", "warehouse"].includes(role),
-    canAdjust: ["demo-all", "general"].includes(role),
+    canView: canManage,
+    canCreate: canManage,
+    canUpload: canManage,
+    canCount: canManage,
+    canExplain: canManage,
+    canAdjust: permissions.includes("stocktake:approve"),
   };
 }
 
@@ -410,7 +405,7 @@ function StocktakeBatches({ data, save, access }: PageProps) {
           onRow={(record) => ({
             onClick: () =>
               navigate(
-                `/stocktake/count?batch=${encodeURIComponent(record.id)}`
+                `${ROUTES.stocktakeCount}?batch=${encodeURIComponent(record.id)}`
               ),
           })}
         />
@@ -1058,7 +1053,7 @@ function StocktakeCounting({ data, save, access }: PageProps) {
             {data.asia.uploadedBy}
           </span>
         </div>
-        <Button onClick={() => navigate("/stocktake/asia")}>
+        <Button onClick={() => navigate(ROUTES.stocktakeAsia)}>
           Xem file nguồn
         </Button>
       </section>
@@ -1419,12 +1414,13 @@ function StocktakeDifferences({ data, save, access }: PageProps) {
 export default function Stocktake() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [data, setData] = useState<StocktakeStore | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const access = getDemoAccess();
+  const access = getStocktakeAccess(user?.permissions ?? []);
 
   const loadData = useCallback(async () => {
     try {
