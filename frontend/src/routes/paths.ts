@@ -1,6 +1,9 @@
 export const ROUTES = {
   home: '/',
   dashboard: '/dashboard',
+  outbound: '/outbound',
+  projects: '/projects',
+  reports: '/reports',
   inventory: '/inventory',
   inventoryLots: '/inventory/lots',
   inventoryFinished: '/inventory/finished',
