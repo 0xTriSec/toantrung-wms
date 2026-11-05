@@ -97,8 +97,9 @@ export function AppRoutes() {
         <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryStockCard} element={<RequirePermission code="stock:view"><StockCardPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
-        <Route path="/audit-log" element={<AuditLog />} />
-        <Route path="/stocktake/*" element={<Stocktake />} />
+        <Route path={ROUTES.auditLog} element={<RequirePermission code="history:view"><AuditLog /></RequirePermission>} />
+        <Route path={ROUTES.userPermissions} element={<RequirePermission code="user:manage"><AuditLog /></RequirePermission>} />
+        <Route path={`${ROUTES.stocktake}/*`} element={<RequirePermission code="stocktake:manage"><Stocktake /></RequirePermission>} />
       </Route>
 
       {/* ROUTE KHÔNG TỒN TẠI */}

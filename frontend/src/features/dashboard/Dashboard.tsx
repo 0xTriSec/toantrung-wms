@@ -17,6 +17,7 @@ import {
   DatePicker,
   Empty,
   Result,
+  Select,
   Skeleton,
   Table,
   Tag,
@@ -39,6 +40,7 @@ import {
 } from "recharts";
 
 import { getDashboardData } from "../../services/dashboardservice";
+import { ROUTES } from "../../routes/paths";
 import type { MockMode } from "../../services/dashboardservice";
 
 import type {
@@ -271,11 +273,11 @@ function PendingTasks({
 
   const handleTask = (task: PendingTask) => {
     if (task.type === "info") {
-      // Chưa có route đồng bộ Asia được cung cấp.
+      navigate(ROUTES.stocktakeAsia);
       return;
     }
 
-    navigate("/stocktake");
+    navigate(ROUTES.stocktake);
   };
 
   return (
@@ -286,7 +288,7 @@ function PendingTasks({
         <Button
           type="link"
           className="dashboard-text-link"
-          onClick={() => navigate("/stocktake")}
+          onClick={() => navigate(ROUTES.stocktake)}
         >
           Xem tất cả
         </Button>
@@ -304,7 +306,6 @@ function PendingTasks({
               key={task.id}
               className="dashboard-pending-item"
               onClick={() => handleTask(task)}
-              disabled={task.type === "info"}
             >
               <div
                 className={`dashboard-pending-icon ${task.type}`}
@@ -412,7 +413,7 @@ function RecentTransactions({
         <Button
           type="link"
           className="dashboard-text-link"
-          onClick={() => navigate("/stock-card")}
+          onClick={() => navigate(ROUTES.inventoryStockCard)}
         >
           Xem thẻ kho <ArrowRightOutlined />
         </Button>
@@ -443,6 +444,7 @@ export default function Dashboard() {
   ]);
 
   const [data, setData] = useState<DashboardData | null>(null);
+  const [warehouseCode, setWarehouseCode] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -456,6 +458,7 @@ export default function Dashboard() {
       const result = await getDashboardData({
         startDate: dateRange[0].format("YYYY-MM-DD"),
         endDate: dateRange[1].format("YYYY-MM-DD"),
+        warehouseCode,
         mode: mockMode,
       });
 
@@ -469,7 +472,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange, mockMode]);
+  }, [dateRange, mockMode, warehouseCode]);
 
   useEffect(() => {
     void loadDashboard();
@@ -495,6 +498,18 @@ export default function Dashboard() {
         </div>
 
         <div className="dashboard-header-filters">
+          <Select
+            aria-label="Kho Dashboard"
+            value={warehouseCode}
+            onChange={setWarehouseCode}
+            style={{ width: 170 }}
+            options={[
+              { value: "ALL", label: "Tất cả kho" },
+              { value: "KCTY", label: "KCTY · Kho công ty" },
+              { value: "KHOTP", label: "KHOTP · Thành phẩm" },
+              { value: "THUHOI", label: "THUHOI · Thu hồi" },
+            ]}
+          />
           <div className="dashboard-warehouse-summary">
             <span>Kho nghiệp vụ</span>
             <strong>{String(data?.stats.warehouseCount ?? 3).padStart(2, "0")}</strong>
