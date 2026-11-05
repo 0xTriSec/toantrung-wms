@@ -30,8 +30,10 @@ export interface StockTransaction {
   date: string;
   voucher: string;
   materialCode: string;
+  materialName?: string;
+  unit?: string;
   type: 'in' | 'out';
-  operationType: 'PURCHASE_RECEIPT' | 'PROJECT_ISSUE' | 'WARRANTY_ISSUE';
+  operationType: 'PURCHASE_RECEIPT' | 'PROJECT_ISSUE' | 'WARRANTY_ISSUE' | 'PROJECT_RETURN' | 'CANCELLATION_REVERSAL';
   stockType: 'MATERIAL' | 'TOOL' | 'RECOVERED';
   quantity: number;
   unitPrice: number;
@@ -115,10 +117,61 @@ export function getCalculatedClosing(item: Pick<InventoryMaterial, 'opening' | '
 }
 
 export function getMaterial(code: string): InventoryMaterial | undefined {
-  return [...inventoryMaterials, ...finishedInventoryMaterials, ...recoveredMaterials].find((item) => item.code === code);
+  return getAllInventoryMaterials().find((item) => item.code === code);
 }
 
 export function getTransactions(materialCode: string): StockTransaction[] {
-  return stockTransactions.filter((transaction) => transaction.materialCode === materialCode);
+  return getAllStockTransactions().filter((transaction) => transaction.materialCode === materialCode);
+}
+
+export function getAllStockTransactions(): StockTransaction[] {
+  if (typeof window === 'undefined') return stockTransactions;
+
+  try {
+    const raw = window.localStorage.getItem('toantrung_wms_stock_transactions_v1');
+    if (!raw) return stockTransactions;
+    const extra: unknown = JSON.parse(raw);
+    return Array.isArray(extra) ? [...stockTransactions, ...extra as StockTransaction[]] : stockTransactions;
+  } catch {
+    return stockTransactions;
+  }
+}
+
+export function getAllInventoryMaterials(): InventoryMaterial[] {
+  const baseline = [...inventoryMaterials, ...finishedInventoryMaterials, ...recoveredMaterials]
+    .map((item) => ({ ...item }));
+  const byKey = new Map(baseline.map((item) => [`${item.warehouse}::${item.code}`, item]));
+
+  for (const transaction of getAllStockTransactions().slice(stockTransactions.length)) {
+    const key = `${transaction.warehouse}::${transaction.materialCode}`;
+    let item = byKey.get(key);
+    if (!item) {
+      item = {
+        code: transaction.materialCode,
+        name: transaction.materialName ?? transaction.materialCode,
+        category: transaction.stockType === 'RECOVERED' ? 'Vật tư thu hồi' : 'Vật tư',
+        unit: transaction.unit ?? '—',
+        warehouse: transaction.warehouse,
+        opening: 0,
+        inbound: 0,
+        outbound: 0,
+        closing: 0,
+        counted: null,
+        note: 'Phát sinh từ giao dịch mock của module xuất kho',
+      };
+      baseline.push(item);
+      byKey.set(key, item);
+    }
+
+    if (transaction.type === 'in') {
+      item.inbound = (item.inbound ?? 0) + transaction.quantity;
+      item.closing += transaction.quantity;
+    } else {
+      item.outbound = (item.outbound ?? 0) + transaction.quantity;
+      item.closing -= transaction.quantity;
+    }
+  }
+
+  return baseline;
 }
 

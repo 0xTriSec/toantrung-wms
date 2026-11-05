@@ -13,6 +13,7 @@ export interface ProjectRecovery {
   materialCode: string;
   materialName: string;
   lotCode: string;
+  warehouse: "THUHOI" | "KCTY" | "KHOTP";
   quantity: number;
   unit: string;
 }
@@ -691,7 +692,9 @@ export default function ProjectDetail({
                         "MÃ VẬT TƯ",
                         "TÊN VẬT TƯ",
                         "MÃ LÔ",
+                        "KHO NHẬN",
                         "SỐ LƯỢNG TRẢ",
+                        "LÝ DO",
                       ].map((heading) => (
                         <th key={heading} style={thStyle}>
                           {heading}
@@ -730,15 +733,21 @@ export default function ProjectDetail({
                         </td>
 
                         <td style={tdStyle}>
+                          {record.receivingWarehouse || "—"}
+                        </td>
+
+                        <td style={tdStyle}>
                           {formatNumber(record.quantity)}{" "}
                           {record.unit}
                         </td>
+
+                        <td style={tdStyle}>{record.reason || "—"}</td>
                       </tr>
                     ))}
 
                     {projectReturns.length === 0 && (
                       <EmptyTable
-                        columns={6}
+                        columns={8}
                         message="Chưa có bản ghi vật tư trả lại cho công trình này."
                       />
                     )}
@@ -763,6 +772,7 @@ export default function ProjectDetail({
                         "MÃ VẬT TƯ",
                         "TÊN VẬT TƯ",
                         "MÃ LÔ",
+                        "KHO NHẬN",
                         "SỐ LƯỢNG THU HỒI",
                       ].map((heading) => (
                         <th key={heading} style={thStyle}>
@@ -802,6 +812,10 @@ export default function ProjectDetail({
                         </td>
 
                         <td style={tdStyle}>
+                          {record.warehouse}
+                        </td>
+
+                        <td style={tdStyle}>
                           {formatNumber(record.quantity)}{" "}
                           {record.unit}
                         </td>
@@ -810,7 +824,7 @@ export default function ProjectDetail({
 
                     {projectRecoveries.length === 0 && (
                       <EmptyTable
-                        columns={6}
+                        columns={7}
                         message="Chưa có dữ liệu thu hồi cho công trình này."
                       />
                     )}
@@ -829,8 +843,8 @@ export default function ProjectDetail({
           >
             Dữ liệu vật tư đã xuất được lấy từ phiếu xuất
             công trình có trạng thái Hoàn tất. Dữ liệu
-            trả lại và thu hồi lấy từ các bản ghi tương
-            ứng; chưa tự động điều chỉnh tồn kho.
+            trả lại và thu hồi lấy từ các bản ghi tương ứng. Hàng trả
+            được đồng bộ sang sổ tồn kiểm thử theo kho tiếp nhận.
           </p>
         </>
       )}

@@ -7,6 +7,7 @@ import type {
   OutboundItem,
   OutboundType,
 } from "./OutboundList";
+import { isOverAvailable, isPositiveQuantity } from "./outboundDomain";
 
 // Kiểu dữ liệu công trình sử dụng riêng cho module Xuất kho.
 // Khi tích hợp backend, có thể truyền danh sách thật qua props projects.
@@ -55,6 +56,7 @@ interface FormLine {
   materialCode: string;
   lotCode: string;
   quantity: number;
+  unitPrice: number;
 }
 
 interface OutboundCreateProps {
@@ -65,6 +67,7 @@ interface OutboundCreateProps {
     voucher: OutboundVoucher
   ) => void | Promise<void>;
   onBack?: () => void;
+  canConfirm?: boolean;
 }
 
 const DEMO_STOCK: StockLot[] = [
@@ -195,6 +198,7 @@ function createLine(id: number): FormLine {
     materialCode: "",
     lotCode: "",
     quantity: 1,
+    unitPrice: 0,
   };
 }
 
@@ -208,6 +212,7 @@ export default function OutboundCreate({
   initialVoucher,
   onSave,
   onBack,
+  canConfirm = false,
 }: OutboundCreateProps) {
   const isEditing = Boolean(initialVoucher);
 
@@ -231,7 +236,12 @@ export default function OutboundCreate({
     initialVoucher?.receiver || ""
   );
 
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(initialVoucher?.description || "");
+  const [productionOrderCode, setProductionOrderCode] = useState(initialVoucher?.productionOrderCode || "");
+  const [spctCode, setSpctCode] = useState(initialVoucher?.spctCode || "");
+  const [contractCode, setContractCode] = useState(initialVoucher?.contractCode || "");
+  const [nxCode, setNxCode] = useState(initialVoucher?.nxCode || "");
+  const [departmentCode, setDepartmentCode] = useState(initialVoucher?.departmentCode || "");
 
   const [lines, setLines] = useState<FormLine[]>(() => {
     if (initialVoucher?.items.length) {
@@ -240,6 +250,7 @@ export default function OutboundCreate({
         materialCode: item.materialCode,
         lotCode: item.lotCode,
         quantity: item.quantity,
+        unitPrice: item.unitPrice ?? 0,
       }));
     }
 
@@ -286,6 +297,24 @@ export default function OutboundCreate({
     }));
   }, [warehouseStock]);
 
+  const recoveredSuggestions = useMemo(() => {
+    if (warehouse === "THUHOI") return [];
+    const selectedCodes = new Set(lines.map((line) => line.materialCode).filter(Boolean));
+    return stockLots.filter((item) => item.warehouse === "THUHOI" && selectedCodes.has(item.materialCode));
+  }, [lines, stockLots, warehouse]);
+
+  const useRecoveredStock = (item: StockLot) => {
+    setWarehouse("THUHOI");
+    setLines([{
+      id: 1,
+      materialCode: item.materialCode,
+      lotCode: item.lotCode,
+      quantity: Math.min(1, item.available),
+      unitPrice: 0,
+    }]);
+    setMessage("");
+  };
+
   const getLot = (line: FormLine) => {
     return warehouseStock.find(
       (item) =>
@@ -329,25 +358,20 @@ export default function OutboundCreate({
       return "Mã lô không tồn tại trong kho";
     }
 
-    if (
-      !Number.isInteger(line.quantity) ||
-      line.quantity <= 0
-    ) {
-      return "Số lượng phải là số nguyên dương";
-    }
-
-    if (
-      allocatedQuantity(
-        line.materialCode,
-        line.lotCode
-      ) > lot.available
-    ) {
-      return `Vượt tồn khả dụng (${formatNumber(
-        lot.available
-      )} ${lot.unit})`;
+    if (!isPositiveQuantity(line.quantity)) {
+      return "Số lượng phải lớn hơn 0";
     }
 
     return "";
+  };
+
+  const getLineWarning = (line: FormLine): string => {
+    const lot = getLot(line);
+    if (!lot || !isPositiveQuantity(line.quantity)) return "";
+    const allocated = allocatedQuantity(line.materialCode, line.lotCode);
+    return isOverAvailable(allocated, lot.available)
+      ? `Cảnh báo vượt tồn khả dụng (${formatNumber(lot.available)} ${lot.unit}); vẫn được phép ghi nhận`
+      : "";
   };
 
   const hasInvalidLines =
@@ -428,11 +452,13 @@ export default function OutboundCreate({
         lotCode: lot.lotCode,
         unit: lot.unit,
         quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        amount: line.quantity * line.unitPrice,
       };
     });
 
   const handleSubmit = async (
-    nextStatus: "DRAFT" | "PENDING"
+    nextStatus: "DRAFT" | "COMPLETED"
   ) => {
     if (saving) return;
 
@@ -453,9 +479,19 @@ export default function OutboundCreate({
       return;
     }
 
+    if (type === "INTERNAL" && !note.trim()) {
+      setMessage("Vui lòng nhập lý do xuất nội bộ.");
+      return;
+    }
+
+    if (nextStatus === "COMPLETED" && !canConfirm) {
+      setMessage("Bạn không có quyền xác nhận xuất kho.");
+      return;
+    }
+
     if (hasInvalidLines) {
       setMessage(
-        "Danh sách vật tư chưa hợp lệ. Kiểm tra mã lô, số lượng và tồn khả dụng."
+        "Danh sách vật tư chưa hợp lệ. Kiểm tra mã lô và số lượng."
       );
       return;
     }
@@ -488,6 +524,12 @@ export default function OutboundCreate({
           type === "PROJECT"
             ? projectCode
             : undefined,
+        productionOrderCode: productionOrderCode.trim() || undefined,
+        spctCode: spctCode.trim() || undefined,
+        contractCode: contractCode.trim() || undefined,
+        nxCode: nxCode.trim() || undefined,
+        departmentCode: departmentCode.trim() || undefined,
+        description: note.trim() || undefined,
         status: nextStatus,
         createdBy:
           initialVoucher?.createdBy ||
@@ -512,10 +554,14 @@ export default function OutboundCreate({
   const validQuantity = lines.reduce(
     (total, line) =>
       total +
-      (Number.isInteger(line.quantity) &&
-      line.quantity > 0
+      (isPositiveQuantity(line.quantity)
         ? line.quantity
         : 0),
+    0
+  );
+
+  const totalAmount = lines.reduce(
+    (total, line) => total + (isPositiveQuantity(line.quantity) && line.unitPrice >= 0 ? line.quantity * line.unitPrice : 0),
     0
   );
 
@@ -740,16 +786,46 @@ export default function OutboundCreate({
           </div>
         )}
 
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+            gap: 14,
+            marginTop: 18,
+          }}
+        >
+          <div>
+            <label style={labelStyle}>Mã lệnh xuất / lệnh sản xuất</label>
+            <input value={productionOrderCode} onChange={(e) => setProductionOrderCode(e.target.value)} style={inputStyle} placeholder="Ví dụ: LSX-2026-001" />
+          </div>
+          <div>
+            <label style={labelStyle}>Mã SPCT</label>
+            <input value={spctCode} onChange={(e) => setSpctCode(e.target.value)} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Mã HĐ</label>
+            <input value={contractCode} onChange={(e) => setContractCode(e.target.value)} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Mã NX</label>
+            <input value={nxCode} onChange={(e) => setNxCode(e.target.value)} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Mã BP</label>
+            <input value={departmentCode} onChange={(e) => setDepartmentCode(e.target.value)} style={inputStyle} />
+          </div>
+        </div>
+
         <div style={{ marginTop: 18 }}>
           <label style={labelStyle}>
-            Ghi chú nội bộ
+            {type === "INTERNAL" ? "Lý do xuất nội bộ *" : "Diễn giải / Ghi chú"}
           </label>
 
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="Ghi chú bổ sung (chưa lưu trong dữ liệu demo)..."
+            placeholder={type === "INTERNAL" ? "Nhập lý do xuất nội bộ..." : "Nhập diễn giải hoặc ghi chú..."}
             style={inputStyle}
           />
         </div>
@@ -788,11 +864,23 @@ export default function OutboundCreate({
           </button>
         </div>
 
+        {recoveredSuggestions.length > 0 && (
+          <div style={{ marginBottom: 16, padding: 14, border: "1px solid #93c5fd", borderRadius: 8, background: "#eff6ff", color: "#1e40af", fontSize: 13 }}>
+            <strong>Gợi ý ưu tiên vật tư thu hồi cùng loại</strong>
+            {recoveredSuggestions.map((item) => (
+              <div key={`${item.materialCode}-${item.lotCode}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 8 }}>
+                <span>{item.materialName} · lô {item.lotCode} · còn {formatNumber(item.available)} {item.unit}</span>
+                <button type="button" style={buttonStyle} onClick={() => useRecoveredStock(item)}>Dùng kho thu hồi</button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div style={{ overflowX: "auto" }}>
           <table
             style={{
               width: "100%",
-              minWidth: 950,
+              minWidth: 1220,
               borderCollapse: "collapse",
               textAlign: "left",
             }}
@@ -805,6 +893,8 @@ export default function OutboundCreate({
                   "MÃ LÔ",
                   "TỒN KHẢ DỤNG",
                   "SỐ LƯỢNG XUẤT",
+                  "ĐƠN GIÁ",
+                  "THÀNH TIỀN",
                   "TRẠNG THÁI",
                   "THAO TÁC",
                 ].map((heading) => (
@@ -828,6 +918,7 @@ export default function OutboundCreate({
               {lines.map((line, index) => {
                 const lot = getLot(line);
                 const error = getLineError(line);
+                const warning = getLineWarning(line);
 
                 const availableLots =
                   warehouseStock.filter(
@@ -941,8 +1032,8 @@ export default function OutboundCreate({
                       <input
                         aria-label="Số lượng xuất"
                         type="number"
-                        min={1}
-                        step={1}
+                        min={0.001}
+                        step="any"
                         value={line.quantity}
                         onChange={(e) =>
                           updateLine(line.id, {
@@ -958,16 +1049,30 @@ export default function OutboundCreate({
                       />
                     </td>
 
+                    <td style={{ padding: 10 }}>
+                      <input
+                        aria-label="Đơn giá"
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={line.unitPrice}
+                        onChange={(e) => updateLine(line.id, { unitPrice: Math.max(0, Number(e.target.value)) })}
+                        style={{ ...inputStyle, width: 130 }}
+                      />
+                    </td>
+
+                    <td style={{ padding: 10, whiteSpace: "nowrap" }}>
+                      {formatNumber(line.quantity * line.unitPrice)} đ
+                    </td>
+
                     <td
                       style={{
                         padding: 10,
                         fontSize: 12,
-                        color: error
-                          ? COLORS.red
-                          : COLORS.green,
+                        color: error ? COLORS.red : warning ? "#b4640a" : COLORS.green,
                       }}
                     >
-                      {error || "✓ Hợp lệ"}
+                      {error || warning || "✓ Hợp lệ"}
                     </td>
 
                     <td style={{ padding: 10 }}>
@@ -1004,8 +1109,7 @@ export default function OutboundCreate({
               fontSize: 12,
             }}
           >
-            ⚠ Có vật tư chưa hợp lệ. Kiểm tra
-            mã lô, số lượng và tồn khả dụng.
+            ⚠ Có vật tư chưa hợp lệ. Kiểm tra mã lô và số lượng.
           </div>
         )}
 
@@ -1047,7 +1151,7 @@ export default function OutboundCreate({
             }}
           >
             <div>
-              Tổng số lượng nhập trên phiếu
+              Tổng số lượng xuất trên phiếu
             </div>
             <strong
               style={{
@@ -1060,6 +1164,19 @@ export default function OutboundCreate({
             <div style={{ fontSize: 11 }}>
               Có thể gồm nhiều đơn vị tính
             </div>
+          </div>
+
+          <div
+            style={{
+              padding: 13,
+              background: "#fff7ed",
+              borderRadius: 7,
+              fontSize: 12,
+              flex: "1 1 180px",
+            }}
+          >
+            <div>Tổng thành tiền</div>
+            <strong style={{ fontSize: 20, color: "#b4640a" }}>{formatNumber(totalAmount)} đ</strong>
           </div>
         </div>
       </section>
@@ -1121,11 +1238,12 @@ export default function OutboundCreate({
 
         <button
           type="button"
-          onClick={() => handleSubmit("PENDING")}
+          onClick={() => handleSubmit("COMPLETED")}
           disabled={
             saving ||
             hasInvalidLines ||
-            !onSave
+            !onSave ||
+            !canConfirm
           }
           style={{
             ...buttonStyle,
@@ -1134,7 +1252,7 @@ export default function OutboundCreate({
             color: "#fff",
           }}
         >
-          {saving ? "Đang lưu..." : "Gửi duyệt"}
+          {saving ? "Đang lưu..." : "Xác nhận ghi sổ"}
         </button>
       </div>
     </main>

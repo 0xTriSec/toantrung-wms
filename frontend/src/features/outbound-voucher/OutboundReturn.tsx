@@ -5,6 +5,8 @@ import type {
   OutboundVoucher,
   OutboundItem,
 } from "./OutboundList";
+import type { WarehouseCode } from "../inventory/inventoryData";
+import { isPositiveQuantity } from "./outboundDomain";
 
 // Tình trạng vật tư khi được trả về
 export type ReturnCondition =
@@ -24,6 +26,7 @@ export interface OutboundReturnRecord {
   unit: string;
   quantity: number;
   condition: ReturnCondition;
+  receivingWarehouse: WarehouseCode;
   returnDate: string;
   reason: string;
   receiver: string;
@@ -107,6 +110,8 @@ export default function OutboundReturn({
   const [quantity, setQuantity] = useState(1);
   const [condition, setCondition] =
     useState<ReturnCondition>("GOOD");
+  const [receivingWarehouse, setReceivingWarehouse] =
+    useState<WarehouseCode>("THUHOI");
   const [returnDate, setReturnDate] = useState(getToday());
   const [reason, setReason] = useState("");
   const [receiver, setReceiver] = useState("");
@@ -176,8 +181,7 @@ export default function OutboundReturn({
   );
 
   const invalidQuantity =
-    !Number.isInteger(quantity) ||
-    quantity <= 0 ||
+    !isPositiveQuantity(quantity) ||
     quantity > remainingQuantity;
 
   const handleVoucherChange = (id: string) => {
@@ -200,6 +204,7 @@ export default function OutboundReturn({
     setItemKey("");
     setQuantity(1);
     setCondition("GOOD");
+    setReceivingWarehouse("THUHOI");
     setReturnDate(getToday());
     setReason("");
     setReceiver("");
@@ -259,6 +264,7 @@ export default function OutboundReturn({
       unit: selectedItem.unit,
       quantity,
       condition,
+      receivingWarehouse,
       returnDate,
       reason: reason.trim(),
       receiver: receiver.trim(),
@@ -516,8 +522,8 @@ export default function OutboundReturn({
               <input
                 aria-label="Số lượng trả lần này"
                 type="number"
-                min="1"
-                step="1"
+                min="0.001"
+                step="any"
                 max={remainingQuantity || undefined}
                 value={quantity}
                 onChange={(e) => {
@@ -554,6 +560,20 @@ export default function OutboundReturn({
                     </option>
                   )
                 )}
+              </select>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Kho tiếp nhận *</label>
+              <select
+                value={receivingWarehouse}
+                onChange={(e) => setReceivingWarehouse(e.target.value as WarehouseCode)}
+                style={inputStyle}
+                disabled={!canCreate}
+              >
+                <option value="THUHOI">THUHOI - Kho thu hồi</option>
+                <option value="KCTY">KCTY - Kho công ty</option>
+                <option value="KHOTP">KHOTP - Kho thành phẩm</option>
               </select>
             </div>
 
@@ -630,9 +650,9 @@ export default function OutboundReturn({
               fontSize: 14,
             }}
           >
-            Lưu ý: Ghi nhận hàng trả về chưa tự động
-            cộng tồn kho khả dụng. Vật tư cần được kiểm
-            tra và xác nhận nhập lại kho theo nghiệp vụ.
+            Khi lưu, hệ thống tạo giao dịch nhập hàng trả và cộng số
+            lượng vào kho tiếp nhận trong dữ liệu kiểm thử. Khi tích hợp
+            API, Backend sẽ thực hiện giao dịch tồn kho tương ứng.
           </div>
         </section>
 

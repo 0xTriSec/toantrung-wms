@@ -23,6 +23,8 @@ export interface OutboundItem {
   quantity: number;
   unit: string;
   materialGroup?: string;
+  unitPrice?: number;
+  amount?: number;
 }
 
 export interface OutboundVoucher {
@@ -33,6 +35,12 @@ export interface OutboundVoucher {
   type: OutboundType;
   receiver: string;
   projectCode?: string;
+  productionOrderCode?: string;
+  spctCode?: string;
+  contractCode?: string;
+  nxCode?: string;
+  departmentCode?: string;
+  description?: string;
   status: OutboundStatus;
   createdBy: string;
   items: OutboundItem[];
@@ -718,7 +726,7 @@ export default function OutboundList({
                             {permissions.includes(
                               "journal:cancel"
                             ) &&
-                              ["DRAFT", "PENDING"].includes(
+                              ["DRAFT", "PENDING", "COMPLETED"].includes(
                                 voucher.status
                               ) &&
                               onCancel && (
@@ -953,6 +961,18 @@ export default function OutboundList({
               Công trình: {selected.projectCode || "—"}
             </p>
 
+            <p>
+              Lệnh xuất/SX: {selected.productionOrderCode || "—"} ·
+              SPCT: {selected.spctCode || "—"}
+            </p>
+
+            <p>
+              Mã HĐ: {selected.contractCode || "—"} · Mã NX: {selected.nxCode || "—"} ·
+              Mã BP: {selected.departmentCode || "—"}
+            </p>
+
+            <p>Diễn giải: {selected.description || "—"}</p>
+
             <h3>Vật tư và mã lô</h3>
 
             {selected.items.map((item, index) => (
@@ -970,6 +990,7 @@ export default function OutboundList({
                   {item.materialCode} · Lô{" "}
                   {item.lotCode || "Thiếu mã lô"} ·{" "}
                   {number(item.quantity)} {item.unit}
+                  {item.unitPrice !== undefined ? ` · Đơn giá ${number(item.unitPrice)} đ · Thành tiền ${number(item.amount ?? item.quantity * item.unitPrice)} đ` : ""}
                 </div>
               </div>
             ))}

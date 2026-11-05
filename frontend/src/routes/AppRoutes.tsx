@@ -6,6 +6,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ChangePasswordPage from '../features/auth/ChangePasswordPage';
 import ForgotPasswordPage from '../features/auth/ForgotPasswordPage';
 import LoginPage from '../features/auth/LoginPage';
+import { useAuth } from '../features/auth/AuthContext';
 import { RequireAuth, RequirePermission } from '../features/auth/guards';
 
 // Dashboard - giữ nguyên từ develop
@@ -37,6 +38,16 @@ function ModuleLoading() {
 
 function LazyModule({ children }: { children: ReactNode }) {
   return <Suspense fallback={<ModuleLoading />}>{children}</Suspense>;
+}
+
+function OutboundRoute() {
+  const { user } = useAuth();
+  return (
+    <OutboundManagement
+      permissions={user?.permissions ?? []}
+      currentUserName={user?.fullName || user?.username || 'Người dùng'}
+    />
+  );
 }
 
 export function AppRoutes() {
@@ -76,7 +87,7 @@ export function AppRoutes() {
       <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
-        <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundManagement /></LazyModule></RequirePermission>} />
+        <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />

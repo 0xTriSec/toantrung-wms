@@ -225,9 +225,7 @@ export default function ProjectTrace({
             projectCode,
             projectName:
               project?.name ?? projectCode,
-            // Đây là kho xuất ban đầu.
-            // Chưa có kho tiếp nhận hàng trả.
-            warehouse: original.warehouse,
+            warehouse: record.receivingWarehouse ?? original.warehouse,
             materialCode:
               record.materialCode,
             materialName:
@@ -257,9 +255,7 @@ export default function ProjectTrace({
           projectName:
             project?.name ??
             record.projectCode,
-          // ProjectRecovery hiện chưa có
-          // trường kho thu hồi.
-          warehouse: "Chưa xác định",
+          warehouse: record.warehouse,
           materialCode:
             record.materialCode,
           materialName:
@@ -1025,8 +1021,7 @@ export default function ProjectTrace({
         từ phiếu xuất công trình đã
         hoàn tất, hàng trả lại và
         vật tư thu hồi. Các thông tin
-        demo chưa cập nhật tồn kho
-        thực tế.
+        kiểm thử được đồng bộ với sổ tồn mock; dữ liệu thực tế sẽ do API Backend cung cấp.
       </p>
     </main>
   );
