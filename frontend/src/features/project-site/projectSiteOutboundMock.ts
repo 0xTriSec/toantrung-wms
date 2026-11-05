@@ -51,6 +51,7 @@ export interface OutboundReturnRecord {
   unit: string;
   quantity: number;
   condition: ReturnCondition;
+  receivingWarehouse?: "KCTY" | "KHOTP" | "THUHOI";
   returnDate: string;
   reason: string;
   receiver: string;

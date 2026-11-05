@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AppIcon } from '../../components/layout/AppIcon';
-import { getMaterial, inventoryAsOf, stockTransactions, type StockTransaction } from './inventoryData';
+import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransaction } from './inventoryData';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
 
 type JournalStockType = 'all' | 'MATERIAL' | 'TOOL' | 'RECOVERED';
@@ -11,6 +11,8 @@ const operationLabels: Record<StockTransaction['operationType'], string> = {
   PURCHASE_RECEIPT: 'Nhập mua',
   PROJECT_ISSUE: 'Xuất cho công trình',
   WARRANTY_ISSUE: 'Xuất gửi bảo hành',
+  PROJECT_RETURN: 'Nhập hàng trả từ công trình',
+  CANCELLATION_REVERSAL: 'Hoàn tồn do hủy phiếu xuất',
 };
 
 interface JournalRecord {
@@ -32,8 +34,8 @@ function toIsoDate(value: string): string {
   return `${year}-${month}-${day}`;
 }
 
-function buildJournalRecords(): JournalRecord[] {
-  return stockTransactions.map((transaction) => {
+function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] {
+  return transactions.map((transaction) => {
     const material = getMaterial(transaction.materialCode);
     return {
       transaction,
@@ -58,11 +60,6 @@ function buildJournalRecords(): JournalRecord[] {
   }).sort((a, b) => b.dateValue - a.dateValue);
 }
 
-const journalRecords = buildJournalRecords();
-const availableWarehouses = new Set(stockTransactions.map((item) => item.warehouse));
-const availableStockTypes = new Set(stockTransactions.map((item) => item.stockType));
-const availableOperations = new Set(stockTransactions.map((item) => item.operationType));
-const hasLotData = stockTransactions.some((item) => Boolean(item.lotCode));
 const formatMoney = (value: number) => `${new Intl.NumberFormat('vi-VN').format(value)} ₫`;
 
 function JournalField({ label, children }: { label: string; children: ReactNode }) {
@@ -70,6 +67,12 @@ function JournalField({ label, children }: { label: string; children: ReactNode 
 }
 
 export default function InventoryJournalPage() {
+  const allTransactions = useMemo(() => getAllStockTransactions(), []);
+  const journalRecords = useMemo(() => buildJournalRecords(allTransactions), [allTransactions]);
+  const availableWarehouses = useMemo(() => new Set(allTransactions.map((item) => item.warehouse)), [allTransactions]);
+  const availableStockTypes = useMemo(() => new Set(allTransactions.map((item) => item.stockType)), [allTransactions]);
+  const availableOperations = useMemo(() => new Set(allTransactions.map((item) => item.operationType)), [allTransactions]);
+  const hasLotData = useMemo(() => allTransactions.some((item) => Boolean(item.lotCode)), [allTransactions]);
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');

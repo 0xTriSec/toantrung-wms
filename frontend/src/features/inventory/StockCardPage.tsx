@@ -2,12 +2,11 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppIcon } from '../../components/layout/AppIcon';
 import {
-  finishedInventoryMaterials,
+  getAllInventoryMaterials,
   getMaterial,
   getTransactions,
   inventoryAsOf,
   inventoryMaterials,
-  recoveredMaterials,
   type StockTransaction,
 } from './inventoryData';
 import { Badge, DataTable, FilterSelect, PageHeader } from './components';
@@ -86,7 +85,7 @@ export default function StockCardPage() {
     transaction.description,
   ]);
 
-  const materialOptions = [...inventoryMaterials, ...finishedInventoryMaterials, ...recoveredMaterials]
+  const materialOptions = getAllInventoryMaterials()
     .map((item) => ({ value: item.code, label: `${item.code} — ${item.name}` }));
 
   return (
