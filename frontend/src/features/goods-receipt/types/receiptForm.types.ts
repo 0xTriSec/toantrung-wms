@@ -13,6 +13,8 @@ export interface ReceiptMaterialFormValue {
   condition?: string;
   note?: string;
   unitPrice?: number;
+  /** Mã lô nguồn từ Excel/NCC, khác mã lô WMS sinh khi xác nhận. */
+  supplierLotCode?: string;
   lotCode?: string;
 }
 
@@ -29,6 +31,7 @@ export interface ReceiptFormValues {
 }
 
 export interface SavedReceipt {
+  appliedReturnIds?: string[];
   id: string;
   documentNumber: string;
   documentDate: string;

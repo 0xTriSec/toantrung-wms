@@ -1,3 +1,4 @@
+import { getMaterials } from '../../material-catalog/materialStorage';
 import { useMemo } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
@@ -12,6 +13,7 @@ import {
 } from 'antd';
 
 import type { ReceiptMaterialFormValue } from '../types/receiptForm.types';
+import QualityInspectionField from '../../quality-inspection/QualityInspectionField';
 
 const { Text } = Typography;
 
@@ -21,11 +23,6 @@ interface MaterialOption {
   unit: string;
 }
 
-const mockMaterials: MaterialOption[] = [
-  { code: 'BG 17.02.2026', name: 'Kéo dây mạng BG 17.02.2026', unit: 'Gói' },
-  { code: 'MH LCD 4.3INCH', name: 'Màn hình LCD 4.3inch HDMI', unit: 'Cái' },
-  { code: 'USB3.0', name: 'USB 3.0 LAN UG', unit: 'Cái' },
-];
 
 function getCountingStatus(material?: ReceiptMaterialFormValue) {
   const expected = material?.quantity;
@@ -47,7 +44,7 @@ export default function ReceiptMaterialList() {
 
   const materialOptions = useMemo(() => {
     const materialMap = new Map<string, MaterialOption>();
-    mockMaterials.forEach((item) => materialMap.set(item.code, item));
+    getMaterials().filter(item => item.isActive).forEach((item) => materialMap.set(item.code, item));
     materials.forEach((item) => {
       const code = item?.materialCode?.trim();
       if (!code) return;
@@ -69,6 +66,8 @@ export default function ReceiptMaterialList() {
   const handleMaterialChange = (code: string, rowIndex: number) => {
     const selected = materialOptions.find((item) => item.code === code);
     if (!selected) return;
+    form.setFieldValue(['materials', rowIndex, 'countedQuantity'], undefined);
+    form.setFieldValue(['materials', rowIndex, 'qualityResult'], 'pending');
     form.setFieldValue(['materials', rowIndex, 'materialName'], selected.name);
     form.setFieldValue(['materials', rowIndex, 'unit'], selected.unit);
   };
@@ -166,17 +165,7 @@ export default function ReceiptMaterialList() {
                 dataIndex: 'qualityResult',
                 width: 140,
                 render: (_, field) => (
-                  <Form.Item name={[field.name, 'qualityResult']} style={{ marginBottom: 0 }}>
-                    <Select
-                      placeholder="Kết quả"
-                      allowClear
-                      options={[
-                        { value: 'pending', label: 'Chưa kiểm tra' },
-                        { value: 'passed', label: 'Đạt' },
-                        { value: 'failed', label: 'Không đạt' },
-                      ]}
-                    />
-                  </Form.Item>
+                  <QualityInspectionField fieldIndex={field.name} />
                 ),
               },
               {

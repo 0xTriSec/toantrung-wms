@@ -23,6 +23,7 @@ export function getSavedReceipts(): SavedReceipt[] {
 // 2. Tạo phiếu nhập kho mới
 export function saveReceipt(receipt: SavedReceipt): void {
   const receipts = getSavedReceipts();
+  if (receipts.some(item => item.id === receipt.id)) throw new Error('Phiếu đã tồn tại.');
 
   localStorage.setItem(
     STORAGE_KEY,
