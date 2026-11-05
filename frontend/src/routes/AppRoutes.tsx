@@ -17,8 +17,11 @@ import InventoryJournalPage from '../features/inventory/InventoryJournalPage';
 import MaterialDetailPage from '../features/inventory/MaterialDetailPage';
 import StockCardPage from '../features/inventory/StockCardPage';
 
-// Audit Log - module của bạn
+// Audit Log - giữ nguyên từ develop
 import AuditLog from '../features/audit-log/AuditLog';
+
+// Stocktake - module cần bổ sung
+import Stocktake from '../features/stocktake/Stocktake';
 
 // Layout và đường dẫn chung
 import MainLayout from '../layouts/MainLayout';
@@ -148,11 +151,18 @@ export function AppRoutes() {
           }
         />
 
-        {/* AUDIT LOG - MODULE CỦA BẠN */}
+        {/* AUDIT LOG - GIỮ NGUYÊN TỪ DEVELOP */}
 
         <Route
           path="/audit-log"
           element={<AuditLog />}
+        />
+
+        {/* STOCKTAKE - MODULE CỦA BẠN */}
+
+        <Route
+          path="/stocktake/*"
+          element={<Stocktake />}
         />
       </Route>
 
