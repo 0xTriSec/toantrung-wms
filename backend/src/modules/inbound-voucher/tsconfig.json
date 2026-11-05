@@ -9,13 +9,11 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "dist",
-    "allowJs": true,
+    "allowJs": false,
     "checkJs": false
   },
   "include": [
-    "*.ts",
-    "inbound-service.js",
-    "validation.js"
+    "*.ts"
   ],
   "exclude": [
     "dist",

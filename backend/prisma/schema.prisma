@@ -418,6 +418,8 @@ model Inventory {
   warehouseId   String    @map("warehouse_id")
   materialCode  String    @map("material_code") @db.VarChar(50)
   batchId       String?   @map("batch_id")
+  // Normalized key lets unbatched stock participate in a non-null unique key.
+  batchKey      String    @map("batch_key") @db.VarChar(100)
   openingStock  Decimal?  @default(0) @map("opening_stock") @db.Decimal(18, 3)
   totalImported Decimal?  @default(0) @map("total_imported") @db.Decimal(18, 3)
   totalExported Decimal?  @default(0) @map("total_exported") @db.Decimal(18, 3)
@@ -428,7 +430,7 @@ model Inventory {
   material      Material  @relation(fields: [materialCode], references: [code])
   batch         Batch?    @relation(fields: [batchId], references: [id])
 
-  @@unique([warehouseId, materialCode, batchId], map: "uq_inventories")
+  @@unique([warehouseId, materialCode, batchKey], map: "uq_inventories")
   @@index([warehouseId], map: "idx_inventories_warehouse")
   @@index([materialCode], map: "idx_inventories_material")
   @@map("inventories")
@@ -436,6 +438,9 @@ model Inventory {
 
 model InventoryTransaction {
   id              String            @id @default(uuid())
+  sourceType      String            @map("source_type") @db.VarChar(30)
+  sourceId        String            @map("source_id") @db.VarChar(100)
+  sourceLineKey   String            @map("source_line_key") @db.VarChar(100)
   receiptId       String?           @map("receipt_id")
   issueId         String?           @map("issue_id")
   returnId        String?           @map("return_id")
@@ -460,6 +465,7 @@ model InventoryTransaction {
   performedBy     Account           @relation(fields: [performedById], references: [id])
 
   @@index([materialCode, batchId, projectId, transactionType, transactionDate], map: "idx_inventory_transactions_filter")
+  @@unique([sourceType, sourceId, sourceLineKey], map: "uq_inventory_transactions_source_line")
   @@index([warehouseId], map: "idx_inventory_transactions_warehouse")
   @@map("inventory_transactions")
 }
