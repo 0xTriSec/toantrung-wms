@@ -1,15 +1,16 @@
 import type { CreateInboundVoucherDto, InboundVoucherResponseDto } from './inbound-voucher.dto';
+import type {
+  InventoryPostingPort,
+  InventoryTransactionContext,
+} from '../inventory-core';
 export interface Actor { userId: string }
 export type Permission = 'inbound:read' | 'inbound:create' | 'inbound:update' | 'inbound:confirm';
-export interface Transaction { readonly context: unknown }
+export type Transaction = InventoryTransactionContext;
 export interface InboundAdapters {
   authenticate(request: unknown): Promise<Actor | null>;
   access: { can(actor: Actor, permission: Permission): Promise<boolean> };
   catalog: { validate(tx: Transaction, data: CreateInboundVoucherDto): Promise<void> };
-  inventory: { postInbound(tx: Transaction, input: {
-    sourceType: 'INBOUND_VOUCHER'; sourceId: string; receivedDate: string;
-    supplierId: string; projectId?: string; lines: CreateInboundVoucherDto['lines']; actor: Actor;
-  }): Promise<void> };
+  inventory: Pick<InventoryPostingPort, 'postInbound'>;
   repository: {
     transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
     create(tx: Transaction, data: CreateInboundVoucherDto, actor: Actor): Promise<InboundVoucherResponseDto>;
