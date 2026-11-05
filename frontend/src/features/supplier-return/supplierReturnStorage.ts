@@ -1,3 +1,4 @@
+import { getSavedReceipts, updateReceipt } from '../goods-receipt/data/receiptStorage';
 
 import type {
   CreateRedeliveryInput,
@@ -153,6 +154,32 @@ export function createSupplierReturn(
   input: CreateSupplierReturnInput,
 ): SupplierReturn {
   const currentReturns = getSupplierReturns();
+  const source = getSavedReceipts().find(item => item.id === input.receiptId);
+  const matches = source?.materials.filter(item => item.materialCode === input.material.materialCode) ?? [];
+  if (!source || source.status !== 'draft' || matches.length !== 1) {
+    throw new Error('Chỉ xử lý phiếu nháp có một dòng vật tư khớp. Dòng trùng mã cần được phân biệt trước khi trả hàng.');
+  }
+  const line = matches[0];
+  if (!Number.isFinite(line.quantity) || !Number.isFinite(line.countedQuantity)) {
+    throw new Error('Phải ghi nhận số lượng chứng từ và kiểm đếm trước khi xử lý sai lệch.');
+  }
+  const expected = line.quantity!;
+  const counted = line.countedQuantity!;
+  if (input.reason === 'quantity_shortage' &&
+      (expected <= counted || input.material.returnQuantity !== expected - counted)) {
+    throw new Error('Số lượng giao bù phải bằng số lượng còn thiếu thực tế.');
+  }
+  if (input.reason === 'quality_failed' &&
+      (line.qualityResult !== 'failed' || input.material.returnQuantity > counted)) {
+    throw new Error('Chỉ trả hàng không đạt, số lượng trả không vượt số lượng đã nhận.');
+  }
+  if (input.reason === 'other' && !input.reasonNote.trim()) {
+    throw new Error('Vui lòng ghi rõ lý do xử lý.');
+  }
+  input = { ...input, documentNumber: source.documentNumber, supplierName: source.inboundParty,
+    material: { ...input.material, expectedQuantity: expected, countedQuantity: counted,
+      materialName: line.materialName ?? '', unit: line.unit ?? '' } };
+
 
   if (
     !input.receiptId ||
@@ -240,6 +267,17 @@ export function addSupplierRedelivery(
     );
   }
 
+
+  const source = getSavedReceipts().find(item => item.id === target.receiptId);
+  const line = source?.materials.find(item => item.materialCode === target.material.materialCode);
+  if (!source || source.status !== 'draft' || !line ||
+      line.quantity !== target.material.expectedQuantity ||
+      line.countedQuantity !== target.material.countedQuantity) {
+    throw new Error('Phiếu nguồn đã thay đổi. Kiểm tra lại trước khi ghi nhận giao bù.');
+  }
+  if (!['passed', 'failed'].includes(input.qualityResult)) {
+    throw new Error('Phải ghi nhận chất lượng hàng giao lại.');
+  }
   const remaining =
     getRemainingRedeliveryQuantity(target);
 
@@ -290,4 +328,31 @@ export function addSupplierRedelivery(
   saveSupplierReturns(updatedReturns);
 
   return updatedReturn;
+}
+
+// Chỉ cập nhật sau thao tác xác nhận của người tiếp nhận. Dấu áp dụng nằm
+// cùng bản ghi phiếu để retry/reload không cộng số lượng hai lần.
+export function acceptCompletedRedelivery(returnId: string): void {
+  const request = getSupplierReturns().find(item => item.id === returnId);
+  if (!request || request.status !== 'completed') throw new Error('Nhà cung cấp chưa giao đủ hàng đạt.');
+  const receipt = getSavedReceipts().find(item => item.id === request.receiptId);
+  if (!receipt || receipt.status !== 'draft') throw new Error('Chỉ cập nhật tiếp nhận trên phiếu nháp.');
+  if (receipt.appliedReturnIds?.includes(returnId)) return;
+  const matches = receipt.materials.filter(item => item.materialCode === request.material.materialCode);
+  if (matches.length !== 1) throw new Error('Không xác định được dòng vật tư nguồn.');
+  const line = matches[0];
+  if (line.quantity !== request.material.expectedQuantity || line.countedQuantity !== request.material.countedQuantity) {
+    throw new Error('Phiếu nguồn đã thay đổi; cần đối chiếu trước khi tiếp nhận.');
+  }
+  if (request.reason === 'other') throw new Error('Lý do khác cần đối chiếu thủ công, không tự thay đổi kiểm đếm.');
+  const accepted = getAcceptedRedeliveryQuantity(request);
+  const materials = receipt.materials.map(item => item !== line ? item : {
+    ...item,
+    countedQuantity: request.reason === 'quantity_shortage' ? (item.countedQuantity ?? 0) + accepted : item.countedQuantity,
+    // Hàng thay thế đạt không chứng minh phần hàng còn lại đạt: yêu cầu kiểm tra lại.
+    qualityResult: request.reason === 'quality_failed' ? 'pending' as const : item.qualityResult,
+  });
+  if (!updateReceipt({ ...receipt, materials, appliedReturnIds: [...(receipt.appliedReturnIds ?? []), returnId] })) {
+    throw new Error('Không lưu được kết quả tiếp nhận.');
+  }
 }

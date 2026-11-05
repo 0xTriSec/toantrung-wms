@@ -31,6 +31,7 @@ import {
 import type { TableColumnsType } from 'antd';
 
 import {
+  acceptCompletedRedelivery,
   getAcceptedRedeliveryQuantity,
   getRemainingRedeliveryQuantity,
   getSupplierReturns,
@@ -325,6 +326,12 @@ export default function SupplierReturnPage() {
             Xem
           </Button>
 
+          {item.status === 'completed' && item.reason !== 'other' && (
+            <Button type="link" onClick={() => {
+              try { acceptCompletedRedelivery(item.id); messageApi.success('Đã cập nhật tiếp nhận; hàng thay thế cần kiểm tra lại chất lượng.'); refreshData(); }
+              catch (error) { messageApi.error(error instanceof Error ? error.message : 'Không cập nhật được'); }
+            }}>Xác nhận tiếp nhận</Button>
+          )}
           {item.status !== 'completed' && (
             <Button
               type="link"
