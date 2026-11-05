@@ -1,4 +1,4 @@
-
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
@@ -26,6 +26,18 @@ import Stocktake from '../features/stocktake/Stocktake';
 // Layout và đường dẫn chung
 import MainLayout from '../layouts/MainLayout';
 import { ROUTES } from './paths';
+
+const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
+const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
+const StockReport = lazy(() => import('../features/stock-report/StockReport'));
+
+function ModuleLoading() {
+  return <div className="outlet-placeholder"><span>ĐANG TẢI</span><b>Đang mở module</b><small>Vui lòng chờ trong giây lát.</small></div>;
+}
+
+function LazyModule({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<ModuleLoading />}>{children}</Suspense>;
+}
 
 export function AppRoutes() {
   return (
@@ -61,109 +73,21 @@ export function AppRoutes() {
           />
         }
       />
-
-      {/* TRANG CHỦ */}
-
-      <Route
-        path={ROUTES.home}
-        element={<Navigate to={ROUTES.dashboard} replace />}
-      />
-
-      {/* CÁC TRANG YÊU CẦU ĐĂNG NHẬP */}
-      {/* Giữ nguyên RequireAuth và MainLayout của nhóm */}
-
-      <Route
-        element={
-          <RequireAuth>
-            <MainLayout />
-          </RequireAuth>
-        }
-      >
-        {/* DASHBOARD */}
-
-        <Route
-          path={ROUTES.dashboard}
-          element={<DashboardPage />}
-        />
-
-        {/* INVENTORY - GIỮ NGUYÊN TỪ DEVELOP */}
-
-        <Route
-          path={ROUTES.inventory}
-          element={
-            <RequirePermission code="stock:view">
-              <InventoryPage view="materials" />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryLots}
-          element={
-            <RequirePermission code="stock:view">
-              <InventoryPage view="lots" />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryFinished}
-          element={
-            <RequirePermission code="stock:view">
-              <InventoryPage view="finished" />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryRecovered}
-          element={
-            <RequirePermission code="stock:view">
-              <InventoryPage view="recovered" />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryJournal}
-          element={
-            <RequirePermission code="journal:view">
-              <InventoryJournalPage />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryStockCard}
-          element={
-            <RequirePermission code="stock:view">
-              <StockCardPage />
-            </RequirePermission>
-          }
-        />
-
-        <Route
-          path={ROUTES.inventoryMaterialDetail}
-          element={
-            <RequirePermission code="stock:view">
-              <MaterialDetailPage />
-            </RequirePermission>
-          }
-        />
-
-        {/* AUDIT LOG - GIỮ NGUYÊN TỪ DEVELOP */}
-
-        <Route
-          path="/audit-log"
-          element={<AuditLog />}
-        />
-
-        {/* STOCKTAKE - MODULE CỦA BẠN */}
-
-        <Route
-          path="/stocktake/*"
-          element={<Stocktake />}
-        />
+      <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
+      <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
+        <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+        <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundManagement /></LazyModule></RequirePermission>} />
+        <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
+        <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
+        <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryLots} element={<RequirePermission code="stock:view"><InventoryPage view="lots" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryFinished} element={<Navigate to={`${ROUTES.inventory}?warehouse=KHOTP`} replace />} />
+        <Route path={ROUTES.inventoryRecovered} element={<Navigate to={`${ROUTES.inventory}?warehouse=THUHOI`} replace />} />
+        <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />
+        <Route path={ROUTES.inventoryStockCard} element={<RequirePermission code="stock:view"><StockCardPage /></RequirePermission>} />
+        <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
+        <Route path="/audit-log" element={<AuditLog />} />
+        <Route path="/stocktake/*" element={<Stocktake />} />
       </Route>
 
       {/* ROUTE KHÔNG TỒN TẠI */}
