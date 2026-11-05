@@ -1,7 +1,3 @@
-import InboundPreviewLayout from '../features/inbound-voucher/InboundPreviewLayout';
-import InboundVoucherListPage from '../features/inbound-voucher/InboundVoucherListPage';
-import InboundVoucherFormPage from '../features/inbound-voucher/InboundVoucherFormPage';
-import InboundVoucherDetailPage from '../features/inbound-voucher/InboundVoucherDetailPage';
 import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
 import SupplierReturnPage from '../features/supplier-return/SupplierReturnPage';
 import QualityInspectionPage from '../features/quality-inspection/QualityInspectionPage';
@@ -129,17 +125,6 @@ export function AppRoutes() {
           <Route path="lots" element={<CatalogLotsPage />} />
         </Route>
       </Route>
-
-      {import.meta.env.DEV && (
-        <Route element={<MainLayout />}>
-          <Route path="/__preview/inbound-voucher" element={<InboundPreviewLayout />}>
-            <Route index element={<InboundVoucherListPage />} />
-            <Route path="create" element={<InboundVoucherFormPage />} />
-            <Route path=":id/edit" element={<InboundVoucherFormPage />} />
-            <Route path=":id" element={<InboundVoucherDetailPage />} />
-          </Route>
-        </Route>
-      )}
 
       {/* ROUTE KHÔNG TỒN TẠI */}
 
