@@ -12,6 +12,8 @@ import OutboundCreate from "./OutboundCreate";
 import OutboundReturn, {
   type OutboundReturnRecord,
 } from "./OutboundReturn";
+import { appendMockStockTransactions } from "../../services/mockStockLedger";
+import { buildCancellationTransactions, buildOutboundTransactions, buildReturnTransaction, isPositiveQuantity } from "./outboundDomain";
 
 type PageMode = "LIST" | "CREATE" | "EDIT" | "RETURN";
 
@@ -32,7 +34,8 @@ const RETURN_KEY = "toantrung_wms_returns_demo_v1";
 // Quyền DEMO. Khi tích hợp hệ thống cần thay bằng quyền thực tế.
 const DEMO_PERMISSIONS = [
   "outbound:create",
-  "outbound:return",
+  "outbound:confirm",
+  "recovery:manage",
   "journal:update",
   "journal:cancel",
 ];
@@ -178,7 +181,10 @@ export default function OutboundManagement({
     activePermissions.includes("journal:cancel");
 
   const canReturn =
-    activePermissions.includes("outbound:return");
+    activePermissions.includes("recovery:manage");
+
+  const canConfirm =
+    activePermissions.includes("outbound:confirm");
 
   // Lưu dữ liệu DEMO vào trình duyệt.
   const saveVouchers = (data: ManagedVoucher[]) => {
@@ -254,8 +260,12 @@ export default function OutboundManagement({
       throw new Error("Bạn không có quyền tạo phiếu xuất.");
     }
 
-    if (!["DRAFT", "PENDING"].includes(voucher.status)) {
+    if (!["DRAFT", "COMPLETED"].includes(voucher.status)) {
       throw new Error("Trạng thái lưu phiếu không hợp lệ.");
+    }
+
+    if (voucher.status === "COMPLETED" && !canConfirm) {
+      throw new Error("Bạn không có quyền xác nhận xuất kho.");
     }
 
     if (
@@ -285,12 +295,16 @@ export default function OutboundManagement({
 
     saveVouchers(updated);
 
+    if (voucher.status === "COMPLETED") {
+      appendMockStockTransactions(buildOutboundTransactions(voucher));
+    }
+
     setEditingVoucher(null);
     setMode("LIST");
 
     setMessage(
-      voucher.status === "PENDING"
-        ? `Đã gửi phiếu ${voucher.code} chờ duyệt (demo).`
+      voucher.status === "COMPLETED"
+        ? `Đã xác nhận phiếu ${voucher.code} và cập nhật sổ tồn kiểm thử.`
         : `Đã lưu nháp phiếu ${voucher.code} (demo).`
     );
   };
@@ -304,7 +318,7 @@ export default function OutboundManagement({
     if (
       !canCancel ||
       !current ||
-      !["DRAFT", "PENDING"].includes(current.status)
+      !["DRAFT", "PENDING", "COMPLETED"].includes(current.status)
     ) {
       setMessage(
         "Bạn không có quyền hủy hoặc trạng thái phiếu không cho phép hủy."
@@ -356,7 +370,7 @@ export default function OutboundManagement({
 
     if (
       !current ||
-      !["DRAFT", "PENDING"].includes(current.status)
+      !["DRAFT", "PENDING", "COMPLETED"].includes(current.status)
     ) {
       setCancelError(
         "Phiếu không tồn tại hoặc không còn đủ điều kiện hủy."
@@ -381,6 +395,10 @@ export default function OutboundManagement({
       );
 
       saveVouchers(updated);
+
+      if (current.status === "COMPLETED") {
+        appendMockStockTransactions(buildCancellationTransactions(current));
+      }
 
       setCancelTarget(null);
       setCancelReason("");
@@ -458,8 +476,7 @@ export default function OutboundManagement({
     const remaining = issued - returned;
 
     if (
-      !Number.isInteger(record.quantity) ||
-      record.quantity <= 0 ||
+      !isPositiveQuantity(record.quantity) ||
       record.quantity > remaining
     ) {
       throw new Error(
@@ -478,10 +495,11 @@ export default function OutboundManagement({
     }
 
     saveReturns([record, ...returns]);
+    appendMockStockTransactions([buildReturnTransaction(record)]);
 
     setMode("LIST");
     setMessage(
-      `Đã ghi nhận hàng trả ${record.returnCode} (demo). Chưa cập nhật tồn kho.`
+      `Đã ghi nhận hàng trả ${record.returnCode} và cập nhật kho ${record.receivingWarehouse} trong dữ liệu kiểm thử.`
     );
   };
 
@@ -629,6 +647,7 @@ export default function OutboundManagement({
                         "VẬT TƯ",
                         "MÃ LÔ",
                         "SỐ LƯỢNG",
+                        "KHO NHẬN",
                         "TÌNH TRẠNG",
                       ].map((heading) => (
                         <th key={heading} style={thStyle}>
@@ -672,6 +691,10 @@ export default function OutboundManagement({
                         </td>
 
                         <td style={tdStyle}>
+                          {record.receivingWarehouse || "THUHOI"}
+                        </td>
+
+                        <td style={tdStyle}>
                           {conditionLabel(record.condition)}
                         </td>
                       </tr>
@@ -680,7 +703,7 @@ export default function OutboundManagement({
                     {returns.length === 0 && (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={8}
                           style={{
                             padding: 30,
                             textAlign: "center",
@@ -852,6 +875,7 @@ export default function OutboundManagement({
         <OutboundCreate
           onSave={handleSave}
           onBack={handleBack}
+          canConfirm={canConfirm}
         />
       )}
 
@@ -862,6 +886,7 @@ export default function OutboundManagement({
           initialVoucher={editingVoucher}
           onSave={handleSave}
           onBack={handleBack}
+          canConfirm={canConfirm}
         />
       )}
 

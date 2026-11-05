@@ -43,6 +43,7 @@ const demoRecoveries: ProjectRecovery[] = [
     materialCode: "LED-P3",
     materialName: "Module LED P3",
     lotCode: "LO-001",
+    warehouse: "THUHOI",
     quantity: 3,
     unit: "Tấm",
   },
