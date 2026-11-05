@@ -1,8 +1,8 @@
 
 import dayjs from 'dayjs';
 
-import type { GoodsReceipt } from '../types/receipt.types';
-import type { SavedReceipt } from '../types/receiptForm.types';
+import type { GoodsReceipt } from '../goods-receipt/types/receipt.types';
+import type { SavedReceipt } from '../goods-receipt/types/receiptForm.types';
 
 export function mapSavedReceiptsToRows(
   receipts: SavedReceipt[],

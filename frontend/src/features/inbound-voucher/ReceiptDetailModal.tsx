@@ -10,7 +10,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 
-import type { SavedReceipt } from '../types/receiptForm.types';
+import type { SavedReceipt } from '../goods-receipt/types/receiptForm.types';
 
 const { Text, Title } = Typography;
 

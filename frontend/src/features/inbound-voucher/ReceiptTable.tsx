@@ -8,7 +8,7 @@ import {
 } from 'antd';
 
 import type { TableColumnsType } from 'antd';
-import type { GoodsReceipt } from '../types/receipt.types';
+import type { GoodsReceipt } from '../goods-receipt/types/receipt.types';
 
 import ReceiptStatusTag from './ReceiptStatusTag';
 
@@ -21,6 +21,7 @@ interface ReceiptTableProps {
 
   // Phân quyền theo vai trò kế toán
   canEdit?: boolean;
+  canResumeDraft?: boolean;
   canCancel?: boolean;
 }
 
@@ -30,6 +31,7 @@ export default function ReceiptTable({
   onEdit,
   onCancel,
   canEdit = false,
+  canResumeDraft = false,
   canCancel = false,
 }: ReceiptTableProps) {
   const columns: TableColumnsType<GoodsReceipt> = [
@@ -110,7 +112,7 @@ export default function ReceiptTable({
           record.status === 'cancelled';
 
         const canEditReceipt =
-          canEdit &&
+          (canEdit || (canResumeDraft && record.status === 'draft')) &&
           Boolean(receiptId) &&
           !isCancelled;
 
@@ -137,7 +139,7 @@ export default function ReceiptTable({
             </Button>
 
             {/* SỬA: Chỉ Kế toán tổng hợp */}
-            {canEdit && (
+            {(canEdit || (canResumeDraft && record.status === 'draft')) && (
               <>
                 <Typography.Text type="secondary">
                   |
@@ -153,7 +155,7 @@ export default function ReceiptTable({
                     }
                   }}
                 >
-                  Sửa
+                  {record.status === 'draft' ? 'Tiếp tục' : 'Sửa'}
                 </Button>
               </>
             )}

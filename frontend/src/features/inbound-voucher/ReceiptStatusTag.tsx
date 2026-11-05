@@ -1,6 +1,6 @@
 
 import { Tag } from 'antd';
-import type { ReceiptStatus } from '../types/receipt.types';
+import type { ReceiptStatus } from '../goods-receipt/types/receipt.types';
 
 interface ReceiptStatusTagProps {
   status: ReceiptStatus;

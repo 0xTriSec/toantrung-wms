@@ -1,3 +1,4 @@
+import { assignConfirmedLot } from './lotAssignment';
 
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import {
@@ -12,30 +13,30 @@ import {
   message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   useLocation,
   useNavigate,
   useParams,
 } from 'react-router-dom';
 
-import ReceiptGeneralInfo from './components/ReceiptGeneralInfo';
-import ReceiptMaterialList from './components/ReceiptMaterialList';
+import ReceiptGeneralInfo from './ReceiptGeneralInfo';
+import ReceiptMaterialList from '../goods-receipt/components/ReceiptMaterialList';
 
-import type { ImportedReceipt } from './components/ReceiptExcelImportModal';
-import { getReceiptPermissions } from './config/receiptPermissions';
+import type { ImportedReceipt } from './ReceiptExcelImportModal';
+import { getReceiptPermissions } from './receiptPermissions';
 
 import {
   getSavedReceipts,
   saveReceipt,
   updateReceipt,
-} from './data/receiptStorage';
+} from '../goods-receipt/data/receiptStorage';
 
 import type {
   ReceiptFormValues,
   ReceiptMaterialFormValue,
   SavedReceipt,
-} from './types/receiptForm.types';
+} from '../goods-receipt/types/receiptForm.types';
 
 const { Title, Text } = Typography;
 
@@ -56,24 +57,17 @@ const isValidMaterial = (
   );
 };
 
-// Kiểm tra số lượng thực tế và chất lượng.
-const isMaterialInspectionCompleted = (
-  material: ReceiptMaterialFormValue,
-): boolean => {
-  return (
-    typeof material.quantity === 'number' &&
-    typeof material.countedQuantity === 'number' &&
-    material.countedQuantity === material.quantity &&
-    material.qualityResult === 'passed'
-  );
-};
+import { isMaterialInspectionCompleted } from '../quality-inspection/qualityInspection';
 
-export default function GoodsReceiptCreatePage() {
+export default function InboundVoucherFormPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams<{ id: string }>();
 
-  const isEditMode = Boolean(id);
+  const sourceReceipt = id ? getSavedReceipts().find(item => item.id === id) : undefined;
+  const isEditMode = Boolean(id) && sourceReceipt?.status !== 'draft';
+  const workingId = useRef(id ?? crypto.randomUUID());
+  useEffect(() => { workingId.current = id ?? crypto.randomUUID(); }, [id]);
 
   // ==========================================
   // 1. PHÂN QUYỀN
@@ -105,7 +99,7 @@ export default function GoodsReceiptCreatePage() {
   // ==========================================
 
   useEffect(() => {
-    if (!isEditMode || !id || !permissions.canEdit) {
+    if (!id || !(permissions.canEdit || (sourceReceipt?.status === 'draft' && permissions.canCreate))) {
       return;
     }
 
@@ -159,6 +153,7 @@ export default function GoodsReceiptCreatePage() {
     navigate,
     messageApi,
     permissions.canEdit,
+    permissions.canCreate,
   ]);
 
   // ==========================================
@@ -197,7 +192,7 @@ export default function GoodsReceiptCreatePage() {
           quantity: material.quantity,
 
           unitPrice: material.unitPrice,
-          lotCode: material.lotCode,
+          supplierLotCode: material.lotCode,
 
           // Chưa tự đánh dấu kiểm đếm đủ
           // hoặc chất lượng đạt sau khi import.
@@ -236,7 +231,7 @@ export default function GoodsReceiptCreatePage() {
     const values = form.getFieldsValue(true);
 
     const receipt: SavedReceipt = {
-      id: crypto.randomUUID(),
+      id: workingId.current,
 
       documentNumber: values.documentNumber ?? '',
 
@@ -261,7 +256,12 @@ export default function GoodsReceiptCreatePage() {
     };
 
     try {
-      saveReceipt(receipt);
+      const existing = getSavedReceipts().find(item => item.id === receipt.id);
+      if (existing && existing.status !== 'draft') throw new Error('Phiếu đã được xử lý. Vui lòng tải lại.');
+      const next = existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt;
+      if (existing) {
+        if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
+      } else saveReceipt(next);
 
       messageApi.success(
         'Đã lưu phiếu nhập ở trạng thái nháp',
@@ -377,24 +377,27 @@ export default function GoodsReceiptCreatePage() {
         return;
       }
 
+      const linkedReturns = JSON.parse(localStorage.getItem('wms_supplier_returns') ?? '[]') as Array<{id: string; receiptId: string; status: string}>;
+      const saved = getSavedReceipts().find(item => item.id === workingId.current);
+      if (linkedReturns.some(item => item.receiptId === workingId.current &&
+          (item.status !== 'completed' || !saved?.appliedReturnIds?.includes(item.id)))) {
+        messageApi.warning('Hãy hoàn tất giao bù và xác nhận tiếp nhận trước khi ghi nhận phiếu.');
+        return;
+      }
+
       // ======================================
       // TẠO MÃ LÔ TẠM THỜI
       // ======================================
       // Backend sẽ xử lý khi tích hợp API.
 
-      const lotCode = `LOT-${dayjs().format(
-        'YYYYMMDD',
-      )}-${Math.random()
-        .toString(36)
-        .slice(2, 7)
-        .toUpperCase()}`;
+      const confirmedLot = assignConfirmedLot(materials);
 
       // ======================================
       // TẠO PHIẾU NHẬP
       // ======================================
 
       const receipt: SavedReceipt = {
-        id: crypto.randomUUID(),
+        id: workingId.current,
 
         documentNumber: values.documentNumber ?? '',
 
@@ -409,14 +412,19 @@ export default function GoodsReceiptCreatePage() {
         condition: values.condition ?? '',
         conditionNote: values.conditionNote ?? '',
 
-        materials,
+        materials: confirmedLot.materials,
 
         status: 'recorded',
-        lotCode,
+        lotCode: confirmedLot.lotCode,
         createdAt: new Date().toISOString(),
       };
 
-      saveReceipt(receipt);
+      const existing = getSavedReceipts().find(item => item.id === receipt.id);
+      if (existing && existing.status !== 'draft') throw new Error('Phiếu đã được xử lý. Vui lòng tải lại.');
+      const next = existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt;
+      if (existing) {
+        if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
+      } else saveReceipt(next);
 
       messageApi.success(
         'Xác nhận nhập kho thành công',
@@ -638,7 +646,7 @@ export default function GoodsReceiptCreatePage() {
               >
                 {isEditMode
                   ? 'Sửa phiếu nhập kho'
-                  : 'Tạo phiếu nhập kho'}
+                  : id ? 'Tiếp tục tiếp nhận hàng' : 'Tạo phiếu nhập kho'}
               </Title>
 
               <Text type="secondary">
@@ -660,7 +668,8 @@ export default function GoodsReceiptCreatePage() {
           </Card>
 
           {/* DANH SÁCH VẬT TƯ */}
-          <Card title="Danh sách vật tư">
+          <Card title="Tiếp nhận hàng — danh sách vật tư">
+            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý; mã lô WMS chỉ sinh sau khi xác nhận nhập kho.</p>
             <ReceiptMaterialList />
           </Card>
 

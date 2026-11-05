@@ -25,30 +25,30 @@ import {
 
 import ReceiptStats, {
   type ReceiptStat,
-} from './components/ReceiptStats';
+} from './ReceiptStats';
 
 import ReceiptFilters, {
   type ReceiptFilterValues,
-} from './components/ReceiptFilters';
+} from './ReceiptFilters';
 
-import ReceiptTable from './components/ReceiptTable';
-import ReceiptDetailModal from './components/ReceiptDetailModal';
-import ReceiptExcelImportModal from './components/ReceiptExcelImportModal';
+import ReceiptTable from './ReceiptTable';
+import ReceiptDetailModal from './ReceiptDetailModal';
+import ReceiptExcelImportModal from './ReceiptExcelImportModal';
 
-import type { ImportedReceipt } from './components/ReceiptExcelImportModal';
+import type { ImportedReceipt } from './ReceiptExcelImportModal';
 
 import {
   getSavedReceipts,
   cancelReceipt,
-} from './data/receiptStorage';
+} from '../goods-receipt/data/receiptStorage';
 
-import { mapSavedReceiptsToRows } from './data/receiptMapper';
-import { mockReceipts } from './data/mockReceipts';
+import { mapSavedReceiptsToRows } from './receiptMapper';
+import { mockReceipts } from './mockReceipts';
 
-import type { GoodsReceipt } from './types/receipt.types';
+import type { GoodsReceipt } from '../goods-receipt/types/receipt.types';
 import {
   getReceiptPermissions,
-} from './config/receiptPermissions';
+} from './receiptPermissions';
 const { TextArea } = Input;
 
 const LIST_PATH = '/__preview/goods-receipt';
@@ -81,7 +81,7 @@ const mockStats: ReceiptStat[] = [
   },
 ];
 
-export default function GoodsReceiptListPage() {
+export default function InboundVoucherListPage() {
   const navigate = useNavigate();
 
   const screens = Grid.useBreakpoint();
@@ -510,10 +510,12 @@ export default function GoodsReceiptListPage() {
         </div>
 
         <ReceiptTable
+            canResumeDraft={permissions.canCreate}
             data={filteredReceipts}
             onView={setSelectedReceiptId}
             onEdit={(receiptId) => {
-              if (!permissions.canEdit) {
+              const draft = getSavedReceipts().find(item => item.id === receiptId)?.status === 'draft';
+              if (!permissions.canEdit && !(draft && permissions.canCreate)) {
                 messageApi.warning(
                   'Bạn không có quyền sửa phiếu nhập kho',
                 );

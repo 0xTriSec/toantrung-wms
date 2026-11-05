@@ -41,7 +41,7 @@ export const RECEIPT_PERMISSIONS: Record<
 // Chỉ dùng để kiểm thử khi chưa có Auth API.
 // Sau này thay bằng role từ hệ thống đăng nhập.
 export const DEV_ACCOUNTING_ROLE: AccountingRole =
-  'warehouse_accountant';
+  'general_accountant';
 
 export function getReceiptPermissions(
   role: AccountingRole = DEV_ACCOUNTING_ROLE,
