@@ -1,3 +1,9 @@
+import CatalogLayout from '../features/material-catalog/CatalogLayout';
+import MaterialCatalogPage from '../features/material-catalog/MaterialCatalogPage';
+import MaterialFormPage from '../features/material-catalog/MaterialFormPage';
+import CatalogMaterialDetailPage from '../features/material-catalog/MaterialDetailPage';
+import CatalogEntityPage from '../features/material-catalog/CatalogEntityPage';
+import CatalogLotsPage from '../features/material-catalog/CatalogLotsPage';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -100,6 +106,18 @@ export function AppRoutes() {
         <Route path={ROUTES.auditLog} element={<RequirePermission code="history:view"><AuditLog /></RequirePermission>} />
         <Route path={ROUTES.userPermissions} element={<RequirePermission code="user:manage"><AuditLog /></RequirePermission>} />
         <Route path={`${ROUTES.stocktake}/*`} element={<RequirePermission code="stocktake:manage"><Stocktake /></RequirePermission>} />
+
+
+        <Route path="/material-catalog" element={<CatalogLayout />}>
+          <Route index element={<MaterialCatalogPage />} />
+          <Route path="new" element={<MaterialFormPage />} />
+          <Route path="materials/:code/edit" element={<MaterialFormPage />} />
+          <Route path="materials/:code" element={<CatalogMaterialDetailPage />} />
+          <Route path="suppliers" element={<CatalogEntityPage key="suppliers" kind="suppliers" />} />
+          <Route path="warehouses" element={<CatalogEntityPage key="warehouses" kind="warehouses" />} />
+          <Route path="units" element={<CatalogEntityPage key="units" kind="units" />} />
+          <Route path="lots" element={<CatalogLotsPage />} />
+        </Route>
       </Route>
 
       {/* ROUTE KHÔNG TỒN TẠI */}
