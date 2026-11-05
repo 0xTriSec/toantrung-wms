@@ -2,11 +2,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../routes/paths';
 import {
-  finishedInventoryMaterials,
+  getAllInventoryMaterials,
   getVariance,
   inventoryAsOf,
-  inventoryMaterials,
-  recoveredMaterials,
   type InventoryMaterial,
 } from './inventoryData';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox, SourceBanner } from './components';
@@ -116,7 +114,7 @@ function materialRecord(item: InventoryMaterial, index?: number): InventoryRecor
 
 function getRecords(view: InventoryView): InventoryRecord[] {
   if (view === 'materials') {
-    return [...inventoryMaterials, ...finishedInventoryMaterials, ...recoveredMaterials]
+    return getAllInventoryMaterials()
       .map((item, index) => materialRecord(item, index));
   }
   return [];
