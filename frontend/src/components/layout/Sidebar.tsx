@@ -8,10 +8,10 @@ const railItems: Array<{ label: string; icon: IconName; to?: string }> = [
   { label: 'Nhập kho', icon: 'in' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound },
   { label: 'Công trình', icon: 'building', to: ROUTES.projects },
-  { label: 'Kiểm kê', icon: 'check' },
+  { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports },
   { label: 'Danh mục', icon: 'layers' },
-  { label: 'Thiết lập', icon: 'settings' },
+  { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog },
 ];
 
 export default function Sidebar() {
@@ -20,6 +20,8 @@ export default function Sidebar() {
   const outboundActive = pathname.startsWith(ROUTES.outbound);
   const projectsActive = pathname.startsWith(ROUTES.projects);
   const reportsActive = pathname.startsWith(ROUTES.reports);
+  const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
+  const settingsActive = pathname.startsWith(ROUTES.auditLog);
   const menuItems = inventoryActive ? [
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots },
@@ -31,6 +33,14 @@ export default function Sidebar() {
     { label: 'Danh sách công trình', to: ROUTES.projects, end: true },
   ] : reportsActive ? [
     { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true },
+  ] : stocktakeActive ? [
+    { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true },
+    { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia },
+    { label: 'Thực hiện kiểm kê', to: ROUTES.stocktakeCount },
+    { label: 'Xử lý chênh lệch', to: ROUTES.stocktakeDiscrepancies },
+  ] : settingsActive ? [
+    { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true },
+    { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
@@ -42,6 +52,10 @@ export default function Sidebar() {
         ? 'Công trình'
         : reportsActive
           ? 'Báo cáo'
+          : stocktakeActive
+            ? 'Kiểm kê'
+            : settingsActive
+              ? 'Thiết lập'
           : 'Tổng quan';
 
   return (

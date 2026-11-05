@@ -4,7 +4,6 @@ import { useLocation } from "react-router-dom";
 
 import {
   FilterOutlined,
-  InfoCircleOutlined,
   PlusOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
@@ -21,7 +20,6 @@ import {
   Tag,
   Tabs,
   Tooltip,
-  message,
 } from "antd";
 
 import type { TableColumnsType } from "antd";
@@ -35,6 +33,8 @@ import type {
 } from "./auditLogtypes";
 
 import { getAuditLogData } from "./auditLogservice";
+import UserListPage from "../user-role/UserListPage";
+import ResetRequestsPage from "../user-role/ResetRequestsPage";
 
 import "./AuditLog.css";
 
@@ -106,7 +106,7 @@ function ActionBadge({ action }: { action: AuditAction }) {
 // ====================================================
 
 function PermissionMatrix({ data }: AuditPageProps) {
-  const [activeTab, setActiveTab] = useState("permissions");
+  const [activeTab, setActiveTab] = useState("users");
 
   const columns: TableColumnsType<PermissionRow> = [
     {
@@ -154,21 +154,15 @@ function PermissionMatrix({ data }: AuditPageProps) {
         title="Người dùng & phân quyền"
         description="Ba vai trò cố định phục vụ vận hành và kiểm soát kho"
         action={
-      <Tooltip title="Chức năng quản lý người dùng thuộc team Authentication">
-      <Button
-        className="al-primary-button"
-        type="primary"
-        icon={<PlusOutlined />}
-        onClick={() => {
-        message.info(
-          "Chức năng thêm người dùng sẽ được tích hợp từ module Authentication."
-        );
-      }}
-    >
-      Thêm người dùng
-    </Button>
-  </Tooltip>
-}
+          <Button
+            className="al-primary-button"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setActiveTab("users")}
+          >
+            Quản lý người dùng
+          </Button>
+        }
       />
 
       <Tabs
@@ -184,17 +178,17 @@ function PermissionMatrix({ data }: AuditPageProps) {
             key: "permissions",
             label: "Vai trò & phân quyền",
           },
+          {
+            key: "reset-requests",
+            label: "Yêu cầu cấp lại mật khẩu",
+          },
         ]}
       />
 
       {activeTab === "users" ? (
-        <section className="al-panel al-users-placeholder">
-          <Result
-            icon={<InfoCircleOutlined />}
-            title="Danh sách người dùng do team Authentication quản lý"
-            subTitle="Màn hình này sẽ sử dụng API hoặc component của module user-role sau khi được tích hợp."
-          />
-        </section>
+        <section className="al-panel"><UserListPage /></section>
+      ) : activeTab === "reset-requests" ? (
+        <section className="al-panel"><ResetRequestsPage /></section>
       ) : (
         <section className="al-panel al-permission-panel">
           <div className="al-role-summary">

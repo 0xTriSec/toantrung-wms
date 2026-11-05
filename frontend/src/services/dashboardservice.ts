@@ -6,6 +6,7 @@ export type MockMode = "success" | "empty" | "error";
 export interface DashboardQuery {
   startDate: string;
   endDate: string;
+  warehouseCode?: string;
   mode?: MockMode;
 }
 
@@ -43,6 +44,7 @@ export async function getDashboardData(
   // Backend thật sẽ lọc dữ liệu theo startDate và endDate.
   void query.startDate;
   void query.endDate;
+  void query.warehouseCode;
 
   return structuredClone(dashboardMockData);
 }
