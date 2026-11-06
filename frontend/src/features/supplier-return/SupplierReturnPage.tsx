@@ -10,6 +10,7 @@ import {
   TruckOutlined,
 } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Card,
   Col,
@@ -35,7 +36,9 @@ import {
   getAcceptedRedeliveryQuantity,
   getRemainingRedeliveryQuantity,
   getSupplierReturns,
+  needsRedeliveryAcceptance,
 } from './supplierReturnStorage';
+import { getSavedReceipts } from './supplierReturnReceiptAdapter';
 
 import SupplierReturnFormModal from './SupplierReturnFormModal';
 import RedeliveryModal from './RedeliveryModal';
@@ -105,6 +108,9 @@ export default function SupplierReturnPage() {
   const [returns, setReturns] = useState<
     SupplierReturn[]
   >([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [appliedReturnIds, setAppliedReturnIds] = useState<string[]>([]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] =
@@ -124,7 +130,15 @@ export default function SupplierReturnPage() {
   // ==========================================
 
   const refreshData = () => {
-    setReturns(getSupplierReturns());
+    try {
+      setReturns(getSupplierReturns());
+      setAppliedReturnIds(getSavedReceipts().flatMap(receipt => receipt.appliedReturnIds ?? []));
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -326,7 +340,7 @@ export default function SupplierReturnPage() {
             Xem
           </Button>
 
-          {item.status === 'completed' && item.reason !== 'other' && (
+          {needsRedeliveryAcceptance(item, appliedReturnIds) && (
             <Button type="link" onClick={() => {
               try { acceptCompletedRedelivery(item.id); messageApi.success('Đã cập nhật tiếp nhận; hàng thay thế cần kiểm tra lại chất lượng.'); refreshData(); }
               catch (error) { messageApi.error(error instanceof Error ? error.message : 'Không cập nhật được'); }
@@ -384,18 +398,14 @@ export default function SupplierReturnPage() {
         <Space wrap>
           <Button
             icon={<ReloadOutlined />}
-            onClick={() => {
-              refreshData();
-              messageApi.success(
-                'Đã cập nhật danh sách',
-              );
-            }}
+            onClick={refreshData}
           >
             Làm mới
           </Button>
 
           <Button
             type="primary"
+            disabled={loading || loadError}
             icon={<PlusOutlined />}
             onClick={() =>
               setCreateModalOpen(true)
@@ -410,6 +420,10 @@ export default function SupplierReturnPage() {
           </Button>
         </Space>
       </Flex>
+
+      {loadError && (
+        <Alert type="error" showIcon message="Không đọc được danh sách trả hàng. Hãy thử làm mới." />
+      )}
 
       {/* THỐNG KÊ */}
       <Row gutter={[16, 16]}>
@@ -492,7 +506,8 @@ export default function SupplierReturnPage() {
 
         <Table<SupplierReturn>
           rowKey="id"
-          dataSource={filteredReturns}
+          loading={loading}
+          dataSource={loadError ? [] : filteredReturns}
           columns={columns}
           scroll={{ x: 1650 }}
           pagination={{
@@ -503,7 +518,7 @@ export default function SupplierReturnPage() {
           }}
           locale={{
             emptyText: (
-              <Empty description="Chưa có yêu cầu trả hàng" />
+              <Empty description={loadError ? 'Dữ liệu chưa tải được' : search.trim() || statusFilter !== 'all' ? 'Không có yêu cầu phù hợp' : 'Chưa có yêu cầu trả hàng'} />
             ),
           }}
         />
@@ -586,7 +601,7 @@ export default function SupplierReturnPage() {
                   key: 'counted',
                   label: 'SL kiểm đếm',
                   children:
-                    selectedReturn.material.countedQuantity,
+                    selectedReturn.material.countedQuantity ?? 'Chưa kiểm đếm',
                 },
                 {
                   key: 'return',
@@ -632,6 +647,7 @@ export default function SupplierReturnPage() {
 
             <Table
               rowKey="id"
+              scroll={{ x: 500 }}
               size="small"
               pagination={false}
               dataSource={
@@ -672,6 +688,7 @@ export default function SupplierReturnPage() {
       
 <SupplierReturnFormModal
   open={createModalOpen}
+  returns={returns}
   onClose={() => setCreateModalOpen(false)}
   onSuccess={refreshData}
 />

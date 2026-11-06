@@ -98,6 +98,7 @@ export function AppRoutes() {
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
         <Route path="/goods-receipt/receiving" element={<RequirePermission code="inbound:manage"><GoodsReceivingPage /></RequirePermission>} />
         <Route path="/quality-inspection" element={<RequirePermission code="inbound:manage"><QualityInspectionPage /></RequirePermission>} />
+        <Route path="/supplier-return" element={<RequirePermission code="inbound:manage"><SupplierReturnPage /></RequirePermission>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
@@ -124,10 +125,6 @@ export function AppRoutes() {
           <Route path="lots" element={<CatalogLotsPage />} />
         </Route>
       </Route>
-
-      {import.meta.env.DEV && (
-        <Route path="/__preview/supplier-return" element={<SupplierReturnPage />} />
-      )}
 
       {/* ROUTE KHÔNG TỒN TẠI */}
 
