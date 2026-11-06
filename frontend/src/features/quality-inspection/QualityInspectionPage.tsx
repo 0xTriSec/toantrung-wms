@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Empty, Select, Table, Typography, message } from 'antd';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { QUALITY_OPTIONS, type QualityResult } from './qualityInspection';
 import { getInspectionReceipts, saveInspectionResult, type InspectionReceipt } from './qualityReceiptAdapter';
 
 export default function QualityInspectionPage() {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const receiptId = params.get('receiptId');
   const [receipts, setReceipts] = useState<InspectionReceipt[] | null>(null);
@@ -42,6 +44,13 @@ export default function QualityInspectionPage() {
   return (
     <section>
       {context}
+      <Button
+        icon={<ArrowLeftOutlined />}
+        onClick={() => navigate('/inbound-voucher')}
+        style={{ marginBottom: 16 }}
+      >
+        Về danh sách phiếu nhập
+      </Button>
       <Typography.Title level={2}>Kiểm tra chất lượng</Typography.Title>
       <Typography.Paragraph>Ghi nhận kết quả kiểm tra vật tư trước khi tiếp nhận và kiểm đếm.</Typography.Paragraph>
       <Card title="Danh sách vật tư" extra={<Button onClick={load}>Làm mới</Button>}>
