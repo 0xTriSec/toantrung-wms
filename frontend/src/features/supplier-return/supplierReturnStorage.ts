@@ -16,19 +16,15 @@ const STORAGE_KEY = 'wms_supplier_returns';
 // ==========================================
 
 export function getSupplierReturns(): SupplierReturn[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-
-    return Array.isArray(parsed)
-      ? (parsed as SupplierReturn[])
-      : [];
-  } catch {
-    return [];
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some(item =>
+    !item?.material || !Array.isArray(item.redeliveries)
+  )) {
+    throw new Error('Dữ liệu trả hàng đã lưu không hợp lệ.');
   }
+  return parsed as SupplierReturn[];
 }
 
 // ==========================================
@@ -68,6 +64,14 @@ export function getSupplierReturnsByReceipt(
   return getSupplierReturns().filter(
     (item) => item.receiptId === receiptId,
   );
+}
+
+export function needsRedeliveryAcceptance(
+  item: SupplierReturn,
+  appliedIds: readonly string[] = [],
+): boolean {
+  return item.status === 'completed' && item.reason !== 'other' &&
+    !appliedIds.includes(item.id);
 }
 
 // ==========================================
@@ -162,18 +166,20 @@ export function createSupplierReturn(
     throw new Error('Chỉ xử lý phiếu nháp có một dòng vật tư khớp. Dòng trùng mã cần được phân biệt trước khi trả hàng.');
   }
   const line = matches[0];
-  if (!Number.isFinite(line.quantity) || !Number.isFinite(line.countedQuantity)) {
-    throw new Error('Phải ghi nhận số lượng chứng từ và kiểm đếm trước khi xử lý sai lệch.');
+  const expected = line.quantity;
+  const counted = line.countedQuantity;
+  if (expected === undefined || !Number.isFinite(expected) || expected <= 0 ||
+      (counted !== undefined && (!Number.isFinite(counted) || counted < 0))) {
+    throw new Error('Số lượng trên phiếu nguồn không hợp lệ.');
   }
-  const expected = line.quantity!;
-  const counted = line.countedQuantity!;
   if (input.reason === 'quantity_shortage' &&
-      (expected <= counted || input.material.returnQuantity !== expected - counted)) {
-    throw new Error('Số lượng giao bù phải bằng số lượng còn thiếu thực tế.');
+      (line.qualityResult !== 'passed' || counted === undefined || expected <= counted ||
+        input.material.returnQuantity !== expected - counted)) {
+    throw new Error('Chỉ yêu cầu giao bù thiếu cho hàng đã đạt kiểm định và theo đúng số lượng thiếu.');
   }
   if (input.reason === 'quality_failed' &&
-      (line.qualityResult !== 'failed' || input.material.returnQuantity > counted)) {
-    throw new Error('Chỉ trả hàng không đạt, số lượng trả không vượt số lượng đã nhận.');
+      (line.qualityResult !== 'failed' || input.material.returnQuantity > (counted ?? expected))) {
+    throw new Error('Số lượng trả hàng không đạt không được vượt số đã đếm hoặc số chứng từ khi chưa đếm.');
   }
   if (input.reason === 'other' && !input.reasonNote.trim()) {
     throw new Error('Vui lòng ghi rõ lý do xử lý.');
@@ -204,7 +210,8 @@ export function createSupplierReturn(
         item.receiptId === input.receiptId &&
         item.material.materialCode ===
           input.material.materialCode &&
-        item.status !== 'completed',
+        (item.status !== 'completed' ||
+          needsRedeliveryAcceptance(item, source.appliedReturnIds)),
     );
 
   if (duplicatedActiveReturn) {
@@ -271,7 +278,8 @@ export function addSupplierRedelivery(
 
 
   const source = getSavedReceipts().find(item => item.id === target.receiptId);
-  const line = source?.materials.find(item => item.materialCode === target.material.materialCode);
+  const matches = source?.materials.filter(item => item.materialCode === target.material.materialCode) ?? [];
+  const line = matches.length === 1 ? matches[0] : undefined;
   if (!source || source.status !== 'draft' || !line ||
       line.quantity !== target.material.expectedQuantity ||
       line.countedQuantity !== target.material.countedQuantity) {
@@ -343,6 +351,10 @@ export function acceptCompletedRedelivery(returnId: string): void {
   const matches = receipt.materials.filter(item => item.materialCode === request.material.materialCode);
   if (matches.length !== 1) throw new Error('Không xác định được dòng vật tư nguồn.');
   const line = matches[0];
+  const expectedQuality = request.reason === 'quality_failed' ? 'failed' : 'passed';
+  if (request.reason !== 'other' && line.qualityResult !== expectedQuality) {
+    throw new Error('Kết quả kiểm định của dòng nguồn đã thay đổi.');
+  }
   if (line.quantity !== request.material.expectedQuantity || line.countedQuantity !== request.material.countedQuantity) {
     throw new Error('Phiếu nguồn đã thay đổi; cần đối chiếu trước khi tiếp nhận.');
   }

@@ -19,15 +19,17 @@ import {
 
 import {
   createSupplierReturn,
-  getSupplierReturnsByReceipt,
+  needsRedeliveryAcceptance,
 } from './supplierReturnStorage';
 
 import type {
   SupplierReturnReason,
+  SupplierReturn,
 } from './supplierReturn.types';
 
 interface Props {
   open: boolean;
+  returns: SupplierReturn[];
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -42,6 +44,7 @@ interface FormValues {
 
 export default function SupplierReturnFormModal({
   open,
+  returns,
   onClose,
   onSuccess,
 }: Props) {
@@ -73,15 +76,11 @@ export default function SupplierReturnFormModal({
         item.materialCode === selectedMaterialCode,
     );
 
-  const existingReturns = selectedReceipt
-    ? getSupplierReturnsByReceipt(
-        selectedReceipt.id,
-      )
-    : [];
-
   const activeMaterialCodes = new Set(
-    existingReturns
-      .filter((item) => item.status !== 'completed')
+    returns
+      .filter(item => item.receiptId === selectedReceiptId &&
+        (item.status !== 'completed' ||
+          needsRedeliveryAcceptance(item, selectedReceipt?.appliedReturnIds)))
       .map((item) => item.material.materialCode),
   );
 
@@ -91,6 +90,7 @@ export default function SupplierReturnFormModal({
     .filter(
       (item) =>
         item.materialCode &&
+        selectedReceipt?.materials.filter(line => line.materialCode === item.materialCode).length === 1 &&
         !activeMaterialCodes.has(item.materialCode),
     )
     .map((item) => ({

@@ -22,7 +22,7 @@ export interface SupplierReturnMaterial {
   expectedQuantity: number;
 
   // Số lượng thực tế kiểm đếm
-  countedQuantity: number;
+  countedQuantity?: number;
 
   // Số lượng NCC phải giao lại
   returnQuantity: number;
