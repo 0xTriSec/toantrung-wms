@@ -1,0 +1,12 @@
+.delivery-request { min-width: 0; }
+.delivery-request-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.delivery-request-header h2 { margin: 0 0 6px; }
+.delivery-request-card { margin-top: 16px; }
+.delivery-request-filters { margin-bottom: 16px; }
+.delivery-request-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.delivery-request-line { display: grid; grid-template-columns: 1fr 1.5fr .65fr .8fr auto; gap: 10px; align-items: center; }
+@media (max-width: 767px) {
+  .delivery-request-header { align-items: stretch; flex-direction: column; }
+  .delivery-request-form { grid-template-columns: 1fr; }
+  .delivery-request-line { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; margin-bottom: 12px; border: 1px solid #dce6ef; border-radius: 8px; }
+}
