@@ -1,6 +1,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  ArrowLeftOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   EyeOutlined,
@@ -99,6 +101,7 @@ function formatDate(value: string): string {
 }
 
 export default function SupplierReturnPage() {
+  const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
 
@@ -366,6 +369,13 @@ export default function SupplierReturnPage() {
   return (
     <section>
       {contextHolder}
+      <Button
+        icon={<ArrowLeftOutlined />}
+        onClick={() => navigate('/inbound-voucher')}
+        style={{ marginBottom: 16 }}
+      >
+        Về danh sách phiếu nhập
+      </Button>
 
       {/* HEADER */}
       <Flex
@@ -685,7 +695,7 @@ export default function SupplierReturnPage() {
         )}
       </Modal>
 
-      
+
 <SupplierReturnFormModal
   open={createModalOpen}
   returns={returns}

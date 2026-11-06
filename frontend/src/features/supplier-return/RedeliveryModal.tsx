@@ -229,7 +229,7 @@ export default function RedeliveryModal({
                   />
                 </Form.Item>
 
-                
+
 <Form.Item
   name="qualityResult"
   label="Kết quả kiểm tra chất lượng"
