@@ -1,4 +1,5 @@
 import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
+import DeliveryRequestPage from '../features/delivery-request/DeliveryRequestPage';
 import SupplierReturnPage from '../features/supplier-return/SupplierReturnPage';
 import QualityInspectionPage from '../features/quality-inspection/QualityInspectionPage';
 import CatalogLayout from '../features/material-catalog/CatalogLayout';
@@ -116,6 +117,7 @@ export function AppRoutes() {
         <Route path="/goods-receipt/receiving" element={<RequirePermission code="inbound:manage"><GoodsReceivingPage /></RequirePermission>} />
         <Route path="/quality-inspection" element={<RequirePermission code="inbound:manage"><QualityInspectionPage /></RequirePermission>} />
         <Route path="/supplier-return" element={<RequirePermission code="inbound:manage"><SupplierReturnPage /></RequirePermission>} />
+        <Route path="/delivery-request" element={<RequirePermission code="inbound:manage"><DeliveryRequestPage /></RequirePermission>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
