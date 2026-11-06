@@ -1,101 +1,40 @@
-
 import type { SavedReceipt } from '../types/receiptForm.types';
 
-const STORAGE_KEY = 'wms_mock_goods_receipts';
-
-// 1. Lấy danh sách phiếu nhập kho
+const RECEIPT_KEY = 'wms_mock_goods_receipts';
 export function getSavedReceipts(): SavedReceipt[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = localStorage.getItem(RECEIPT_KEY);
+  if (!raw) return [];
 
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-
-    return Array.isArray(parsed)
-      ? (parsed as SavedReceipt[])
-      : [];
-  } catch {
-    return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.some(receipt => !receipt || !Array.isArray(receipt.materials))) {
+    throw new Error('Dữ liệu phiếu tiếp nhận không hợp lệ.');
   }
+  return parsed as SavedReceipt[];
 }
 
-// 2. Tạo phiếu nhập kho mới
-export function saveReceipt(receipt: SavedReceipt): void {
-  const receipts = getSavedReceipts();
-  if (receipts.some(item => item.id === receipt.id)) throw new Error('Phiếu đã tồn tại.');
-
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify([receipt, ...receipts]),
-  );
-}
-
-// 3. Cập nhật phiếu nhập kho đã tồn tại
-export function updateReceipt(receipt: SavedReceipt): boolean {
-  const receipts = getSavedReceipts();
-
-  const receiptExists = receipts.some(
-    (item) => item.id === receipt.id,
-  );
-
-  if (!receiptExists) {
-    return false;
-  }
-
-  const updatedReceipts = receipts.map((item) =>
-    item.id === receipt.id ? receipt : item,
-  );
-
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(updatedReceipts),
-  );
-
-  return true;
-}
-
-// 4. Hủy phiếu nhập kho (không xóa dữ liệu)
-
-export function cancelReceipt(
-  receiptId: string,
-  reason: string,
-): boolean {
-  const trimmedReason = reason.trim();
-
-  if (!trimmedReason) {
-    return false;
+export function saveCount(
+  snapshot: SavedReceipt,
+  lineIndex: number,
+  quantity: number | null,
+): void {
+  if (quantity === null || !Number.isFinite(quantity) || quantity < 0) {
+    throw new Error('Nhập số lượng thực nhận hợp lệ, từ 0 trở lên.');
   }
 
   const receipts = getSavedReceipts();
-
-  const receiptToCancel = receipts.find(
-    (receipt) => receipt.id === receiptId,
-  );
-
-  if (
-    !receiptToCancel ||
-    receiptToCancel.status === 'cancelled'
-  ) {
-    return false;
+  const current = receipts.find(receipt => receipt.id === snapshot.id);
+  const line = current?.materials[lineIndex];
+  if (current?.status !== 'draft' || !line || JSON.stringify(current.materials) !== JSON.stringify(snapshot.materials)) {
+    throw new Error('Phiếu đã thay đổi. Hãy tải lại trước khi lưu.');
+  }
+  if (line.qualityResult !== 'passed') {
+    throw new Error('Vật tư cần đạt kiểm tra chất lượng trước khi kiểm đếm.');
   }
 
-  const updatedReceipts = receipts.map((receipt) =>
-    receipt.id === receiptId
-      ? {
-          ...receipt,
-          status: 'cancelled' as const,
-          cancelReason: trimmedReason,
-          cancelledAt: new Date().toISOString(),
-        }
-      : receipt,
+  const materials = current.materials.map((item, index) =>
+    index === lineIndex ? { ...item, countedQuantity: quantity } : item,
   );
-
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(updatedReceipts),
-  );
-
-  return true;
+  localStorage.setItem(RECEIPT_KEY, JSON.stringify(
+    receipts.map(receipt => receipt.id === current.id ? { ...current, materials } : receipt),
+  ));
 }
-
