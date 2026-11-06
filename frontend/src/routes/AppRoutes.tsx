@@ -1,3 +1,4 @@
+import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
 import CatalogLayout from '../features/material-catalog/CatalogLayout';
 import MaterialCatalogPage from '../features/material-catalog/MaterialCatalogPage';
 import MaterialFormPage from '../features/material-catalog/MaterialFormPage';
@@ -93,6 +94,7 @@ export function AppRoutes() {
       <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+        <Route path="/goods-receipt/receiving" element={<RequirePermission code="inbound:manage"><GoodsReceivingPage /></RequirePermission>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
