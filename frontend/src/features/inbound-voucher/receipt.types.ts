@@ -11,6 +11,7 @@ export interface GoodsReceipt {
   inboundParty: string;
   materialCode: string;
   materialName: string;
+  lotCode?: string;
   materialGroup: string;
   quantity: number;
   unit: string;
