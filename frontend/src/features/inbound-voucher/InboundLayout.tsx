@@ -25,7 +25,6 @@ const links = [
   { path: '/quality-inspection', label: 'Kiểm tra chất lượng', permission: 'inbound:manage' },
   { path: '/goods-receipt/receiving', label: 'Tiếp nhận và kiểm đếm', permission: 'inbound:manage' },
   { path: '/supplier-return', label: 'Trả NCC và giao bù', permission: 'inbound:manage' },
-  { path: '/material-catalog', label: 'Danh mục vật tư', permission: 'catalog:view' },
 ];
 
 export default function InboundLayout() {
