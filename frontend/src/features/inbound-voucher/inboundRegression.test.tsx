@@ -3,14 +3,15 @@ import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { getReceiptDocuments, getReceiptById, getSavedReceipts, updateReceipt, cancelReceipt } from './receiptStorage';
 import { mapSavedReceiptsToRows } from './receiptMapper';
-import { ReceiptDemoRoleContext, getReceiptPermissions } from './receiptPermissions';
+import { getReceiptPermissions } from './receiptPermissions';
 import InboundVoucherFormPage from './InboundVoucherFormPage';
 import InboundVoucherDetailPage from './InboundVoucherDetailPage';
 import MainLayout from '../../layouts/MainLayout';
-import InboundPreviewLayout from './InboundPreviewLayout';
+import InboundLayout from './InboundLayout';
 vi.mock('./ReceiptExcelImportModal',()=>({default:()=>null}));
-vi.mock('../auth/AuthContext',()=>({useAuth:()=>({user:null})}));
-beforeEach(()=>localStorage.clear());
+const auth = vi.hoisted(() => ({ role: 'WAREHOUSE_ACCOUNTANT' }));
+vi.mock('../auth/AuthContext',()=>({useAuth:()=>({user:auth})}));
+beforeEach(()=>{localStorage.clear(); auth.role = 'WAREHOUSE_ACCOUNTANT';});
 afterEach(()=>cleanup());
 describe('Inbound voucher độc lập',()=>{
  it('mẫu xem được, cập nhật không nhân đôi và đọc lại giữ thay đổi',()=>{
@@ -33,7 +34,7 @@ describe('Inbound voucher độc lập',()=>{
   expect(rows[0].materialGroup).toBe('network');
   expect(rows[0].confirmedBy).toBe('Kế toán kho');
  });
- it('quyền hai vai trò giữ đúng ma trận demo',()=>{
+ it('quyền hai vai trò giữ đúng ma trận nghiệp vụ',()=>{
   expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
   expect(getReceiptPermissions('general_accountant')).toMatchObject({canCreate:false,canConfirm:false,canCancel:true,canEdit:true});
  });
@@ -42,15 +43,16 @@ describe('Inbound voucher độc lập',()=>{
   expect(screen.getByText(/Đã hủy/)).toBeInTheDocument();
   expect(screen.queryByText('Nháp')).not.toBeInTheDocument();
  });
- it('preview tái sử dụng Header, Sidebar qua MainLayout và menu chứng từ',()=>{
-  render(<MemoryRouter initialEntries={['/__preview/inbound-voucher']}><Routes><Route element={<MainLayout/>}><Route path="/__preview/inbound-voucher" element={<InboundPreviewLayout/>}><Route index element={<div>VOUCHER</div>}/></Route></Route></Routes></MemoryRouter>);
+ it('route chính thức tái sử dụng Header, Sidebar qua MainLayout và menu chứng từ',()=>{
+  render(<MemoryRouter initialEntries={['/inbound-voucher']}><Routes><Route element={<MainLayout/>}><Route path="/inbound-voucher" element={<InboundLayout/>}><Route index element={<div>VOUCHER</div>}/></Route></Route></Routes></MemoryRouter>);
   expect(screen.getByRole('banner')).toBeInTheDocument();
   expect(screen.getByRole('complementary',{name:'Nhóm chức năng'})).toBeInTheDocument();
   expect(screen.getByRole('navigation',{name:'Điều hướng Nhập kho'})).toBeInTheDocument();
   expect(screen.getByText('VOUCHER')).toBeInTheDocument();
  });
  it('GA mở và lưu sửa phiếu nháp mẫu',async()=>{
-  render(<ReceiptDemoRoleContext.Provider value="general_accountant"><MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/__preview/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter></ReceiptDemoRoleContext.Provider>);
+  auth.role = 'GENERAL_ACCOUNTANT';
+  render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
   expect(screen.getByRole('button',{name:'Lưu thay đổi'})).toBeInTheDocument();
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu thay đổi'}));});
   await waitFor(()=>expect(getSavedReceipts()).toHaveLength(1));
@@ -59,7 +61,7 @@ describe('Inbound voucher độc lập',()=>{
  it('kế toán kho xác nhận nháp một lần trên cùng ID và sinh mã lô',async()=>{
   const draft=getReceiptById('3')!;
   updateReceipt({...draft,materials:draft.materials.map(line=>({...line,countedQuantity:line.quantity,qualityResult:'passed'}))});
-  render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/__preview/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xác nhận nhập kho'}));});
   await waitFor(()=>expect(getReceiptById('3')?.status).toBe('recorded'));
   expect(getSavedReceipts()).toHaveLength(1);

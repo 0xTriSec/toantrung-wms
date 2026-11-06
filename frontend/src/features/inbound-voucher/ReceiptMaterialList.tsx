@@ -13,7 +13,6 @@ import {
 } from 'antd';
 
 import type { ReceiptMaterialFormValue } from './receiptForm.types';
-import QualityInspectionField from './QualityInspectionField';
 
 const { Text } = Typography;
 
@@ -36,8 +35,10 @@ function getCountingStatus(material?: ReceiptMaterialFormValue) {
   return <Tag color="warning">Thừa {counted - expected}</Tag>;
 }
 
-export default function ReceiptMaterialList() {
+export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: boolean }) {
   const form = Form.useFormInstance();
+  const receiptType = Form.useWatch('receiptType', form);
+  const needsProject = ['production', 'return', 'recovered'].includes(receiptType);
   const watchedMaterials = Form.useWatch('materials', form) as
     | ReceiptMaterialFormValue[]
     | undefined;
@@ -82,7 +83,7 @@ export default function ReceiptMaterialList() {
             rowKey="key"
             dataSource={fields}
             pagination={false}
-            scroll={{ x: 1430 }}
+            scroll={{ x: 2300 }}
             size="small"
             columns={[
               {
@@ -96,6 +97,7 @@ export default function ReceiptMaterialList() {
                     style={{ marginBottom: 0 }}
                   >
                     <Select
+                      disabled={readOnly}
                       showSearch
                       placeholder="Chọn mã vật tư"
                       optionFilterProp="label"
@@ -134,11 +136,68 @@ export default function ReceiptMaterialList() {
                     name={[field.name, 'quantity']}
                     rules={[
                       { required: true, message: 'Nhập số lượng' },
-                      { type: 'number', min: 1, message: 'Số lượng phải lớn hơn 0' },
+                      { type: 'number', validator: (_, value) =>
+                        value == null || (Number.isFinite(value) && value > 0)
+                          ? Promise.resolve()
+                          : Promise.reject(new Error('Số lượng phải lớn hơn 0')) },
                     ]}
                     style={{ marginBottom: 0 }}
                   >
-                    <InputNumber min={1} precision={0} placeholder="Theo phiếu" style={{ width: '100%' }} />
+                    <InputNumber disabled={readOnly} min={0} placeholder="Theo phiếu" style={{ width: '100%' }} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'ĐƠN GIÁ',
+                width: 125,
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'unitPrice']} rules={[{ required: receiptType === 'purchase', message: 'Nhập đơn giá mua' }, { type: 'number', min: 0 }]} style={{ marginBottom: 0 }}>
+                    <InputNumber disabled={readOnly} min={0} style={{ width: '100%' }} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'MÃ LÔ NCC',
+                width: 140,
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'supplierLotCode']} style={{ marginBottom: 0 }}>
+                    <Input disabled={readOnly} maxLength={100} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'MÃ CÔNG TRÌNH',
+                width: 155,
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'projectCode']} rules={[{ required: needsProject, whitespace: true, message: 'Nhập mã công trình' }]} style={{ marginBottom: 0 }}>
+                    <Input disabled={readOnly} maxLength={100} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'CHI PHÍ',
+                width: 120,
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'cost']} style={{ marginBottom: 0 }}>
+                    <InputNumber disabled={readOnly} style={{ width: '100%' }} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'THÀNH TIỀN',
+                width: 140,
+                render: (_, field) => {
+                  const line = materials[field.name];
+                  if (line?.quantity == null || line.unitPrice == null) return '—';
+                  return (line.quantity * line.unitPrice + (line.cost ?? 0)).toLocaleString('vi-VN');
+                },
+              },
+              {
+                title: 'MÃ HỢP ĐỒNG',
+                width: 140,
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'contractCode']} style={{ marginBottom: 0 }}>
+                    <Input disabled={readOnly} maxLength={100} />
                   </Form.Item>
                 ),
               },
@@ -146,15 +205,7 @@ export default function ReceiptMaterialList() {
                 title: 'SL KIỂM ĐẾM',
                 dataIndex: 'countedQuantity',
                 width: 125,
-                render: (_, field) => (
-                  <Form.Item
-                    name={[field.name, 'countedQuantity']}
-                    rules={[{ type: 'number', min: 0, message: 'Không được âm' }]}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <InputNumber min={0} precision={0} placeholder="Thực tế" style={{ width: '100%' }} />
-                  </Form.Item>
-                ),
+                render: (_, field) => materials[field.name]?.countedQuantity ?? '—',
               },
               {
                 title: 'KẾT QUẢ ĐẾM',
@@ -166,9 +217,12 @@ export default function ReceiptMaterialList() {
                 title: 'CHẤT LƯỢNG',
                 dataIndex: 'qualityResult',
                 width: 140,
-                render: (_, field) => (
-                  <QualityInspectionField fieldIndex={field.name} />
-                ),
+                render: (_, field) => {
+                  const result = materials[field.name]?.qualityResult;
+                  if (result === 'passed') return <Tag color="success">Đạt</Tag>;
+                  if (result === 'failed') return <Tag color="error">Không đạt</Tag>;
+                  return <Tag>Chờ kiểm định</Tag>;
+                },
               },
               {
                 title: 'TÌNH TRẠNG',
@@ -177,6 +231,7 @@ export default function ReceiptMaterialList() {
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'condition']} style={{ marginBottom: 0 }}>
                     <Select
+                      disabled={readOnly}
                       placeholder="Chọn tình trạng"
                       allowClear
                       options={[
@@ -194,7 +249,7 @@ export default function ReceiptMaterialList() {
                 width: 190,
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'note']} style={{ marginBottom: 0 }}>
-                    <Input placeholder="Nhập ghi chú" maxLength={255} />
+                    <Input disabled={readOnly} placeholder="Nhập ghi chú" maxLength={255} />
                   </Form.Item>
                 ),
               },
@@ -205,6 +260,7 @@ export default function ReceiptMaterialList() {
                 align: 'center' as const,
                 render: (_, field) => (
                   <Button
+                    disabled={readOnly}
                     type="text"
                     danger
                     icon={<DeleteOutlined />}
@@ -218,6 +274,7 @@ export default function ReceiptMaterialList() {
           />
 
           <Button
+            disabled={readOnly}
             type="dashed"
             icon={<PlusOutlined />}
             onClick={() => add({ quantity: 1 })}

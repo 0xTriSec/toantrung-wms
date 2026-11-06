@@ -4,7 +4,19 @@ import type { SavedReceipt } from './receiptForm.types';
 
 const STORAGE_KEY = 'wms_mock_goods_receipts';
 
-export function getSavedReceipts(): SavedReceipt[] {
+function assertUniqueDocumentNumber(receipt: SavedReceipt, saved: SavedReceipt[]) {
+  const code = receipt.documentNumber.trim().toUpperCase();
+  if (!code) return;
+  const savedIds = new Set(saved.map(item => item.id));
+  const documents = [...saved, ...mockReceipts.filter(item => !savedIds.has(item.id))];
+  if (documents.some(item =>
+    item.id !== receipt.id && item.documentNumber.trim().toUpperCase() === code
+  )) {
+    throw new Error('Số chứng từ đã tồn tại. Hãy kiểm tra trước khi lưu.');
+  }
+}
+
+export function getSavedReceipts(strict = false): SavedReceipt[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
 
@@ -12,16 +24,19 @@ export function getSavedReceipts(): SavedReceipt[] {
 
     const parsed: unknown = JSON.parse(raw);
 
-    return Array.isArray(parsed)
-      ? (parsed as SavedReceipt[])
-      : [];
-  } catch {
+    if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item.id !== 'string' || !Array.isArray(item.materials))) {
+      throw new Error('Dữ liệu phiếu nhập không hợp lệ.');
+    }
+    return parsed as SavedReceipt[];
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
 
 export function saveReceipt(receipt: SavedReceipt): void {
-  const receipts = getSavedReceipts();
+  const receipts = getSavedReceipts(true);
+  assertUniqueDocumentNumber(receipt, receipts);
 
   if (receipts.some((item) => item.id === receipt.id)) {
     throw new Error('Phiếu đã tồn tại.');
@@ -36,7 +51,8 @@ export function saveReceipt(receipt: SavedReceipt): void {
 export function updateReceipt(
   receipt: SavedReceipt,
 ): boolean {
-  const receipts = getSavedReceipts();
+  const receipts = getSavedReceipts(true);
+  assertUniqueDocumentNumber(receipt, receipts);
 
   const exists = receipts.some(
     (item) => item.id === receipt.id,
@@ -68,7 +84,7 @@ export function cancelReceipt(
 
   if (!trimmedReason) return false;
 
-  const receipts = getSavedReceipts();
+  const receipts = getSavedReceipts(true);
 
   const target = getReceiptById(receiptId);
 
@@ -101,7 +117,7 @@ export function getReceiptById(id: string): SavedReceipt | undefined {
   return getSavedReceipts().find(item => item.id === id) ?? getMockReceipt(id);
 }
 export function getReceiptDocuments(): SavedReceipt[] {
-  const saved = getSavedReceipts();
+  const saved = getSavedReceipts(true);
   const ids = new Set(saved.map(item => item.id));
   return [...saved, ...mockReceipts.filter(item => !ids.has(item.id)).map(item => getMockReceipt(item.id)!)];
 }

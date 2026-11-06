@@ -1,14 +1,13 @@
 
-import { Grid, Select } from 'antd';
-import { useState } from 'react';
-import { ReceiptDemoRoleContext, DEV_ACCOUNTING_ROLE, type AccountingRole } from './receiptPermissions';
+import { Grid } from 'antd';
+import { useReceiptPermissions } from './receiptPermissions';
 import {
   NavLink,
   Outlet,
   useLocation,
 } from 'react-router-dom';
 
-const BASE_PATH = '/__preview/inbound-voucher';
+import { INBOUND_PATH as BASE_PATH } from './inboundPaths';
 
 const links = [
   {
@@ -21,13 +20,12 @@ const links = [
   },
 ];
 
-export default function InboundPreviewLayout() {
+export default function InboundLayout() {
   const screens = Grid.useBreakpoint();
-  const [role, setRole] = useState<AccountingRole>(DEV_ACCOUNTING_ROLE);
+  const { canCreate } = useReceiptPermissions();
   const { pathname } = useLocation();
 
   return (
-    <ReceiptDemoRoleContext.Provider value={role}>
     <div
       style={{
         display: 'grid',
@@ -59,14 +57,7 @@ export default function InboundPreviewLayout() {
           NHẬP KHO
         </h2>
 
-        <label style={{display:'block', padding:'0 8px', marginBottom:16, fontSize:12}}>
-          Vai trò demo
-          <Select aria-label="Vai trò demo chứng từ nhập" value={role} onChange={setRole} style={{width:'100%',marginTop:6}} options={[
-            {value:'warehouse_accountant',label:'Kế toán kho'},
-            {value:'general_accountant',label:'Kế toán tổng hợp'},
-          ]} />
-        </label>
-        {links.map(({ path, label }) => {
+        {links.filter(({ path }) => path === BASE_PATH || canCreate).map(({ path, label }) => {
           const selected =
             path === BASE_PATH
               ? pathname === BASE_PATH ||
@@ -113,6 +104,5 @@ export default function InboundPreviewLayout() {
         <Outlet />
       </div>
     </div>
-    </ReceiptDemoRoleContext.Provider>
   );
 }

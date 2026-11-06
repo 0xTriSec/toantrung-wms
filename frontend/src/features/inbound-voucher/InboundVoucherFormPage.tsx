@@ -9,12 +9,14 @@ import {
   Form,
   Grid,
   Result,
+  Space,
   Typography,
   message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef } from 'react';
 import {
+  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -22,7 +24,7 @@ import {
 
 import ReceiptGeneralInfo from './ReceiptGeneralInfo';
 import ReceiptMaterialList from './ReceiptMaterialList';
-import { isMaterialInspectionCompleted } from './qualityInspection';
+import { INBOUND_PATH } from './inboundPaths';
 
 import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
@@ -42,7 +44,6 @@ import type {
 
 const { Title, Text } = Typography;
 
-const LIST_PATH = '/__preview/inbound-voucher';
 
 interface GoodsReceiptLocationState {
   importedReceipt?: ImportedReceipt;
@@ -58,6 +59,24 @@ const isValidMaterial = (
     material.quantity > 0
   );
 };
+
+function mergeDraftResults(next: SavedReceipt, previous?: SavedReceipt): SavedReceipt {
+  return {
+    ...next,
+    materials: next.materials.map((line, index) => {
+      const source = previous?.materials[index];
+      const sameLine = source && source.materialCode === line.materialCode &&
+        source.quantity === line.quantity && source.supplierLotCode === line.supplierLotCode &&
+        previous?.warehouseCode === next.warehouseCode && previous.inboundParty === next.inboundParty;
+      return {
+        ...line,
+        countedQuantity: sameLine ? source.countedQuantity : undefined,
+        qualityResult: sameLine ? source.qualityResult : 'pending',
+      };
+    }),
+  };
+}
+
 export default function InboundVoucherFormPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -108,7 +127,7 @@ export default function InboundVoucherFormPage() {
         'Không tìm thấy phiếu nhập kho cần sửa',
       );
 
-      navigate(LIST_PATH, { replace: true });
+      navigate(INBOUND_PATH, { replace: true });
       return;
     }
 
@@ -117,7 +136,7 @@ export default function InboundVoucherFormPage() {
         'Phiếu đã hủy không thể chỉnh sửa',
       );
 
-      navigate(LIST_PATH, { replace: true });
+      navigate(INBOUND_PATH, { replace: true });
       return;
     }
 
@@ -174,6 +193,7 @@ export default function InboundVoucherFormPage() {
 
       inboundParty: importedReceipt.inboundParty,
       warehouseCode: importedReceipt.warehouseCode,
+      receiptType: /^MH/i.test(importedReceipt.documentNumber) ? 'purchase' : undefined,
       description: importedReceipt.description,
 
       materials: importedReceipt.materials.map(
@@ -187,6 +207,16 @@ export default function InboundVoucherFormPage() {
           quantity: material.quantity,
 
           unitPrice: material.unitPrice,
+          projectCode: material.projectCode,
+          contractCode: material.contractCode,
+          sourceDocumentCode: material.sourceDocumentCode,
+          counterAccount: material.counterAccount,
+          cost: material.cost,
+          sourceAmount: material.sourceAmount,
+          foreignUnitPrice: material.foreignUnitPrice,
+          foreignAmount: material.foreignAmount,
+          groupName: material.groupName,
+          lineDescription: material.lineDescription,
           supplierLotCode: material.lotCode,
 
           // Chưa tự đánh dấu kiểm đếm đủ
@@ -208,7 +238,7 @@ export default function InboundVoucherFormPage() {
   // ==========================================
 
   const handleClose = () => {
-    navigate(LIST_PATH);
+    navigate(INBOUND_PATH);
   };
 
   // ==========================================
@@ -241,8 +271,6 @@ export default function InboundVoucherFormPage() {
       condition: values.condition ?? '',
       conditionNote: values.conditionNote ?? '',
 
-      // Lưu cả kết quả kiểm đếm và chất lượng
-      // nếu người dùng đã nhập.
       materials: values.materials ?? [],
 
       status: 'draft',
@@ -253,7 +281,10 @@ export default function InboundVoucherFormPage() {
     try {
       const existing = getReceiptById(receipt.id);
       if (existing && existing.status !== 'draft') throw new Error('Phiếu đã được xử lý. Vui lòng tải lại.');
-      const next = existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt;
+      const next = mergeDraftResults(
+        existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt,
+        existing,
+      );
       if (existing) {
         if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
       } else saveReceipt(next);
@@ -261,8 +292,8 @@ export default function InboundVoucherFormPage() {
       messageApi.success(
         'Đã lưu phiếu nhập ở trạng thái nháp',
       );
-    } catch {
-      messageApi.error('Không thể lưu phiếu nháp');
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : 'Không thể lưu phiếu nháp');
     }
   };
 
@@ -281,7 +312,23 @@ export default function InboundVoucherFormPage() {
     try {
       const values = await form.validateFields();
 
-      const materials = values.materials ?? [];
+      const enteredMaterials = values.materials ?? [];
+      const saved = getSavedReceipts().find(item => item.id === workingId.current);
+      if (saved?.status !== 'draft' || saved.materials.length !== enteredMaterials.length ||
+          saved.materials.some((line, index) =>
+            line.materialCode !== enteredMaterials[index]?.materialCode ||
+            line.quantity !== enteredMaterials[index]?.quantity ||
+            line.supplierLotCode !== enteredMaterials[index]?.supplierLotCode
+          ) || saved.warehouseCode !== values.warehouseCode || saved.inboundParty !== values.inboundParty) {
+        messageApi.warning('Hãy lưu nháp phiếu và hoàn tất các bước xử lý trước khi xác nhận.');
+        return;
+      }
+
+      const materials = enteredMaterials.map((line, index) => ({
+        ...line,
+        countedQuantity: saved.materials[index].countedQuantity,
+        qualityResult: saved.materials[index].qualityResult,
+      }));
 
       // Phải có ít nhất một vật tư.
       if (materials.length === 0) {
@@ -337,8 +384,7 @@ export default function InboundVoucherFormPage() {
 
       const hasPendingQuality = materials.some(
         (material) =>
-          !material.qualityResult ||
-          material.qualityResult === 'pending',
+          material.qualityResult !== 'passed' && material.qualityResult !== 'failed',
       );
 
       if (hasPendingQuality) {
@@ -360,20 +406,7 @@ export default function InboundVoucherFormPage() {
         return;
       }
 
-      // Kiểm tra cuối cùng.
-      const allMaterialsCompleted = materials.every(
-        isMaterialInspectionCompleted,
-      );
-
-      if (!allMaterialsCompleted) {
-        messageApi.warning(
-          'Chưa hoàn thành kiểm đếm và kiểm tra chất lượng',
-        );
-        return;
-      }
-
       const linkedReturns = JSON.parse(localStorage.getItem('wms_supplier_returns') ?? '[]') as Array<{id: string; receiptId: string; status: string}>;
-      const saved = getSavedReceipts().find(item => item.id === workingId.current);
       if (linkedReturns.some(item => item.receiptId === workingId.current &&
           (item.status !== 'completed' || !saved?.appliedReturnIds?.includes(item.id)))) {
         messageApi.warning('Hãy hoàn tất giao bù và xác nhận tiếp nhận trước khi ghi nhận phiếu.');
@@ -427,7 +460,7 @@ export default function InboundVoucherFormPage() {
         'Xác nhận nhập kho thành công',
       );
 
-      navigate(LIST_PATH);
+      navigate(INBOUND_PATH);
     } catch (error) {
       if (
         error &&
@@ -509,10 +542,12 @@ export default function InboundVoucherFormPage() {
         condition: values.condition ?? '',
         conditionNote: values.conditionNote ?? '',
 
-        materials,
+        materials: originalReceipt.status === 'recorded' ? originalReceipt.materials : materials,
       };
 
-      const updated = updateReceipt(updatedReceipt);
+      const updated = updateReceipt(originalReceipt.status === 'draft'
+        ? mergeDraftResults(updatedReceipt, originalReceipt)
+        : updatedReceipt);
 
       if (!updated) {
         messageApi.error(
@@ -525,7 +560,7 @@ export default function InboundVoucherFormPage() {
         'Cập nhật phiếu nhập kho thành công',
       );
 
-      navigate(LIST_PATH);
+      navigate(INBOUND_PATH);
     } catch (error) {
       if (
         error &&
@@ -560,7 +595,7 @@ export default function InboundVoucherFormPage() {
           extra={
             <Button
               type="primary"
-              onClick={() => navigate(LIST_PATH)}
+              onClick={() => navigate(INBOUND_PATH)}
             >
               Quay về bảng kê
             </Button>
@@ -665,7 +700,14 @@ export default function InboundVoucherFormPage() {
           {/* DANH SÁCH VẬT TƯ */}
           <Card title="Tiếp nhận hàng — danh sách vật tư">
             <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý; mã lô WMS chỉ sinh sau khi xác nhận nhập kho.</p>
-            <ReceiptMaterialList />
+            <ReceiptMaterialList readOnly={sourceReceipt?.status === 'recorded'} />
+            {sourceReceipt?.status !== 'recorded' && (
+                <Space wrap style={{ marginTop: 12 }}>
+                  <Link to="/quality-inspection">Kiểm tra chất lượng</Link>
+                  <Link to="/goods-receipt/receiving">Tiếp nhận và kiểm đếm</Link>
+                  <Link to="/supplier-return">Trả hàng và theo dõi giao bù</Link>
+                </Space>
+            )}
           </Card>
 
           {/* FOOTER */}

@@ -143,6 +143,8 @@ export default function ReceiptDetailModal({
                 align: 'right',
                 render: (value?: number) => value ?? '—',
               },
+              { title: 'Đơn giá', dataIndex: 'unitPrice', width: 100 },
+              { title: 'Mã công trình', dataIndex: 'projectCode', width: 140 },
               { title: 'Mã lô WMS', dataIndex: 'lotCode', width: 180, render: (value?: string) => value || '—' },
               {
                 title: 'Tình trạng',
