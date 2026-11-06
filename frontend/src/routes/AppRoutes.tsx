@@ -36,6 +36,20 @@ import Stocktake from '../features/stocktake/Stocktake';
 // Layout và đường dẫn chung
 import MainLayout from '../layouts/MainLayout';
 import { ROUTES } from './paths';
+import InboundVoucherListPage from '../features/inbound-voucher/InboundVoucherListPage';
+import InboundVoucherFormPage from '../features/inbound-voucher/InboundVoucherFormPage';
+import InboundVoucherDetailPage from '../features/inbound-voucher/InboundVoucherDetailPage';
+import InboundLayout from '../features/inbound-voucher/InboundLayout';
+import { INBOUND_PATH } from '../features/inbound-voucher/inboundPaths';
+
+const inboundRoutes = (
+  <>
+    <Route index element={<InboundVoucherListPage />} />
+    <Route path="create" element={<InboundVoucherFormPage />} />
+    <Route path=":id" element={<InboundVoucherDetailPage />} />
+    <Route path=":id/edit" element={<InboundVoucherFormPage />} />
+  </>
+);
 
 const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
 const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
@@ -95,6 +109,9 @@ export function AppRoutes() {
       />
       <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
+        <Route path={INBOUND_PATH} element={<RequirePermission code="inbound:manage"><InboundLayout /></RequirePermission>}>
+          {inboundRoutes}
+        </Route>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
         <Route path="/goods-receipt/receiving" element={<RequirePermission code="inbound:manage"><GoodsReceivingPage /></RequirePermission>} />
         <Route path="/quality-inspection" element={<RequirePermission code="inbound:manage"><QualityInspectionPage /></RequirePermission>} />

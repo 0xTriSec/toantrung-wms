@@ -14,6 +14,7 @@ export interface ReceiptGeneralInfoValues {
 }
 
 export default function ReceiptGeneralInfo() {
+  const receiptType = Form.useWatch('receiptType');
   return (
     <Row gutter={[12, 0]}>
       <Col xs={24} sm={12} lg={8}>
@@ -25,9 +26,10 @@ export default function ReceiptGeneralInfo() {
               required: true,
               message: 'Vui lòng nhập số chứng từ',
             },
+            { pattern: /^(MH|PNK)\d+$/i, message: 'Dùng tiền tố MH hoặc PNK, theo sau là phần số.' },
           ]}
         >
-          <Input placeholder="Nhập số chứng từ" />
+          <Input placeholder="MH hoặc PNK + năm, tháng, số thứ tự" />
         </Form.Item>
       </Col>
 
@@ -51,16 +53,16 @@ export default function ReceiptGeneralInfo() {
 
       <Col xs={24} md={12} xl={8}>
         <Form.Item
-          label="Nhà cung cấp"
+          label="Mã KH / Đối tượng nhập"
           name="inboundParty"
           rules={[
             {
               required: true,
-              message: 'Vui lòng nhập nhà cung cấp',
+              message: 'Vui lòng nhập mã đối tượng',
             },
           ]}
         >
-          <Input placeholder="Nhập nhà cung cấp" />
+          <Input placeholder="Nhập mã NCC, khách hàng hoặc nhân viên" />
         </Form.Item>
       </Col>
 
@@ -80,7 +82,7 @@ export default function ReceiptGeneralInfo() {
             options={[
               { value: 'KHOTP', label: 'KHOTP' },
               { value: 'KCTY', label: 'KCTY' },
-              { value: 'KHO01', label: 'KHO01' },
+              { value: 'THUHOI', label: 'THUHOI — Kho thu hồi' },
             ]}
           />
         </Form.Item>
@@ -101,8 +103,11 @@ export default function ReceiptGeneralInfo() {
             placeholder="Chọn loại nhập"
             options={[
               { value: 'purchase', label: 'Nhập mua' },
-              { value: 'return', label: 'Nhập trả lại' },
-              { value: 'transfer', label: 'Nhập điều chuyển' },
+              { value: 'production', label: 'Nhập thành phẩm' },
+              { value: 'return', label: 'Nhập vật tư dư trả lại' },
+              { value: 'recovered', label: 'Nhập vật tư thu hồi' },
+              { value: 'warranty', label: 'Nhập hàng bảo hành thay thế' },
+              { value: 'other', label: 'Nhập khác' },
             ]}
           />
         </Form.Item>
@@ -126,11 +131,19 @@ export default function ReceiptGeneralInfo() {
       <Form.Item
         label="Tình trạng"
         name="condition"
+        rules={[{ validator: (_, value) => receiptType !== 'recovered' ||
+          ['usable', 'repair', 'discard'].includes(value)
+          ? Promise.resolve()
+          : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
       >
         <Select
           placeholder="Chọn tình trạng"
           allowClear
-          options={[
+          options={receiptType === 'recovered' ? [
+            { value: 'usable', label: 'Dùng được' },
+            { value: 'repair', label: 'Cần sửa' },
+            { value: 'discard', label: 'Loại bỏ' },
+          ] : [
             { value: 'good', label: 'Bình thường' },
             { value: 'damaged', label: 'Có hư hỏng' },
             { value: 'other', label: 'Khác' },

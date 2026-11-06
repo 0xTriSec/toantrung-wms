@@ -49,6 +49,16 @@ export interface ImportedMaterial {
   quantity: number;
   unitPrice?: number;
   lotCode?: string;
+  projectCode?: string;
+  contractCode?: string;
+  sourceDocumentCode?: string;
+  counterAccount?: string;
+  cost?: number;
+  sourceAmount?: number;
+  foreignUnitPrice?: number;
+  foreignAmount?: number;
+  groupName?: string;
+  lineDescription?: string;
 }
 
 export interface ImportedReceipt {
@@ -79,6 +89,16 @@ interface ExcelRow {
   customerCode: string;
   warehouseCode: string;
   lotCode?: string;
+  projectCode?: string;
+  contractCode?: string;
+  sourceDocumentCode?: string;
+  counterAccount?: string;
+  cost?: number;
+  sourceAmount?: number;
+  foreignUnitPrice?: number;
+  foreignAmount?: number;
+  groupName?: string;
+  lineDescription?: string;
 }
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -221,11 +241,9 @@ function parseExcelDate(
 }
 
 function buildHeaderMap(
-  worksheet: ExcelJS.Worksheet,
+  headerRow: ExcelJS.Row,
 ): Map<string, number> {
   const headerMap = new Map<string, number>();
-
-  const headerRow = worksheet.getRow(1);
 
   headerRow.eachCell((cell, columnNumber) => {
     const header = normalizeHeader(
@@ -261,25 +279,24 @@ function getMappedCell(
 function parseWorksheet(
   worksheet: ExcelJS.Worksheet,
 ): ExcelRow[] {
-  const headerMap = buildHeaderMap(worksheet);
-
-  const missingHeaders = REQUIRED_HEADERS.filter(
-    (header) =>
-      !headerMap.has(normalizeHeader(header)),
-  );
-
-  if (missingHeaders.length > 0) {
-    throw new Error(
-      `File Excel thiếu cột bắt buộc: ${missingHeaders.join(
-        ', ',
-      )}`,
-    );
+  let headerRow = 0;
+  let headerMap = new Map<string, number>();
+  for (let row = 1; row <= Math.min(worksheet.rowCount, 30); row++) {
+    const candidate = buildHeaderMap(worksheet.getRow(row));
+    if (REQUIRED_HEADERS.every(header => candidate.has(normalizeHeader(header)))) {
+      headerRow = row;
+      headerMap = candidate;
+      break;
+    }
+  }
+  if (!headerRow) {
+    throw new Error(`Không tìm thấy hàng tiêu đề Excel. Các cột bắt buộc: ${REQUIRED_HEADERS.join(', ')}.`);
   }
 
   const rows: ExcelRow[] = [];
 
   worksheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+    if (rowNumber <= headerRow) return;
 
     const get = (header: string) =>
       getMappedCell(row, headerMap, header);
@@ -342,6 +359,14 @@ function parseWorksheet(
       );
     }
 
+    const optionalMoney = (header: string) => {
+      const cell = get(header);
+      if (!getCellText(cell)) return undefined;
+      const value = parseNumber(cell);
+      if (!Number.isFinite(value)) throw new Error(`Dòng ${rowNumber}: ${header} không hợp lệ.`);
+      return value;
+    };
+
     const rawPrice = get('Đơn giá');
 
     const priceText = getCellText(rawPrice);
@@ -383,10 +408,18 @@ function parseWorksheet(
         get('Mã KH'),
       ),
 
-      warehouseCode: getCellText(
-        get('Mã kho'),
-      ),
+      warehouseCode: getCellText(get('Mã kho')).toUpperCase().replace(/^KHOCTY$/, 'KCTY'),
 
+      projectCode: getCellText(get('Mã SPCT')) || getCellText(get('Mã công trình')) || undefined,
+      contractCode: getCellText(get('Mã HĐ')) || undefined,
+      sourceDocumentCode: getCellText(get('Mã ct')) || undefined,
+      counterAccount: getCellText(get('TK đ/ư')) || undefined,
+      cost: optionalMoney('Chi phí'),
+      sourceAmount: optionalMoney('Thành tiền'),
+      foreignUnitPrice: optionalMoney('gia_nt'),
+      foreignAmount: optionalMoney('tien_nhap_nt'),
+      groupName: getCellText(get('ten_group')) || undefined,
+      lineDescription: getCellText(get('Diễn giải')) || undefined,
       lotCode:
         getCellText(get('Mã lô')) || undefined,
     });
@@ -405,6 +438,10 @@ function parseWorksheet(
 // 4. NHÓM DỮ LIỆU THEO SỐ CHỨNG TỪ
 // ==========================================
 
+function receiptImportKey(receipt: Pick<ImportedReceipt, 'documentNumber' | 'documentDate' | 'warehouseCode' | 'inboundParty'>) {
+  return JSON.stringify([receipt.documentNumber, receipt.documentDate, receipt.warehouseCode, receipt.inboundParty]);
+}
+
 function groupReceipts(
   rows: ExcelRow[],
 ): ImportedReceipt[] {
@@ -414,9 +451,8 @@ function groupReceipts(
   >();
 
   for (const row of rows) {
-    const existing = groups.get(
-      row.documentNumber,
-    );
+    const key = receiptImportKey({ ...row, inboundParty: row.customerCode });
+    const existing = groups.get(key);
 
     const material: ImportedMaterial = {
       materialCode: row.materialCode,
@@ -425,23 +461,22 @@ function groupReceipts(
       quantity: row.quantity,
       unitPrice: row.unitPrice,
       lotCode: row.lotCode,
+      projectCode: row.projectCode,
+      contractCode: row.contractCode,
+      sourceDocumentCode: row.sourceDocumentCode,
+      counterAccount: row.counterAccount,
+      cost: row.cost,
+      sourceAmount: row.sourceAmount,
+      foreignUnitPrice: row.foreignUnitPrice,
+      foreignAmount: row.foreignAmount,
+      groupName: row.groupName,
+      lineDescription: row.lineDescription,
     };
 
     if (existing) {
-      if (
-        existing.documentDate !==
-          row.documentDate ||
-        existing.warehouseCode !==
-          row.warehouseCode
-      ) {
-        throw new Error(
-          `Chứng từ ${row.documentNumber} có ngày chứng từ hoặc mã kho không đồng nhất.`,
-        );
-      }
-
       existing.materials.push(material);
     } else {
-      groups.set(row.documentNumber, {
+      groups.set(key, {
         documentNumber: row.documentNumber,
         documentDate: row.documentDate,
         inboundParty: row.customerCode,
@@ -563,7 +598,7 @@ export default function ReceiptExcelImportModal({
         setReceipts(parsedReceipts);
 
         setSelectedNumber(
-          parsedReceipts[0]?.documentNumber,
+          parsedReceipts[0] ? receiptImportKey(parsedReceipts[0]) : undefined,
         );
 
         messageApi.success(
@@ -651,8 +686,7 @@ export default function ReceiptExcelImportModal({
     () =>
       receipts.find(
         (receipt) =>
-          receipt.documentNumber ===
-          selectedNumber,
+          receiptImportKey(receipt) === selectedNumber,
       ),
     [receipts, selectedNumber],
   );
@@ -954,11 +988,10 @@ export default function ReceiptExcelImportModal({
                   onChange={setSelectedNumber}
                   options={receipts.map(
                     (receipt) => ({
-                      value:
-                        receipt.documentNumber,
+                      value: receiptImportKey(receipt),
 
                       label:
-                        `${receipt.documentNumber} — ` +
+                        `${receipt.documentNumber} · ${receipt.documentDate} · ${receipt.warehouseCode} · ${receipt.inboundParty || "—"} — ` +
                         `${receipt.materials.length} dòng vật tư`,
                     }),
                   )}
@@ -1109,6 +1142,11 @@ export default function ReceiptExcelImportModal({
                               : value.toLocaleString(
                                   'vi-VN',
                                 ),
+                        },
+                        {
+                          title: 'Mã công trình',
+                          dataIndex: 'projectCode',
+                          render: (value?: string) => value || '—',
                         },
                         {
                           title: 'Mã lô',

@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { useAuth } from '../auth/AuthContext';
 
 export type AccountingRole =
   | 'warehouse_accountant'
@@ -39,18 +39,16 @@ export const RECEIPT_PERMISSIONS: Record<
   },
 };
 
-// Chỉ dùng để kiểm thử khi chưa có Auth API.
-// Sau này thay bằng role từ hệ thống đăng nhập.
-export const DEV_ACCOUNTING_ROLE: AccountingRole =
-  'warehouse_accountant';
-
-export function getReceiptPermissions(
-  role: AccountingRole = DEV_ACCOUNTING_ROLE,
-): ReceiptPermissions {
+export function getReceiptPermissions(role: AccountingRole): ReceiptPermissions {
   return RECEIPT_PERMISSIONS[role];
 }
 
-export const ReceiptDemoRoleContext = createContext<AccountingRole>(DEV_ACCOUNTING_ROLE);
 export function useReceiptPermissions() {
-  return getReceiptPermissions(useContext(ReceiptDemoRoleContext));
+  const { user } = useAuth();
+  if (user?.role === 'WAREHOUSE_ACCOUNTANT') return getReceiptPermissions('warehouse_accountant');
+  if (user?.role === 'GENERAL_ACCOUNTANT') return getReceiptPermissions('general_accountant');
+  return {
+    canView: false, canCreate: false, canImport: false, canSaveDraft: false,
+    canConfirm: false, canEdit: false, canCancel: false,
+  };
 }

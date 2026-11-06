@@ -14,6 +14,7 @@ import ReceiptStatusTag from './ReceiptStatusTag';
 
 interface ReceiptTableProps {
   data: GoodsReceipt[];
+  loading?: boolean;
 
   onView: (receiptId: string) => void;
   onEdit: (receiptId: string) => void;
@@ -27,6 +28,7 @@ interface ReceiptTableProps {
 
 export default function ReceiptTable({
   data,
+  loading,
   onView,
   onEdit,
   onCancel,
@@ -205,6 +207,7 @@ export default function ReceiptTable({
       }}
     >
       <Table<GoodsReceipt>
+        loading={loading}
         rowKey="id"
         columns={columns}
         dataSource={data}

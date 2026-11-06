@@ -70,11 +70,13 @@ export function getMockReceipt(id: string): import('./receiptForm.types').SavedR
   const [day, month, year] = row.documentDate.split('/');
   return {
     id: row.id, documentNumber: row.documentNumber, documentDate: `${year}-${month}-${day}`,
-    inboundParty: row.inboundParty, warehouseCode: row.warehouseCode, receiptType: row.receiptType,
+    inboundParty: row.inboundParty, warehouseCode: row.warehouseCode,
+    receiptType: row.receiptType === 'Mua hàng' ? 'purchase' : 'production',
     description: '', status: row.status, lotCode: null, createdAt: `${year}-${month}-${day}T00:00:00.000Z`,
     confirmedBy: row.confirmedBy ?? undefined,
     materials: [{materialCode: row.materialCode, materialName: row.materialName, unit: row.unit,
       quantity: row.quantity, materialGroup: row.materialGroup,
+      unitPrice: row.receiptType === 'Mua hàng' ? 10000 : undefined,
       countedQuantity: row.status === 'recorded' ? row.quantity : undefined,
       qualityResult: row.status === 'recorded' ? 'passed' : 'pending'}],
   };

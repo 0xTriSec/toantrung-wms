@@ -6,11 +6,13 @@ import {
   Card,
   Descriptions,
   Empty,
+  Table,
   Typography,
 } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { getReceiptById } from './receiptStorage';
+import { INBOUND_PATH } from './inboundPaths';
 
 const { Title, Text } = Typography;
 
@@ -21,7 +23,7 @@ export default function InboundVoucherDetailPage() {
   const receipt = id ? getReceiptById(id) : undefined;
 
   const handleBack = () => {
-    navigate('/__preview/inbound-voucher');
+    navigate(INBOUND_PATH);
   };
 
   if (!receipt) {
@@ -113,6 +115,24 @@ export default function InboundVoucherDetailPage() {
             {receipt.description || '—'}
           </Descriptions.Item>
         </Descriptions>
+      </Card>
+      <Card title="Vật tư trên phiếu" style={{ marginTop: 16 }}>
+        <Table
+          dataSource={receipt.materials}
+          rowKey={(_, index) => String(index)}
+          pagination={false}
+          scroll={{ x: 900 }}
+          columns={[
+            { title: 'Mã vật tư', dataIndex: 'materialCode' },
+            { title: 'Tên vật tư', dataIndex: 'materialName' },
+            { title: 'ĐVT', dataIndex: 'unit' },
+            { title: 'Số lượng', dataIndex: 'quantity' },
+            { title: 'Đơn giá', dataIndex: 'unitPrice' },
+            { title: 'Mã lô NCC', dataIndex: 'supplierLotCode' },
+            { title: 'Mã lô WMS', dataIndex: 'lotCode' },
+            { title: 'Mã công trình', dataIndex: 'projectCode' },
+          ]}
+        />
       </Card>
     </div>
   );

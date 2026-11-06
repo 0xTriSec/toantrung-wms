@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { INBOUND_PATH } from './inboundPaths';
 import {
   ExclamationOutlined,
   FileExcelOutlined,
@@ -13,6 +14,7 @@ import {
 } from '@ant-design/icons';
 
 import {
+  Alert,
   Button,
   Card,
   Flex,
@@ -52,11 +54,9 @@ import {
 } from './receiptPermissions';
 const { TextArea } = Input;
 
-const LIST_PATH = '/__preview/inbound-voucher';
-const CREATE_PATH = `${LIST_PATH}/create`;
-
 export default function InboundVoucherListPage() {
   const navigate = useNavigate();
+  const createPath = `${INBOUND_PATH}/create`;
 
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
@@ -71,6 +71,8 @@ export default function InboundVoucherListPage() {
   const [savedRows, setSavedRows] = useState<
     GoodsReceipt[]
   >([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const [selectedReceiptId, setSelectedReceiptId] =
     useState<string | null>(null);
@@ -145,7 +147,7 @@ export default function InboundVoucherListPage() {
   ) => {
     handleCloseImport();
 
-    navigate(CREATE_PATH, {
+    navigate(createPath, {
       state: {
         importedReceipt: receipt,
       },
@@ -158,11 +160,15 @@ export default function InboundVoucherListPage() {
   // ==========================================
 
   const refreshReceipts = () => {
-    const receipts = getReceiptDocuments();
-
-    setSavedRows(
-      mapSavedReceiptsToRows(receipts),
-    );
+    try {
+      setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
+      setLoadError(false);
+    } catch {
+      setSavedRows([]);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -408,7 +414,7 @@ export default function InboundVoucherListPage() {
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
-                onClick={() => navigate(CREATE_PATH)}
+                onClick={() => navigate(createPath)}
                 style={{
                   height: 40,
                   borderRadius: 8,
@@ -483,7 +489,12 @@ export default function InboundVoucherListPage() {
           />
         </div>
 
+        {loadError && (
+          <Alert type="error" showIcon message="Không đọc được dữ liệu phiếu nhập."
+            action={<Button onClick={refreshReceipts}>Thử lại</Button>} />
+        )}
         <ReceiptTable
+            loading={loading}
             canResumeDraft={permissions.canCreate}
             data={filteredReceipts}
             onView={setSelectedReceiptId}
@@ -496,7 +507,7 @@ export default function InboundVoucherListPage() {
                 return;
               }
 
-              navigate(`${LIST_PATH}/${receiptId}/edit`);
+              navigate(`${INBOUND_PATH}/${receiptId}/edit`);
             }}
             onCancel={(receiptId) => {
               if (!permissions.canCancel) {

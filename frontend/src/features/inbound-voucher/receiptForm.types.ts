@@ -15,6 +15,16 @@ export interface ReceiptMaterialFormValue {
   condition?: string;
   note?: string;
   unitPrice?: number;
+  projectCode?: string;
+  contractCode?: string;
+  sourceDocumentCode?: string;
+  counterAccount?: string;
+  cost?: number;
+  sourceAmount?: number;
+  foreignUnitPrice?: number;
+  foreignAmount?: number;
+  groupName?: string;
+  lineDescription?: string;
   supplierLotCode?: string;
   lotCode?: string;
 }
