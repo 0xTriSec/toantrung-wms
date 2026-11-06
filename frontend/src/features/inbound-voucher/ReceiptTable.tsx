@@ -68,6 +68,15 @@ export default function ReceiptTable({
       width: 220,
     },
     {
+      title: 'MÃ LÔ',
+      dataIndex: 'lotCode',
+      key: 'lotCode',
+      width: 240,
+      ellipsis: true,
+      render: (value: string | undefined, record) =>
+        value || (record.status === 'draft' ? 'Chưa sinh mã lô' : '—'),
+    },
+    {
       title: 'SỐ LƯỢNG',
       key: 'quantity',
       width: 110,
@@ -212,7 +221,7 @@ export default function ReceiptTable({
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1630 }}
+        scroll={{ x: 1870 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,

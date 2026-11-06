@@ -22,6 +22,7 @@ export function mapSavedReceiptsToRows(
       inboundParty: receipt.inboundParty,
       materialCode: material.materialCode ?? '',
       materialName: material.materialName ?? '',
+      lotCode: material.lotCode || (index === 0 ? receipt.lotCode ?? undefined : undefined),
       materialGroup: material.materialGroup ?? '',
       quantity: material.quantity ?? 0,
       unit: material.unit ?? '',
