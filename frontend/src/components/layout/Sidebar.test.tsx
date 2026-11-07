@@ -22,16 +22,30 @@ describe('Sidebar lọc theo permissions', () => {
     const rail = screen.getByRole('complementary', { name: 'Nhóm chức năng' });
     expect(rail).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Nhập kho' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Danh mục/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Danh mục' })).not.toBeInTheDocument();
     // menu Tồn kho bị lọc hết vì thiếu stock:view/journal:view
     expect(screen.queryByRole('link', { name: /Tồn kho theo mã/ })).not.toBeInTheDocument();
   });
 
   it('WAREHOUSE có Nhập kho + Danh mục, không có Thiết lập', () => {
     const perms = ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'];
-    renderSidebar(perms, '/inventory');
-    expect(screen.getByRole('button', { name: /Danh mục/ })).toBeInTheDocument();
+    renderSidebar(perms, '/inbound-voucher');
+    expect(screen.getByRole('link', { name: 'Nhập kho' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Danh mục' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Tồn kho theo mã/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Danh sách phiếu nhập/ })).toBeInTheDocument();
+  });
+
+  it('chua dang nhap (user null): chi thay Tong quan, khong thay menu nghiep vu', () => {
+    (globalThis as any).__sidebarUser = null;
+    render(
+      <MemoryRouter initialEntries={['/inventory']}>
+        <Sidebar />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link', { name: 'Nhập kho' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Danh mục' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Tồn kho theo mã/ })).not.toBeInTheDocument();
   });
 });
