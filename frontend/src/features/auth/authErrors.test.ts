@@ -26,6 +26,13 @@ describe('authErrors helper (Giai doan C2)', () => {
     expect(authErrorMessage(403, 'PASSWORD_EXPIRED')).toContain('Mật khẩu tạm đã hết hạn');
   });
 
+  it('TOKEN_* co message rieng va khong roi vao INVALID_CREDENTIALS', () => {
+    expect(authErrorMessage(401, 'TOKEN_EXPIRED')).toContain('hết hạn');
+    expect(authErrorMessage(401, 'TOKEN_INVALID')).toContain('không hợp lệ');
+    expect(authErrorMessage(401, 'REFRESH_TOKEN_INVALID')).toContain('Phiên làm việc đã hết');
+    expect(authErrorMessage(401, 'TOKEN_EXPIRED')).not.toBe('Tên đăng nhập hoặc mật khẩu không đúng.');
+  });
+
   it('toApiError boc tach status/code/message', () => {
     const e = { response: { status: 401, data: { code: 'INVALID_CREDENTIALS', message: 'Sai' } } };
     expect(toApiError(e)).toEqual({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Sai' });
