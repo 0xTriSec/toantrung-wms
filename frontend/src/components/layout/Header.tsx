@@ -1,8 +1,46 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
+import { roleLabel } from '../../features/user-role/roleLabels';
+import { ROUTES } from '../../routes/paths';
 import { AppIcon } from './AppIcon';
 
+export function getInitials(fullName?: string | null): string {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'KT';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
 export default function Header() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const canManageUser = !!user?.permissions.includes('user:manage');
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open ]);
+
+  const onLogout = async () => {
+    setOpen(false);
+    await logout();
+    nav(ROUTES.login);
+  };
 
   return (
     <header className="topbar">
@@ -14,10 +52,38 @@ export default function Header() {
           <kbd>Ctrl K</kbd>
         </div>
         <button className="notification" type="button" aria-label="Thông báo"><AppIcon name="bell"/><i /></button>
-        <div className="user-summary">
-          <span>KT</span>
-          <div><b>{user?.fullName ?? 'Kế toán tổng hợp'}</b><small>Toàn bộ 3 kho</small></div>
-          <span>⌄</span>
+        <div className="user-menu-wrap" ref={wrapRef}>
+          <button
+            type="button"
+            className="user-summary"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label="Tài khoản người dùng"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span aria-hidden="true">{getInitials(user?.fullName)}</span>
+            <div><b>{user?.fullName ?? 'Chưa đăng nhập'}</b><small>{user ? roleLabel(user.role) : 'Vui lòng đăng nhập'}</small></div>
+            <span aria-hidden="true">⌄</span>
+          </button>
+          {open && (
+            <div className="user-dropdown" role="menu" aria-label="Menu tài khoản">
+              <div className="user-dropdown-head">
+                <b>{user?.fullName ?? 'Chưa đăng nhập'}</b>
+                {user && <small>@{user.username} · {roleLabel(user.role)}</small>}
+              </div>
+              {canManageUser && (
+                <Link role="menuitem" to={ROUTES.userPermissions} onClick={() => setOpen(false)}>
+                  Người dùng &amp; phân quyền
+                </Link>
+              )}
+              <Link role="menuitem" to={ROUTES.changePassword} onClick={() => setOpen(false)}>
+                Đổi mật khẩu
+              </Link>
+              <button type="button" role="menuitem" className="danger" onClick={() => void onLogout()}>
+                Đăng xuất
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
