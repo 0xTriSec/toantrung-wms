@@ -133,10 +133,10 @@ export function AppRoutes() {
         <Route path={`${ROUTES.stocktake}/*`} element={<RequirePermission code="stocktake:manage"><Stocktake /></RequirePermission>} />
 
 
-        <Route path="/material-catalog" element={<CatalogLayout />}>
+        <Route path="/material-catalog" element={<RequirePermission code="catalog:view"><CatalogLayout /></RequirePermission>}>
           <Route index element={<MaterialCatalogPage />} />
-          <Route path="new" element={<MaterialFormPage />} />
-          <Route path="materials/:code/edit" element={<MaterialFormPage />} />
+          <Route path="new" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
+          <Route path="materials/:code/edit" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
           <Route path="materials/:code" element={<CatalogMaterialDetailPage />} />
           <Route path="suppliers" element={<CatalogEntityPage key="suppliers" kind="suppliers" />} />
           <Route path="warehouses" element={<CatalogEntityPage key="warehouses" kind="warehouses" />} />
