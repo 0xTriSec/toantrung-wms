@@ -30,10 +30,10 @@ export const RECEIPT_PERMISSIONS: Record<
 
   general_accountant: {
     canView: true,
-    canCreate: false,
-    canImport: false,
-    canSaveDraft: false,
-    canConfirm: false,
+    canCreate: true,
+    canImport: true,
+    canSaveDraft: true,
+    canConfirm: true,
     canEdit: true,
     canCancel: true,
   },
@@ -43,12 +43,27 @@ export function getReceiptPermissions(role: AccountingRole): ReceiptPermissions 
   return RECEIPT_PERMISSIONS[role];
 }
 
+// Ánh xạ cờ phiếu nhập từ mã quyền (resource:action) lấy từ user.permissions.
+// Nguồn chuẩn: docs/02-design/authorization-matrix.md + MATRIX trong backend/prisma/seed.ts.
+// - canView/canCreate/canImport/canSaveDraft/canConfirm = có inbound:manage
+// - canEdit = có journal:update
+// - canCancel = có journal:cancel
+// Nghiệp vụ xác nhận GENERAL_ACCOUNTANT có toàn quyền phiếu nhập nên 7 cờ đều true.
+export function getReceiptPermissionsFromCodes(permissions: string[]): ReceiptPermissions {
+  const has = (code: string) => permissions.includes(code);
+  const inbound = has('inbound:manage');
+  return {
+    canView: inbound,
+    canCreate: inbound,
+    canImport: inbound,
+    canSaveDraft: inbound,
+    canConfirm: inbound,
+    canEdit: has('journal:update'),
+    canCancel: has('journal:cancel'),
+  };
+}
+
 export function useReceiptPermissions() {
   const { user } = useAuth();
-  if (user?.role === 'WAREHOUSE_ACCOUNTANT') return getReceiptPermissions('warehouse_accountant');
-  if (user?.role === 'GENERAL_ACCOUNTANT') return getReceiptPermissions('general_accountant');
-  return {
-    canView: false, canCreate: false, canImport: false, canSaveDraft: false,
-    canConfirm: false, canEdit: false, canCancel: false,
-  };
+  return getReceiptPermissionsFromCodes(user?.permissions ?? []);
 }
