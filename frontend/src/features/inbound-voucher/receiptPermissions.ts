@@ -1,9 +1,5 @@
 import { useAuth } from '../auth/AuthContext';
 
-export type AccountingRole =
-  | 'warehouse_accountant'
-  | 'general_accountant';
-
 export interface ReceiptPermissions {
   canView: boolean;
   canCreate: boolean;
@@ -14,41 +10,26 @@ export interface ReceiptPermissions {
   canCancel: boolean;
 }
 
-export const RECEIPT_PERMISSIONS: Record<
-  AccountingRole,
-  ReceiptPermissions
-> = {
-  warehouse_accountant: {
-    canView: true,
-    canCreate: true,
-    canImport: true,
-    canSaveDraft: true,
-    canConfirm: true,
-    canEdit: false,
-    canCancel: false,
-  },
+/**
+ * Ánh xạ quyền do Authentication trả về sang thao tác giao diện Nhập kho.
+ * Frontend không tự quyết định quyền dựa trên tên vai trò.
+ */
+export function getReceiptPermissions(permissions: string[]): ReceiptPermissions {
+  const canManageInbound = permissions.includes('inbound:manage');
+  const canViewJournal = permissions.includes('journal:view');
 
-  general_accountant: {
-    canView: true,
-    canCreate: false,
-    canImport: false,
-    canSaveDraft: false,
-    canConfirm: false,
-    canEdit: true,
-    canCancel: true,
-  },
-};
-
-export function getReceiptPermissions(role: AccountingRole): ReceiptPermissions {
-  return RECEIPT_PERMISSIONS[role];
+  return {
+    canView: canManageInbound || canViewJournal,
+    canCreate: canManageInbound,
+    canImport: canManageInbound,
+    canSaveDraft: canManageInbound,
+    canConfirm: canManageInbound,
+    canEdit: permissions.includes('journal:update'),
+    canCancel: permissions.includes('journal:cancel'),
+  };
 }
 
-export function useReceiptPermissions() {
+export function useReceiptPermissions(): ReceiptPermissions {
   const { user } = useAuth();
-  if (user?.role === 'WAREHOUSE_ACCOUNTANT') return getReceiptPermissions('warehouse_accountant');
-  if (user?.role === 'GENERAL_ACCOUNTANT') return getReceiptPermissions('general_accountant');
-  return {
-    canView: false, canCreate: false, canImport: false, canSaveDraft: false,
-    canConfirm: false, canEdit: false, canCancel: false,
-  };
+  return getReceiptPermissions(user?.permissions ?? []);
 }

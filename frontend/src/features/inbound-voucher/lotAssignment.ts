@@ -1,10 +1,19 @@
 import type { ReceiptMaterialFormValue } from './receiptForm.types';
-/** Chỉ gọi sau khi kiểm tra đủ điều kiện xác nhận. Không ghi localStorage. */
-export function assignConfirmedLot(materials: ReceiptMaterialFormValue[], now = new Date()) {
- const date = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
- const lotCode = `LOT-${date}-${crypto.randomUUID().toUpperCase()}`;
- return { lotCode, materials: materials.map((line, index) => ({ ...line,
-   supplierLotCode: line.supplierLotCode ?? line.lotCode,
-   lotCode: index === 0 ? lotCode : `${lotCode}-${index + 1}`,
- })) };
+
+/** Chuẩn hóa mã lô do Kế toán kho nhập trước khi ghi nhận phiếu. */
+export function assignConfirmedLot(materials: ReceiptMaterialFormValue[]) {
+  const normalized = materials.map((line) => ({
+    ...line,
+    supplierLotCode: line.supplierLotCode?.trim() || undefined,
+    lotCode: line.lotCode?.trim(),
+  }));
+
+  if (normalized.some((line) => !line.lotCode)) {
+    throw new Error('Vui lòng nhập mã lô cho tất cả vật tư trước khi xác nhận nhập kho.');
+  }
+
+  return {
+    lotCode: normalized[0]?.lotCode ?? null,
+    materials: normalized,
+  };
 }

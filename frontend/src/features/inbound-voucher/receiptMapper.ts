@@ -19,6 +19,7 @@ export function mapSavedReceiptsToRows(
       documentDate: receipt.documentDate
         ? dayjs(receipt.documentDate).format('DD/MM/YYYY')
         : '',
+      documentDateIso: receipt.documentDate,
       inboundParty: receipt.inboundParty,
       materialCode: material.materialCode ?? '',
       materialName: material.materialName ?? '',
