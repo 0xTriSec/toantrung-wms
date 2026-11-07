@@ -15,6 +15,9 @@ export function toApiError(e: unknown): ApiErrorPayload {
 
 export function authErrorMessage(status?: number, code?: string, fallback = 'Có lỗi xảy ra. Vui lòng thử lại.'): string {
   if (status === 429 || code === 'TOO_MANY_ATTEMPTS') return 'Thử quá nhiều lần. Vui lòng đợi rồi thử lại.';
+  if (code === 'TOKEN_EXPIRED') return 'Phiên đăng nhập đã hết hạn. Đang thử làm mới, nếu không được bạn đăng nhập lại.';
+  if (code === 'TOKEN_INVALID') return 'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.';
+  if (code === 'REFRESH_TOKEN_INVALID') return 'Phiên làm việc đã hết. Vui lòng đăng nhập lại.';
   if (code === 'ACCOUNT_LOCKED') return 'Tài khoản đã bị khóa hoặc ngừng sử dụng.';
   if (code === 'PASSWORD_CHANGE_REQUIRED') return 'Bạn phải đổi mật khẩu trước khi tiếp tục.';
   if (code === 'PASSWORD_EXPIRED') return 'Mật khẩu tạm đã hết hạn. Vui lòng gửi yêu cầu cấp lại mới.';

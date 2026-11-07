@@ -4,3 +4,4 @@ coverage
 .npm
 .env
 *.log
+*.tsbuildinfo
