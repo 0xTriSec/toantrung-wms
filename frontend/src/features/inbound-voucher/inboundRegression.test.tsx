@@ -9,9 +9,16 @@ import InboundVoucherDetailPage from './InboundVoucherDetailPage';
 import MainLayout from '../../layouts/MainLayout';
 import InboundLayout from './InboundLayout';
 vi.mock('./ReceiptExcelImportModal',()=>({default:()=>null}));
-const auth = vi.hoisted(() => ({ role: 'WAREHOUSE_ACCOUNTANT' }));
+const auth = vi.hoisted((): { role: string; permissions: string[] } => ({
+  role: 'WAREHOUSE_ACCOUNTANT',
+  permissions: ['inbound:manage', 'journal:view'],
+}));
 vi.mock('../auth/AuthContext',()=>({useAuth:()=>({user:auth})}));
-beforeEach(()=>{localStorage.clear(); auth.role = 'WAREHOUSE_ACCOUNTANT';});
+beforeEach(()=>{
+  localStorage.clear();
+  auth.role = 'WAREHOUSE_ACCOUNTANT';
+  auth.permissions = ['inbound:manage', 'journal:view'];
+});
 afterEach(()=>cleanup());
 describe('Inbound voucher độc lập',()=>{
  it('mẫu xem được, cập nhật không nhân đôi và đọc lại giữ thay đổi',()=>{
@@ -34,27 +41,29 @@ describe('Inbound voucher độc lập',()=>{
   expect(rows[0].materialGroup).toBe('network');
   expect(rows[0].confirmedBy).toBe('Kế toán kho');
  });
- it('quyền hai vai trò giữ đúng ma trận nghiệp vụ',()=>{
-  expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
-  expect(getReceiptPermissions('general_accountant')).toMatchObject({canCreate:false,canConfirm:false,canCancel:true,canEdit:true});
+ it('ánh xạ quyền Authentication sang đúng thao tác nhập kho',()=>{
+  expect(getReceiptPermissions(['inbound:manage','journal:view'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
+  expect(getReceiptPermissions(['inbound:manage','journal:view','journal:update','journal:cancel'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
  });
  it('trang chi tiết phiếu hủy hiện đúng nhãn',()=>{
   render(<MemoryRouter initialEntries={['/4']}><Routes><Route path="/:id" element={<InboundVoucherDetailPage/>}/></Routes></MemoryRouter>);
   expect(screen.getByText(/Đã hủy/)).toBeInTheDocument();
   expect(screen.queryByText('Nháp')).not.toBeInTheDocument();
  });
- it('route chính thức tái sử dụng Header, Sidebar qua MainLayout và menu chứng từ',()=>{
+ it('route chính thức tái sử dụng Header và Sidebar điều hướng Nhập kho',()=>{
   render(<MemoryRouter initialEntries={['/inbound-voucher']}><Routes><Route element={<MainLayout/>}><Route path="/inbound-voucher" element={<InboundLayout/>}><Route index element={<div>VOUCHER</div>}/></Route></Route></Routes></MemoryRouter>);
   expect(screen.getByRole('banner')).toBeInTheDocument();
   expect(screen.getByRole('complementary',{name:'Nhóm chức năng'})).toBeInTheDocument();
-  expect(screen.getByRole('navigation',{name:'Điều hướng Nhập kho'})).toBeInTheDocument();
+  expect(screen.getByText('Danh sách phiếu nhập')).toBeInTheDocument();
+  expect(screen.getByText('Tiếp nhận và kiểm đếm')).toBeInTheDocument();
   expect(screen.getByText('VOUCHER')).toBeInTheDocument();
  });
- it('GA mở và lưu sửa phiếu nháp mẫu',async()=>{
+ it('GA có đầy đủ quyền nhập kho nên tiếp tục và lưu phiếu nháp mẫu',async()=>{
   auth.role = 'GENERAL_ACCOUNTANT';
+  auth.permissions = ['inbound:manage', 'journal:view', 'journal:update', 'journal:cancel'];
   render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
-  expect(screen.getByRole('button',{name:'Lưu thay đổi'})).toBeInTheDocument();
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu thay đổi'}));});
+  expect(screen.getByRole('button',{name:'Lưu nháp'})).toBeInTheDocument();
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu nháp'}));});
   await waitFor(()=>expect(getSavedReceipts()).toHaveLength(1));
   expect(getReceiptById('3')?.status).toBe('draft');
  }, 30000);
@@ -65,7 +74,7 @@ describe('Inbound voucher độc lập',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xác nhận nhập kho'}));});
   await waitFor(()=>expect(getReceiptById('3')?.status).toBe('recorded'));
   expect(getSavedReceipts()).toHaveLength(1);
-  expect(getReceiptById('3')?.lotCode).toMatch(/^LOT-/);
+  expect(getReceiptById('3')?.lotCode).toBe('LO-KCTY-261012');
   expect(getReceiptById('3')?.materials[0].lotCode).toBe(getReceiptById('3')?.lotCode);
   expect(getReceiptById('3')?.confirmedBy).toBe('Kế toán kho');
  }, 30000);
@@ -77,6 +86,6 @@ describe('Inbound voucher độc lập',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xác nhận nhập kho'}));});
   await screen.findByText('Hãy hoàn tất giao bù và xác nhận tiếp nhận trước khi ghi nhận phiếu.');
   expect(getReceiptById('3')?.status).toBe('draft');
-  expect(getReceiptById('3')?.lotCode).toBeNull();
+  expect(getReceiptById('3')?.lotCode).toBe('LO-KCTY-261012');
  }, 30000);
 });

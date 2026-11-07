@@ -99,7 +99,7 @@ export default function ReceiptDetailModal({
               {receipt.conditionNote || '—'}
             </Descriptions.Item>
 
-            <Descriptions.Item label="Diễn giải" span={2}>
+            <Descriptions.Item label="Diễn giải" span={{ xs: 1, sm: 2 }}>
               {receipt.description || '—'}
             </Descriptions.Item>
           </Descriptions>
@@ -113,8 +113,11 @@ export default function ReceiptDetailModal({
           <Table
             style={{ marginTop: 16 }}
             size="small"
-            rowKey={(_, index) => String(index)}
-            dataSource={receipt.materials ?? []}
+            rowKey="__rowKey"
+            dataSource={(receipt.materials ?? []).map((material, index) => ({
+              ...material,
+              __rowKey: `${receipt.id}-${index}`,
+            }))}
             pagination={false}
             scroll={{ x: 760 }}
             columns={[
@@ -166,7 +169,7 @@ export default function ReceiptDetailModal({
 
           <div style={{ marginTop: 16 }}>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              Thông tin đang sử dụng dữ liệu mock từ localStorage.
+              Dữ liệu đang được lưu tạm trên trình duyệt và sẽ đồng bộ máy chủ sau khi tích hợp API.
             </Text>
           </div>
         </div>

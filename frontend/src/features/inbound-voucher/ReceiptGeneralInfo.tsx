@@ -1,6 +1,8 @@
 
-import { Col, DatePicker, Form, Input, Row, Select } from 'antd';
+import { AutoComplete, Col, DatePicker, Form, Input, Row, Select } from 'antd';
 import dayjs from 'dayjs';
+import { useMemo } from 'react';
+import { getEntities } from '../material-catalog/materialStorage';
 
 export interface ReceiptGeneralInfoValues {
   documentNumber: string;
@@ -15,6 +17,22 @@ export interface ReceiptGeneralInfoValues {
 
 export default function ReceiptGeneralInfo() {
   const receiptType = Form.useWatch('receiptType');
+  const { supplierOptions, warehouseOptions } = useMemo(() => {
+    try {
+      return {
+        supplierOptions: getEntities('suppliers').filter((item) => item.isActive).map((item) => ({
+          value: `${item.code} · ${item.name}`,
+          label: `${item.code} · ${item.name}`,
+        })),
+        warehouseOptions: getEntities('warehouses').filter((item) => item.isActive).map((item) => ({
+          value: item.code,
+          label: `${item.code} · ${item.name}`,
+        })),
+      };
+    } catch {
+      return { supplierOptions: [], warehouseOptions: [] };
+    }
+  }, []);
   return (
     <Row gutter={[12, 0]}>
       <Col xs={24} sm={12} lg={8}>
@@ -62,7 +80,11 @@ export default function ReceiptGeneralInfo() {
             },
           ]}
         >
-          <Input placeholder="Nhập mã NCC, khách hàng hoặc nhân viên" />
+          <AutoComplete
+            options={supplierOptions}
+            placeholder="Chọn NCC hoặc nhập mã khách hàng/nhân viên"
+            filterOption={(input, option) => String(option?.label ?? '').toLocaleLowerCase('vi').includes(input.toLocaleLowerCase('vi'))}
+          />
         </Form.Item>
       </Col>
 
@@ -79,11 +101,7 @@ export default function ReceiptGeneralInfo() {
         >
           <Select
             placeholder="Chọn kho nhập"
-            options={[
-              { value: 'KHOTP', label: 'KHOTP' },
-              { value: 'KCTY', label: 'KCTY' },
-              { value: 'THUHOI', label: 'THUHOI — Kho thu hồi' },
-            ]}
+            options={warehouseOptions}
           />
         </Form.Item>
       </Col>

@@ -4,10 +4,11 @@ import type { TableColumnsType } from 'antd';
 import { FilterOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Material } from './catalog.types';
+import { usePermission } from '../auth/AuthContext';
 import { useCatalogData } from './useCatalogData';
 import { CATALOG_BASE } from './CatalogLayout';
 export default function MaterialCatalogPage(){
- const data=useCatalogData();const navigate=useNavigate();
+ const data=useCatalogData();const navigate=useNavigate();const canManage=usePermission('catalog:manage');
  const [search,setSearch]=useState('');const [active,setActive]=useState<boolean>();const [category,setCategory]=useState<string>();
  const [warehouse,setWarehouse]=useState<string>();const [supplier,setSupplier]=useState<string>();const [filterOpen,setFilterOpen]=useState(false);
  const groups=useMemo(()=>[...new Set(data.materials.map(item=>item.category))].map(value=>({value,label:value})),[data.materials]);
@@ -22,9 +23,9 @@ export default function MaterialCatalogPage(){
   {title:'MÃ KH / NHÀ CUNG CẤP',width:235,render:(_,item)=>item.supplierCode?`${item.supplierCode} · ${data.suppliers.find(s=>s.code===item.supplierCode)?.name??''}`:'—'},
   {title:'GHI CHÚ',dataIndex:'note',width:160,ellipsis:true,render:(value:string)=><Tooltip title={value}>{value||'—'}</Tooltip>},
   {title:'TRẠNG THÁI',width:135,render:(_,item)=><Tag bordered={false} color={item.isActive?'success':'default'}>{item.isActive?'Đang sử dụng':'Ngừng sử dụng'}</Tag>},
-  {title:'THAO TÁC',width:115,fixed:'right',render:(_,item)=><Space size={0}><Button size="small" type="link" onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}`)}>Xem</Button><Button size="small" type="link" onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}/edit`)}>Sửa</Button></Space>},
+  {title:'THAO TÁC',width:115,fixed:'right',render:(_,item)=><Space size={0}><Button size="small" type="link" onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}`)}>Xem</Button>{canManage&&<Button size="small" type="link" onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}/edit`)}>Sửa</Button>}</Space>},
  ];
- return <section><div className="mc-head"><div><h1>Danh mục vật tư</h1><p className="mc-subtitle">Quản lý mã vật tư, đơn vị tính và thông tin lô hàng trên một danh mục thống nhất.</p></div><Button className="mc-primary" type="primary" icon={<PlusOutlined/>} onClick={()=>navigate(`${CATALOG_BASE}/new`)}>Thêm vật tư</Button></div>
+ return <section><div className="mc-head"><div><h1>Danh mục vật tư</h1><p className="mc-subtitle">Quản lý mã vật tư, đơn vị tính và thông tin lô hàng trên một danh mục thống nhất.</p></div>{canManage&&<Button className="mc-primary" type="primary" icon={<PlusOutlined/>} onClick={()=>navigate(`${CATALOG_BASE}/new`)}>Thêm vật tư</Button>}</div>
  {data.error&&<Alert showIcon type="error" message={data.error} action={<Button onClick={data.reload}>Thử lại</Button>} style={{marginBottom:16}}/>}
  <div className="mc-card"><div className="mc-filters"><Input className="mc-search" allowClear prefix={<SearchOutlined style={{color:'#8098ac'}}/>} placeholder="Tìm mã hoặc tên vật tư…" aria-label="Tìm vật tư" value={search} onChange={e=>setSearch(e.target.value)}/>
  <Select allowClear aria-label="Trạng thái vật tư" placeholder="Trạng thái" value={active} onChange={setActive} options={[{value:true,label:'Đang sử dụng'},{value:false,label:'Ngừng sử dụng'}]}/>
