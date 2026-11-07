@@ -83,7 +83,7 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
             rowKey="key"
             dataSource={fields}
             pagination={false}
-            scroll={{ x: 2300 }}
+            scroll={{ x: 2440 }}
             size="small"
             columns={[
               {
@@ -162,6 +162,19 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'supplierLotCode']} style={{ marginBottom: 0 }}>
                     <Input disabled={readOnly} maxLength={100} />
+                  </Form.Item>
+                ),
+              },
+              {
+                title: 'MÃ LÔ',
+                width: 150,
+                render: (_, field) => (
+                  <Form.Item
+                    name={[field.name, 'lotCode']}
+                    rules={[{ required: true, whitespace: true, message: 'Nhập mã lô' }]}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input disabled={readOnly} maxLength={100} placeholder="Kế toán kho nhập" />
                   </Form.Item>
                 ),
               },

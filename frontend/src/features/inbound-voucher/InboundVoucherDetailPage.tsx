@@ -111,15 +111,18 @@ export default function InboundVoucherDetailPage() {
             {receipt.conditionNote || '—'}
           </Descriptions.Item>
 
-          <Descriptions.Item label="Diễn giải" span={3}>
+          <Descriptions.Item label="Diễn giải" span={{ xs: 1, sm: 2, lg: 3 }}>
             {receipt.description || '—'}
           </Descriptions.Item>
         </Descriptions>
       </Card>
       <Card title="Vật tư trên phiếu" style={{ marginTop: 16 }}>
         <Table
-          dataSource={receipt.materials}
-          rowKey={(_, index) => String(index)}
+          dataSource={receipt.materials.map((material, index) => ({
+            ...material,
+            __rowKey: `${receipt.id}-${index}`,
+          }))}
+          rowKey="__rowKey"
           pagination={false}
           scroll={{ x: 900 }}
           columns={[
