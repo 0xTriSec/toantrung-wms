@@ -1,16 +1,22 @@
 
-import { Button, ConfigProvider, Flex, Input, Select } from 'antd';
+import { Button, ConfigProvider, DatePicker, Flex, Input, Select } from 'antd';
+import dayjs from 'dayjs';
 
 export interface ReceiptFilterValues {
   search: string;
   status?: string;
   materialGroup?: string;
+  supplier?: string;
+  warehouse?: string;
+  fromDate?: string;
+  toDate?: string;
 }
 
 interface ReceiptFiltersProps {
   value: ReceiptFilterValues;
   onChange: (filters: ReceiptFilterValues) => void;
-  onAdvancedFilter?: () => void;
+  supplierOptions?: Array<{ label: string; value: string }>;
+  warehouseOptions?: Array<{ label: string; value: string }>;
 }
 
 const statusOptions = [
@@ -28,7 +34,8 @@ const materialGroupOptions = [
 export default function ReceiptFilters({
   value,
   onChange,
-  onAdvancedFilter,
+  supplierOptions = [],
+  warehouseOptions = [],
 }: ReceiptFiltersProps) {
   return (
     <ConfigProvider
@@ -84,12 +91,42 @@ export default function ReceiptFilters({
           style={{ width: 160, maxWidth: '100%' }}
         />
 
-        <Button
-          icon={<span aria-hidden="true">⚲</span>}
-          onClick={onAdvancedFilter}
-          disabled={!onAdvancedFilter}
-        >
-          Bộ lọc
+        <Select
+          aria-label="Lọc theo nhà cung cấp"
+          placeholder="Nhà cung cấp"
+          value={value.supplier}
+          options={supplierOptions}
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          onChange={(supplier) => onChange({ ...value, supplier })}
+          style={{ width: 210, maxWidth: '100%' }}
+        />
+
+        <Select
+          aria-label="Lọc theo kho"
+          placeholder="Kho nhập"
+          value={value.warehouse}
+          options={warehouseOptions}
+          allowClear
+          onChange={(warehouse) => onChange({ ...value, warehouse })}
+          style={{ width: 150, maxWidth: '100%' }}
+        />
+
+        <DatePicker.RangePicker
+          aria-label="Lọc theo khoảng ngày chứng từ"
+          format="DD/MM/YYYY"
+          value={value.fromDate && value.toDate ? [dayjs(value.fromDate), dayjs(value.toDate)] : null}
+          onChange={(dates) => onChange({
+            ...value,
+            fromDate: dates?.[0]?.format('YYYY-MM-DD'),
+            toDate: dates?.[1]?.format('YYYY-MM-DD'),
+          })}
+          placeholder={['Từ ngày', 'Đến ngày']}
+        />
+
+        <Button onClick={() => onChange({ search: '' })}>
+          Xóa lọc
         </Button>
       </Flex>
     </ConfigProvider>

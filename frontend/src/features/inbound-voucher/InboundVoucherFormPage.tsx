@@ -28,6 +28,8 @@ import { INBOUND_PATH } from './inboundPaths';
 
 import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
+import { useAuth } from '../auth/AuthContext';
+import { recordInboundStock, syncInboundStockAfterEdit } from './inboundStockLedger';
 
 import {
   getSavedReceipts,
@@ -83,6 +85,7 @@ export default function InboundVoucherFormPage() {
   const { id } = useParams<{ id: string }>();
 
   const permissions = useReceiptPermissions();
+  const { user } = useAuth();
   const sourceReceipt = id ? getReceiptById(id) : undefined;
   const isEditMode = Boolean(id) && (sourceReceipt?.status !== 'draft' || !permissions.canCreate);
   const workingId = useRef(id ?? crypto.randomUUID());
@@ -443,7 +446,7 @@ export default function InboundVoucherFormPage() {
         materials: confirmedLot.materials,
 
         status: 'recorded',
-        confirmedBy: 'Kế toán kho',
+        confirmedBy: user?.fullName || user?.username || 'Kế toán kho',
         confirmedAt: new Date().toISOString(),
         lotCode: confirmedLot.lotCode,
         createdAt: new Date().toISOString(),
@@ -455,6 +458,8 @@ export default function InboundVoucherFormPage() {
       if (existing) {
         if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
       } else saveReceipt(next);
+
+      recordInboundStock(next);
 
       messageApi.success(
         'Xác nhận nhập kho thành công',
@@ -554,6 +559,10 @@ export default function InboundVoucherFormPage() {
           'Không thể cập nhật phiếu nhập kho',
         );
         return;
+      }
+
+      if (originalReceipt.status === 'recorded') {
+        syncInboundStockAfterEdit(originalReceipt, updatedReceipt);
       }
 
       messageApi.success(

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space, Switch, Table, Tag, message } from 'antd';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
+import { usePermission } from '../auth/AuthContext';
 import type { CatalogEntity, EntityKind } from './catalog.types';
 import { useCatalogData } from './useCatalogData';
 import { saveEntity } from './materialStorage';
@@ -12,14 +13,14 @@ const labels:Record<EntityKind,{title:string;singular:string;subtitle:string}>={
  units:{title:'Danh mục đơn vị tính',singular:'đơn vị tính',subtitle:'Chuẩn hóa đơn vị tính sử dụng khi tạo và chỉnh sửa vật tư.'},
 };
 export default function CatalogEntityPage({kind}:{kind:EntityKind}){
- const data=useCatalogData();const [form]=Form.useForm<CatalogEntity>();const [msg,context]=message.useMessage();
+ const data=useCatalogData();const canManage=usePermission('catalog:manage');const [form]=Form.useForm<CatalogEntity>();const [msg,context]=message.useMessage();
  const [search,setSearch]=useState('');const [active,setActive]=useState<boolean>();const [editing,setEditing]=useState<CatalogEntity|null>();const [detail,setDetail]=useState<CatalogEntity>();const [saving,setSaving]=useState(false);
  const label=labels[kind];const rows=data[kind];
  function edit(item:CatalogEntity|null){form.resetFields();form.setFieldsValue(item??{isActive:true});setEditing(item);}
  async function save(){try{const value=await form.validateFields();setSaving(true);saveEntity(kind,value,editing?.code);setEditing(undefined);data.reload();msg.success('Đã lưu danh mục');}catch(e){if(e instanceof Error)msg.error(e.message);}finally{setSaving(false);}}
  function close(){if(form.isFieldsTouched())Modal.confirm({title:'Bỏ thay đổi chưa lưu?',okText:'Đóng',cancelText:'Tiếp tục',onOk:()=>setEditing(undefined)});else setEditing(undefined);}
  const linkedMaterials=detail?data.materials.filter(m=>kind==='suppliers'?m.supplierCode===detail.code:kind==='warehouses'?m.warehouseCode===detail.code:m.unit===detail.code):[];
- return <section>{context}<div className="mc-head"><div><h1>{label.title}</h1><p className="mc-subtitle">{label.subtitle}</p></div><Button type="primary" className="mc-primary" icon={<PlusOutlined/>} onClick={()=>edit(null)}>Thêm {label.singular}</Button></div>
+ return <section>{context}<div className="mc-head"><div><h1>{label.title}</h1><p className="mc-subtitle">{label.subtitle}</p></div>{canManage&&<Button type="primary" className="mc-primary" icon={<PlusOutlined/>} onClick={()=>edit(null)}>Thêm {label.singular}</Button>}</div>
  {data.error&&<Alert type="error" showIcon message={data.error} action={<Button onClick={data.reload}>Thử lại</Button>} style={{marginBottom:16}}/>}
  <div className="mc-card"><div className="mc-filters"><Input allowClear className="mc-search" prefix={<SearchOutlined/>} placeholder="Tìm mã hoặc tên…" aria-label={`Tìm ${label.singular}`} value={search} onChange={e=>setSearch(e.target.value)}/>
  <Select allowClear placeholder="Trạng thái" value={active} onChange={setActive} options={[{value:true,label:'Đang sử dụng'},{value:false,label:'Ngừng sử dụng'}]}/><Button onClick={data.reload}>Làm mới</Button></div>
@@ -28,7 +29,7 @@ export default function CatalogEntityPage({kind}:{kind:EntityKind}){
  {title:'TÊN',dataIndex:'name',width:250},
  ...(kind==='suppliers'?[{title:'ĐIỆN THOẠI',dataIndex:'phone',width:140},{title:'EMAIL',dataIndex:'email',width:210}]:[{title:'GHI CHÚ',dataIndex:'note',width:220}]),
  {title:'TRẠNG THÁI',width:140,render:(_,item)=><Tag bordered={false} color={item.isActive?'success':'default'}>{item.isActive?'Đang sử dụng':'Ngừng sử dụng'}</Tag>},
- {title:'THAO TÁC',width:120,fixed:'right',render:(_,item)=><Space size={0}><Button type="link" size="small" onClick={()=>setDetail(item)}>Xem</Button><Button type="link" size="small" onClick={()=>edit(item)}>Sửa</Button></Space>},
+ {title:'THAO TÁC',width:120,fixed:'right',render:(_,item)=><Space size={0}><Button type="link" size="small" onClick={()=>setDetail(item)}>Xem</Button>{canManage&&<Button type="link" size="small" onClick={()=>edit(item)}>Sửa</Button>}</Space>},
  ]}/></div>
  <Drawer title={`${editing?'Sửa':'Thêm'} ${label.singular}`} open={editing!==undefined} onClose={close} width="min(440px, 100vw)" extra={<Button type="primary" loading={saving} onClick={save}>Lưu</Button>}>
  <Form form={form} layout="vertical" disabled={saving}>
