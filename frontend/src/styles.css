@@ -93,7 +93,16 @@ button { color: inherit; }
 .header-search kbd { padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--background); color: #8b9aaa; font-size: 9px; }
 .notification { position: relative; padding: 6px; border: 0; background: transparent; color: #567086; cursor: pointer; }
 .notification i { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border: 1.5px solid #fff; border-radius: 50%; background: var(--danger); }
+.user-menu-wrap { position: relative; }
 .user-summary { padding-left: 12px; display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--border); }
+button.user-summary { border: 0; border-left: 1px solid var(--border); background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.user-dropdown { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 230px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 12px 32px rgb(10 40 68 / 16%); }
+.user-dropdown-head { padding: 8px 10px; margin-bottom: 4px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--border); }
+.user-dropdown-head b { font-size: 12px; }
+.user-dropdown-head small { color: var(--muted); font-size: 10px; }
+.user-dropdown a, .user-dropdown button[role="menuitem"] { padding: 8px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12px; text-align: left; text-decoration: none; cursor: pointer; }
+.user-dropdown a:hover, .user-dropdown button[role="menuitem"]:hover { background: var(--light-blue); }
+.user-dropdown button[role="menuitem"].danger { color: var(--danger); }
 .user-summary > span:first-child { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 4px; background: var(--primary); color: #fff; font-size: 10px; font-weight: 700; box-shadow: inset 0 -3px var(--secondary); }
 .user-summary div { display: flex; flex-direction: column; gap: 1px; }
 .user-summary b { max-width: 170px; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
