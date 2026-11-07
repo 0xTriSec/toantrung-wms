@@ -1,14 +1,15 @@
 import { Alert, Button, Descriptions, Empty, Space, Table, Tag } from 'antd';
 import { ArrowLeftOutlined, EditOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { usePermission } from '../auth/AuthContext';
 import { useCatalogData } from './useCatalogData';
 import { CATALOG_BASE } from './CatalogLayout';
 export default function MaterialDetailPage(){
- const {code}=useParams();const data=useCatalogData();const navigate=useNavigate();const item=data.materials.find(m=>m.code===code);
+ const {code}=useParams();const data=useCatalogData();const navigate=useNavigate();const canManage=usePermission('catalog:manage');const item=data.materials.find(m=>m.code===code);
  const lots=data.lots.filter(lot=>lot.materialCode===code);
  return <section><Button className="mc-back" type="text" icon={<ArrowLeftOutlined/>} onClick={()=>navigate(CATALOG_BASE)}>Danh mục vật tư</Button>
  {data.error?<Alert type="error" showIcon message={data.error} action={<Button onClick={data.reload}>Thử lại</Button>}/>:!item?<Empty description={data.loading?'Đang tải vật tư…':'Không tìm thấy vật tư'}/>:<>
- <div className="mc-head"><div><h1>{item.name}</h1><Space><span className="mc-code">{item.code}</span><Tag color={item.isActive?'success':'default'}>{item.isActive?'Đang sử dụng':'Ngừng sử dụng'}</Tag></Space></div><Button className="mc-primary" type="primary" icon={<EditOutlined/>} onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}/edit`)}>Chỉnh sửa vật tư</Button></div>
+ <div className="mc-head"><div><h1>{item.name}</h1><Space><span className="mc-code">{item.code}</span><Tag color={item.isActive?'success':'default'}>{item.isActive?'Đang sử dụng':'Ngừng sử dụng'}</Tag></Space></div>{canManage&&<Button className="mc-primary" type="primary" icon={<EditOutlined/>} onClick={()=>navigate(`${CATALOG_BASE}/materials/${encodeURIComponent(item.code)}/edit`)}>Chỉnh sửa vật tư</Button>}</div>
  <div className="mc-card" style={{marginBottom:20}}><div className="mc-section-head"><span className="mc-section-no">01</span><div><h2>Thông tin vật tư</h2><p>Thông tin vận hành và các danh mục liên kết</p></div></div><div className="mc-form-body"><Descriptions column={{xs:1,sm:2,lg:3}} size="small" layout="vertical" items={[
  {key:'code',label:'Mã vật tư',children:item.code},{key:'category',label:'Loại / nhóm vật tư',children:item.category},{key:'unit',label:'Đơn vị tính',children:data.units.find(u=>u.code===item.unit)?.name??item.unit},
  {key:'warehouse',label:'Kho quản lý',children:data.warehouses.find(w=>w.code===item.warehouseCode)?.name??item.warehouseCode??'—'},

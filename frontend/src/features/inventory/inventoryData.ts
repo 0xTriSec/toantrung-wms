@@ -33,7 +33,7 @@ export interface StockTransaction {
   materialName?: string;
   unit?: string;
   type: 'in' | 'out';
-  operationType: 'PURCHASE_RECEIPT' | 'PROJECT_ISSUE' | 'WARRANTY_ISSUE' | 'PROJECT_RETURN' | 'CANCELLATION_REVERSAL';
+  operationType: 'PURCHASE_RECEIPT' | 'PROJECT_ISSUE' | 'WARRANTY_ISSUE' | 'PROJECT_RETURN' | 'CANCELLATION_REVERSAL' | 'RECEIPT_CANCELLATION';
   stockType: 'MATERIAL' | 'TOOL' | 'RECOVERED';
   quantity: number;
   unitPrice: number;

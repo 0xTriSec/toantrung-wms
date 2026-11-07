@@ -1,7 +1,4 @@
 .mc { --mc-blue:#0054a6; --mc-line:#d5e3ee; color:#23415e; min-width:0; }
-.mc .mc-nav {display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px;border-bottom:1px solid var(--mc-line);padding-bottom:10px;}
-.mc-nav a {padding:8px 13px;border-radius:5px;text-decoration:none;font-size:12px;color:#647b91;display:flex;align-items:center;gap:7px;}
-.mc-nav a.active {background:#e4f8ff;color:var(--mc-blue);font-weight:650;box-shadow:inset 0 -2px #04b9e6;}
 .mc .mc-head {display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;}
 .mc h1 {font-size:25px;letter-spacing:-.5px;color:#18334d;margin:0 0 6px;font-weight:700;}
 .mc .mc-subtitle {font-size:12px;color:#7d91a4;margin:0;line-height:1.6;}
@@ -43,6 +40,4 @@
  .mc .mc-footer .ant-space {display:flex;justify-content:flex-end;flex-wrap:wrap;}
  .mc .mc-form-body {padding:14px;}
  .mc .mc-section-head {align-items:flex-start;flex-wrap:wrap;}
- .mc-nav {gap:4px;}
- .mc-nav a {font-size:11px;padding:8px;}
 }
