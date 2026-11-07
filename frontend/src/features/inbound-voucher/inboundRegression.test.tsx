@@ -9,16 +9,11 @@ import InboundVoucherDetailPage from './InboundVoucherDetailPage';
 import MainLayout from '../../layouts/MainLayout';
 import InboundLayout from './InboundLayout';
 vi.mock('./ReceiptExcelImportModal',()=>({default:()=>null}));
-const auth = vi.hoisted((): { role: string; permissions: string[] } => ({
-  role: 'WAREHOUSE_ACCOUNTANT',
-  permissions: ['inbound:manage', 'journal:view'],
-}));
+const WAREHOUSE_PERMS = ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'];
+const GENERAL_PERMS = ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','journal:update','journal:cancel','history:view','stock:view','stocktake:manage','stocktake:approve','recovery:manage','ccdc:manage','costing:adjust','report:export','user:manage','ai:use'];
+const auth = vi.hoisted(() => ({ role: 'WAREHOUSE_ACCOUNTANT', permissions: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'] }));
 vi.mock('../auth/AuthContext',()=>({useAuth:()=>({user:auth})}));
-beforeEach(()=>{
-  localStorage.clear();
-  auth.role = 'WAREHOUSE_ACCOUNTANT';
-  auth.permissions = ['inbound:manage', 'journal:view'];
-});
+beforeEach(()=>{localStorage.clear(); auth.role = 'WAREHOUSE_ACCOUNTANT'; auth.permissions = [...WAREHOUSE_PERMS];});
 afterEach(()=>cleanup());
 describe('Inbound voucher độc lập',()=>{
  it('mẫu xem được, cập nhật không nhân đôi và đọc lại giữ thay đổi',()=>{
@@ -42,6 +37,12 @@ describe('Inbound voucher độc lập',()=>{
   expect(rows[0].confirmedBy).toBe('Kế toán kho');
  });
  it('ánh xạ quyền Authentication sang đúng thao tác nhập kho',()=>{
+  // Tương thích ngược theo tên vai trò cũ.
+  expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
+  // Theo bảng chuẩn (authorization-matrix.md + seed MATRIX): GENERAL_ACCOUNTANT có
+  // inbound:manage + journal:update + journal:cancel nên toàn quyền phiếu nhập.
+  expect(getReceiptPermissions('general_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
+  // Ánh xạ theo mã quyền mới.
   expect(getReceiptPermissions(['inbound:manage','journal:view'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
   expect(getReceiptPermissions(['inbound:manage','journal:view','journal:update','journal:cancel'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
  });
@@ -60,8 +61,10 @@ describe('Inbound voucher độc lập',()=>{
  });
  it('GA có đầy đủ quyền nhập kho nên tiếp tục và lưu phiếu nháp mẫu',async()=>{
   auth.role = 'GENERAL_ACCOUNTANT';
-  auth.permissions = ['inbound:manage', 'journal:view', 'journal:update', 'journal:cancel'];
+  auth.permissions = [...GENERAL_PERMS];
   render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
+  // Theo bảng chuẩn GENERAL có inbound:manage nên phiếu nháp đi luồng tiếp nhận
+  // (Lưu nháp / Xác nhận), không còn đi luồng sửa (Lưu thay đổi) như bản cũ.
   expect(screen.getByRole('button',{name:'Lưu nháp'})).toBeInTheDocument();
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu nháp'}));});
   await waitFor(()=>expect(getSavedReceipts()).toHaveLength(1));

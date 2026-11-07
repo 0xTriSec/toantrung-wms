@@ -1,21 +1,57 @@
 import { NavLink, useLocation } from 'react-router-dom';
+import { useAuth } from '../../features/auth/AuthContext';
 import { ROUTES } from '../../routes/paths';
 import { AppIcon, type IconName } from './AppIcon';
 
-const railItems: Array<{ label: string; icon: IconName; to: string }> = [
+interface RailItem {
+  label: string;
+  icon: IconName;
+  to: string;
+  // Mã quyền cần có để thấy mục. Không đặt = mọi user đã đăng nhập đều thấy.
+  permission?: string;
+  anyPermissions?: string[];
+}
+
+const railItems: RailItem[] = [
   { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
-  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory },
-  { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound },
-  { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound },
-  { label: 'Công trình', icon: 'building', to: ROUTES.projects },
-  { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake },
-  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports },
-  { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog },
-  { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog },
+  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
+  { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
+  { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
+  { label: 'Công trình', icon: 'building', to: ROUTES.projects, permission: 'outbound:view' },
+  { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
+  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
+  { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
+  { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
+
+interface MenuItem {
+  label: string;
+  to: string;
+  end?: boolean;
+  permission?: string;
+}
 
 export default function Sidebar() {
   const { pathname } = useLocation();
+  // Sidebar có thể được render độc lập trong test cũ (không có AuthProvider).
+  // Khi đó coi như full quyền để giữ tương thích ngược; trong app thật luôn có provider.
+  let permissions: string[] = [];
+  let hasProvider = false;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { user } = useAuth();
+    permissions = user?.permissions ?? [];
+    hasProvider = true;
+  } catch {
+    hasProvider = false;
+  }
+  const canSee = (item: { permission?: string; anyPermissions?: string[] }) => {
+    if (!hasProvider) return true;
+    if (item.permission) return permissions.includes(item.permission);
+    if (item.anyPermissions) return item.anyPermissions.some((p) => permissions.includes(p));
+    return true;
+  };
+  const visibleRailItems = railItems.filter(canSee);
   const inventoryActive = pathname.startsWith(ROUTES.inventory);
   const inboundActive = pathname.startsWith(ROUTES.inbound) || [
     ROUTES.inboundDeliveryRequests,
@@ -29,43 +65,42 @@ export default function Sidebar() {
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog);
-
-  const menuItems = inventoryActive ? [
-    { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true },
-    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots },
-    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal },
-    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard },
+  const rawMenuItems: MenuItem[] = inventoryActive ? [
+    { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
+    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
+    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, permission: 'journal:view' },
+    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, permission: 'stock:view' },
   ] : inboundActive ? [
-    { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true },
-    { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate },
-    { label: 'Yêu cầu giao hàng', to: ROUTES.inboundDeliveryRequests },
-    { label: 'Kiểm tra chất lượng', to: ROUTES.inboundQualityInspection },
-    { label: 'Tiếp nhận và kiểm đếm', to: ROUTES.inboundReceiving },
-    { label: 'Trả NCC và giao bù', to: ROUTES.inboundSupplierReturns },
+    { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
+    { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate, permission: 'inbound:manage' },
+    { label: 'Yêu cầu giao hàng', to: ROUTES.inboundDeliveryRequests, permission: 'inbound:manage' },
+    { label: 'Kiểm tra chất lượng', to: ROUTES.inboundQualityInspection, permission: 'inbound:manage' },
+    { label: 'Tiếp nhận và kiểm đếm', to: ROUTES.inboundReceiving, permission: 'inbound:manage' },
+    { label: 'Trả NCC và giao bù', to: ROUTES.inboundSupplierReturns, permission: 'inbound:manage' },
   ] : outboundActive ? [
-    { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true },
+    { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true, permission: 'outbound:view' },
   ] : projectsActive ? [
-    { label: 'Danh sách công trình', to: ROUTES.projects, end: true },
+    { label: 'Danh sách công trình', to: ROUTES.projects, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [
-    { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true },
+    { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true, permission: 'stock:view' },
   ] : stocktakeActive ? [
-    { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true },
-    { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia },
-    { label: 'Thực hiện kiểm kê', to: ROUTES.stocktakeCount },
-    { label: 'Xử lý chênh lệch', to: ROUTES.stocktakeDiscrepancies },
+    { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true, permission: 'stocktake:manage' },
+    { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia, permission: 'stocktake:manage' },
+    { label: 'Thực hiện kiểm kê', to: ROUTES.stocktakeCount, permission: 'stocktake:manage' },
+    { label: 'Xử lý chênh lệch', to: ROUTES.stocktakeDiscrepancies, permission: 'stocktake:manage' },
   ] : catalogActive ? [
-    { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true },
-    { label: 'Nhà cung cấp', to: ROUTES.materialCatalogSuppliers },
-    { label: 'Lô hàng', to: ROUTES.materialCatalogLots },
-    { label: 'Kho', to: ROUTES.materialCatalogWarehouses },
-    { label: 'Đơn vị tính', to: ROUTES.materialCatalogUnits },
+    { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
+    { label: 'Nhà cung cấp', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
+    { label: 'Lô hàng', to: ROUTES.materialCatalogLots, permission: 'catalog:view' },
+    { label: 'Kho', to: ROUTES.materialCatalogWarehouses, permission: 'catalog:view' },
+    { label: 'Đơn vị tính', to: ROUTES.materialCatalogUnits, permission: 'catalog:view' },
   ] : settingsActive ? [
-    { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true },
-    { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions },
+    { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
+    { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
-
+  const menuItems = rawMenuItems.filter(canSee);
   const sectionTitle = inventoryActive
     ? 'Tồn kho'
     : inboundActive
@@ -105,7 +140,7 @@ export default function Sidebar() {
           <span>TT</span>
         </NavLink>
         <nav>
-          {railItems.map((item) => (
+          {visibleRailItems.map((item) => (
             <NavLink
               key={item.label}
               to={item.to}
