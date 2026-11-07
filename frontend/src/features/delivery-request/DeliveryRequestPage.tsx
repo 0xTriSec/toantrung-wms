@@ -8,8 +8,13 @@ import { useAuth } from '../auth/AuthContext';
 import { changeRequestStatus, createRequest, readRequests, type DeliveryRequest, type RequestLine, type RequestStatus } from './deliveryRequestStorage';
 import './delivery-request.css';
 
-const statusLabels = { draft: 'Nháp', sent: 'Đã ghi nhận gửi', cancelled: 'Đã hủy' };
-const statusColors = { draft: 'default', sent: 'blue', cancelled: 'red' };
+const statusLabels = {
+  new: 'Vừa tạo',
+  delivering: 'Đang giao',
+  completed: 'Hoàn thành',
+  cancelled: 'Đã hủy',
+};
+const statusColors = { new: 'default', delivering: 'blue', completed: 'green', cancelled: 'red' };
 interface FormValues {
   supplier: string;
   requestedDate: Dayjs;
@@ -50,14 +55,18 @@ export default function DeliveryRequestPage() {
   }
   useEffect(load, []);
 
-  function update(item: DeliveryRequest, next: 'sent' | 'cancelled') {
+  function update(item: DeliveryRequest, next: 'delivering' | 'completed' | 'cancelled') {
     if (!canManage) return;
     try {
       changeRequestStatus(item, next, reason);
       setCancelling(null);
       setReason('');
       load();
-      messageApi.success(next === 'sent' ? 'Đã ghi nhận gửi yêu cầu trong dữ liệu demo.' : 'Đã hủy yêu cầu.');
+      messageApi.success(next === 'delivering'
+        ? 'Đã chuyển yêu cầu sang trạng thái đang giao.'
+        : next === 'completed'
+          ? 'Đã hoàn thành yêu cầu giao hàng.'
+          : 'Đã hủy yêu cầu.');
     } catch (cause) {
       messageApi.error(cause instanceof Error ? cause.message : 'Không lưu được thay đổi.');
     }
@@ -124,8 +133,9 @@ export default function DeliveryRequestPage() {
             { title: 'Trạng thái', render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status]}</Tag> },
             { title: 'Thao tác', width: 230, render: (_, item) => <Space wrap>
               <Button type="link" onClick={() => setSelected(item)}>Xem</Button>
-              {canManage && !error && item.status === 'draft' && <Button type="link" onClick={() => update(item, 'sent')}>Ghi nhận gửi</Button>}
-              {canManage && !error && item.status !== 'cancelled' && <Button danger type="link" onClick={() => {
+              {canManage && !error && item.status === 'new' && <Button type="link" onClick={() => update(item, 'delivering')}>Bắt đầu giao</Button>}
+              {canManage && !error && item.status === 'delivering' && <Button type="link" onClick={() => update(item, 'completed')}>Hoàn thành</Button>}
+              {canManage && !error && !['completed', 'cancelled'].includes(item.status) && <Button danger type="link" onClick={() => {
                 setReason(''); setCancelling(item);
               }}>Hủy</Button>}
             </Space> },

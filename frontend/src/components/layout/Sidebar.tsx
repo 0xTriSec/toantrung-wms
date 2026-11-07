@@ -6,7 +6,7 @@ import { AppIcon, type IconName } from './AppIcon';
 interface RailItem {
   label: string;
   icon: IconName;
-  to?: string;
+  to: string;
   // Mã quyền cần có để thấy mục. Không đặt = mọi user đã đăng nhập đều thấy.
   permission?: string;
   anyPermissions?: string[];
@@ -15,12 +15,12 @@ interface RailItem {
 const railItems: RailItem[] = [
   { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
   { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
-  { label: 'Nhập kho', icon: 'in', permission: 'inbound:manage' },
+  { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Công trình', icon: 'building', to: ROUTES.projects, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
-  { label: 'Danh mục', icon: 'layers', permission: 'catalog:view' },
+  { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
 
@@ -52,17 +52,31 @@ export default function Sidebar() {
     return true;
   };
   const visibleRailItems = railItems.filter(canSee);
-  const inventoryActive = pathname.startsWith('/inventory');
+  const inventoryActive = pathname.startsWith(ROUTES.inventory);
+  const inboundActive = pathname.startsWith(ROUTES.inbound) || [
+    ROUTES.inboundDeliveryRequests,
+    ROUTES.inboundQualityInspection,
+    ROUTES.inboundReceiving,
+    ROUTES.inboundSupplierReturns,
+  ].some((path) => pathname === path);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
   const projectsActive = pathname.startsWith(ROUTES.projects);
   const reportsActive = pathname.startsWith(ROUTES.reports);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
+  const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog);
   const rawMenuItems: MenuItem[] = inventoryActive ? [
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
     { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, permission: 'journal:view' },
     { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, permission: 'stock:view' },
+  ] : inboundActive ? [
+    { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
+    { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate, permission: 'inbound:manage' },
+    { label: 'Yêu cầu giao hàng', to: ROUTES.inboundDeliveryRequests, permission: 'inbound:manage' },
+    { label: 'Kiểm tra chất lượng', to: ROUTES.inboundQualityInspection, permission: 'inbound:manage' },
+    { label: 'Tiếp nhận và kiểm đếm', to: ROUTES.inboundReceiving, permission: 'inbound:manage' },
+    { label: 'Trả NCC và giao bù', to: ROUTES.inboundSupplierReturns, permission: 'inbound:manage' },
   ] : outboundActive ? [
     { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true, permission: 'outbound:view' },
   ] : projectsActive ? [
@@ -74,6 +88,12 @@ export default function Sidebar() {
     { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia, permission: 'stocktake:manage' },
     { label: 'Thực hiện kiểm kê', to: ROUTES.stocktakeCount, permission: 'stocktake:manage' },
     { label: 'Xử lý chênh lệch', to: ROUTES.stocktakeDiscrepancies, permission: 'stocktake:manage' },
+  ] : catalogActive ? [
+    { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
+    { label: 'Nhà cung cấp', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
+    { label: 'Lô hàng', to: ROUTES.materialCatalogLots, permission: 'catalog:view' },
+    { label: 'Kho', to: ROUTES.materialCatalogWarehouses, permission: 'catalog:view' },
+    { label: 'Đơn vị tính', to: ROUTES.materialCatalogUnits, permission: 'catalog:view' },
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
@@ -83,17 +103,35 @@ export default function Sidebar() {
   const menuItems = rawMenuItems.filter(canSee);
   const sectionTitle = inventoryActive
     ? 'Tồn kho'
-    : outboundActive
-      ? 'Xuất kho'
-      : projectsActive
-        ? 'Công trình'
-        : reportsActive
-          ? 'Báo cáo'
-          : stocktakeActive
-            ? 'Kiểm kê'
-            : settingsActive
-              ? 'Thiết lập'
-          : 'Tổng quan';
+    : inboundActive
+      ? 'Nhập kho'
+      : outboundActive
+        ? 'Xuất kho'
+        : projectsActive
+          ? 'Công trình'
+          : reportsActive
+            ? 'Báo cáo'
+            : stocktakeActive
+              ? 'Kiểm kê'
+              : catalogActive
+                ? 'Danh mục'
+                : settingsActive
+                  ? 'Thiết lập'
+                  : 'Tổng quan';
+
+  function isRailGroupActive(to: string) {
+    if (to === ROUTES.inventory) return inventoryActive;
+    if (to === ROUTES.inbound) return inboundActive;
+    if (to === ROUTES.materialCatalog) return catalogActive;
+    return false;
+  }
+
+  function isSideItemActive(to: string, routerActive: boolean) {
+    if (to === ROUTES.inventory && pathname.startsWith('/inventory/materials/')) return true;
+    if (to === ROUTES.inbound && pathname.startsWith(`${ROUTES.inbound}/`) && pathname !== ROUTES.inboundCreate) return true;
+    if (to === ROUTES.materialCatalog && (pathname === ROUTES.materialCatalogCreate || pathname.startsWith(`${ROUTES.materialCatalog}/materials/`))) return true;
+    return routerActive;
+  }
 
   return (
     <>
@@ -103,21 +141,15 @@ export default function Sidebar() {
         </NavLink>
         <nav>
           {visibleRailItems.map((item) => (
-            item.to ? (
-              <NavLink
-                key={item.label}
-                to={item.to}
-                className={({ isActive }) => (isActive || (item.to === ROUTES.inventory && inventoryActive) ? 'active' : '')}
-                title={item.label}
-                aria-label={item.label}
-              >
-                <AppIcon name={item.icon} />
-              </NavLink>
-            ) : (
-              <button key={item.label} type="button" disabled title={`${item.label} (đang phát triển)`} aria-label={`${item.label} đang phát triển`}>
-                <AppIcon name={item.icon} />
-              </button>
-            )
+            <NavLink
+              key={item.label}
+              to={item.to}
+              className={({ isActive }) => (isActive || isRailGroupActive(item.to) ? 'active' : '')}
+              title={item.label}
+              aria-label={item.label}
+            >
+              <AppIcon name={item.icon} />
+            </NavLink>
           ))}
         </nav>
         <button className="rail-help" type="button" aria-label="Trợ giúp">?</button>
@@ -135,11 +167,7 @@ export default function Sidebar() {
               key={item.to}
               to={item.to}
               end={'end' in item ? item.end : false}
-              className={({ isActive }) => (
-                isActive || (item.to === ROUTES.inventory && pathname.startsWith('/inventory/materials/'))
-                  ? 'active'
-                  : ''
-              )}
+              className={({ isActive }) => (isSideItemActive(item.to, isActive) ? 'active' : '')}
             >
               <span>{item.label}</span>
               <AppIcon name="chevron" size={14} />

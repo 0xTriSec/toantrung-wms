@@ -1,25 +1,22 @@
-# Material catalog — frontend preview
+# Material catalog — frontend
 
-Nhánh: `feature/fe-material-catalog`.
-Phạm vi: module này và route preview trong `frontend/src/routes/AppRoutes.tsx`.
-Không sửa Sidebar, Header, MainLayout, auth, module khác hoặc cấu hình chung.
+Phạm vi: module Danh mục vật tư và các danh mục liên quan trong giao diện WMS.
 
 ## Chạy
 
 Tại thư mục frontend: `npm run dev`.
-Mở `/__preview/material-catalog` theo cổng Vite hiển thị. Route chỉ bật khi development.
-MainLayout/Header/Sidebar được tái sử dụng; điều hướng riêng của Danh mục đặt trong vùng nội dung vì Sidebar không được sửa.
+Mở `/material-catalog` theo cổng Vite hiển thị. MainLayout, Header và Sidebar được tái sử dụng.
 
 ## Màn hình
 
-- `/__preview/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái/nhóm, bộ lọc kho/NCC, phân trang.
-- `/__preview/material-catalog/new`: phiếu thêm vật tư nhiều dòng. Mỗi dòng gồm mã, tên, nhóm, đơn vị tính, mã lô tham chiếu tùy chọn, tình trạng, ghi chú và trạng thái sử dụng. Thông tin kho/NCC/SPCT/hợp đồng dùng chung cho phiếu.
-- `/__preview/material-catalog/materials/:code`: thông tin vật tư, lịch sử các lô.
-- `/__preview/material-catalog/materials/:code/edit`: sửa vật tư. Mã được giữ nguyên để bảo toàn tham chiếu.
-- `/__preview/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng/kích hoạt NCC.
-- `/__preview/material-catalog/warehouses`: danh mục kho.
-- `/__preview/material-catalog/units`: danh mục đơn vị tính.
-- `/__preview/material-catalog/lots`: tra lô theo vật tư/kho; chọn vật tư để xem lịch sử.
+- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái/nhóm, bộ lọc kho/NCC, phân trang.
+- `/material-catalog/new`: phiếu thêm vật tư nhiều dòng. Mỗi dòng gồm mã, tên, nhóm, đơn vị tính, mã lô tham chiếu tùy chọn, tình trạng, ghi chú và trạng thái sử dụng. Thông tin kho/NCC/SPCT/hợp đồng dùng chung cho phiếu.
+- `/material-catalog/materials/:code`: thông tin vật tư, lịch sử các lô.
+- `/material-catalog/materials/:code/edit`: sửa vật tư. Mã được giữ nguyên để bảo toàn tham chiếu.
+- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng/kích hoạt NCC.
+- `/material-catalog/warehouses`: danh mục kho.
+- `/material-catalog/units`: danh mục đơn vị tính.
+- `/material-catalog/lots`: tra lô theo vật tư/kho; chọn vật tư để xem lịch sử.
 
 ## Dữ liệu và quy tắc
 
@@ -48,5 +45,4 @@ Các dữ liệu trong catalog.mock.ts là ví dụ demo, không phải dữ li�
 
 - `npm run build`: PASS, còn cảnh báo bundle lớn hơn 500 kB.
 - `vitest run src/features/material-catalog/materialStorage.test.ts`: 9/9 PASS.
-- Chưa xác nhận trực quan trên trình duyệt: quyền mở URL preview cho công cụ chưa được cấp. Cần người dùng tự kiểm tra UI/responsive theo checklist trên.
-- Chưa commit/push; chưa tuyên bố nghiệm thu DONE.
+- Cần QA kiểm tra trực quan UI/responsive theo checklist trên trước khi nghiệm thu.

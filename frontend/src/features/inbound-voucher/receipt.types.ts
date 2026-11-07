@@ -8,6 +8,7 @@ export interface GoodsReceipt {
   id: string;
   documentNumber: string;
   documentDate: string;
+  documentDateIso: string;
   inboundParty: string;
   materialCode: string;
   materialName: string;

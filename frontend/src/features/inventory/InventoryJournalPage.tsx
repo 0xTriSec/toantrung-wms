@@ -13,6 +13,7 @@ const operationLabels: Record<StockTransaction['operationType'], string> = {
   WARRANTY_ISSUE: 'Xuất gửi bảo hành',
   PROJECT_RETURN: 'Nhập hàng trả từ công trình',
   CANCELLATION_REVERSAL: 'Hoàn tồn do hủy phiếu xuất',
+  RECEIPT_CANCELLATION: 'Đảo tồn do hủy phiếu nhập',
 };
 
 interface JournalRecord {

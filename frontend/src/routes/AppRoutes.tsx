@@ -41,16 +41,6 @@ import InboundVoucherListPage from '../features/inbound-voucher/InboundVoucherLi
 import InboundVoucherFormPage from '../features/inbound-voucher/InboundVoucherFormPage';
 import InboundVoucherDetailPage from '../features/inbound-voucher/InboundVoucherDetailPage';
 import InboundLayout from '../features/inbound-voucher/InboundLayout';
-import { INBOUND_PATH } from '../features/inbound-voucher/inboundPaths';
-
-const inboundRoutes = (
-  <>
-    <Route index element={<InboundVoucherListPage />} />
-    <Route path="create" element={<InboundVoucherFormPage />} />
-    <Route path=":id" element={<InboundVoucherDetailPage />} />
-    <Route path=":id/edit" element={<InboundVoucherFormPage />} />
-  </>
-);
 
 const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
 const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
@@ -110,14 +100,17 @@ export function AppRoutes() {
       />
       <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
-        <Route path={INBOUND_PATH} element={<RequirePermission code="inbound:manage"><InboundLayout /></RequirePermission>}>
-          {inboundRoutes}
+        <Route element={<RequirePermission code="inbound:manage"><InboundLayout /></RequirePermission>}>
+          <Route path={ROUTES.inbound} element={<InboundVoucherListPage />} />
+          <Route path={ROUTES.inboundCreate} element={<InboundVoucherFormPage />} />
+          <Route path={`${ROUTES.inbound}/:id`} element={<InboundVoucherDetailPage />} />
+          <Route path={`${ROUTES.inbound}/:id/edit`} element={<InboundVoucherFormPage />} />
+          <Route path={ROUTES.inboundReceiving} element={<GoodsReceivingPage />} />
+          <Route path={ROUTES.inboundQualityInspection} element={<QualityInspectionPage />} />
+          <Route path={ROUTES.inboundSupplierReturns} element={<SupplierReturnPage />} />
+          <Route path={ROUTES.inboundDeliveryRequests} element={<DeliveryRequestPage />} />
         </Route>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
-        <Route path="/goods-receipt/receiving" element={<RequirePermission code="inbound:manage"><GoodsReceivingPage /></RequirePermission>} />
-        <Route path="/quality-inspection" element={<RequirePermission code="inbound:manage"><QualityInspectionPage /></RequirePermission>} />
-        <Route path="/supplier-return" element={<RequirePermission code="inbound:manage"><SupplierReturnPage /></RequirePermission>} />
-        <Route path="/delivery-request" element={<RequirePermission code="inbound:manage"><DeliveryRequestPage /></RequirePermission>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
@@ -133,7 +126,7 @@ export function AppRoutes() {
         <Route path={`${ROUTES.stocktake}/*`} element={<RequirePermission code="stocktake:manage"><Stocktake /></RequirePermission>} />
 
 
-        <Route path="/material-catalog" element={<RequirePermission code="catalog:view"><CatalogLayout /></RequirePermission>}>
+        <Route path={ROUTES.materialCatalog} element={<RequirePermission code="catalog:view"><CatalogLayout /></RequirePermission>}>
           <Route index element={<MaterialCatalogPage />} />
           <Route path="new" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
           <Route path="materials/:code/edit" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
