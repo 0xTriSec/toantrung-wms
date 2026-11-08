@@ -106,7 +106,7 @@ describe('StocktakeService', () => {
     });
     expect(data.details.create[0].isCounted).toBe(false);
     expect(data.details.create[0].systemQuantity.toFixed(3)).toBe('10.100');
-    expect(data.details.create[0]).not.toHaveProperty('discrepancyQuantity');
+    expect(data.details.create[0].discrepancyQuantity).toBeNull();
     expect(result.lines[0]).toMatchObject({
       isCounted: false,
       actualQuantity: null,
@@ -133,8 +133,10 @@ describe('StocktakeService', () => {
         discrepancyQuantity,
       });
       expect(
-        f.tx.stockTakeDetail.update.mock.calls[0][0].data,
-      ).not.toHaveProperty('discrepancyQuantity');
+        f.tx.stockTakeDetail.update.mock.calls[0][0].data.discrepancyQuantity.toFixed(
+          3,
+        ),
+      ).toBe(discrepancyQuantity);
       expect(
         f.tx.stockTakeDetail.update.mock.calls[0][0].data.discrepancyReason,
       ).toBe('Test explanation');

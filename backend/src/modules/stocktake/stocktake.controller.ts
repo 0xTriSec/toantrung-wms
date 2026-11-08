@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  HttpCode,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -84,5 +85,27 @@ export class StocktakeController {
     @Body() dto: RecordStocktakeCountsDto,
   ) {
     return this.service.recordCounts(actor, id, dto);
+  }
+  @Post(':id/submit')
+  @HttpCode(200)
+  @RequirePermissions('stocktake:manage')
+  @ApiOperation({
+    summary: 'Gửi kết quả kiểm kê để xem xét, không điều chỉnh tồn',
+  })
+  submit(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.service.submit(actor, id);
+  }
+  @Post(':id/approve')
+  @HttpCode(200)
+  @RequirePermissions('stocktake:approve')
+  @ApiOperation({ summary: 'Duyệt kết quả kiểm kê, không tự điều chỉnh tồn' })
+  approve(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.service.approve(actor, id);
   }
 }
