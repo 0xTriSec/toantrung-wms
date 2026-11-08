@@ -1,40 +1,76 @@
-> Cập nhật: đã đăng ký trong AppModule bằng `.unconfigured()` theo yêu cầu mới của người dùng. Không có adapter giả. API đọc được khai báo với guard hiện có; thao tác ghi trả 503 cho tới khi nối adapter thật. Chưa chạy ứng dụng chính với PostgreSQL. Các ghi chú chưa đăng ký bên dưới là lịch sử kế hoạch và được thay thế bởi cập nhật này.
+# Stocktaking API
 
-# Stocktaking (chưa đăng ký vào AppModule)
+## Trạng thái thực tế
 
-| Method | Path (sau `/api/v1`) | Quyền |
+Module đã có source và unit/contract/DI tests. Nhánh PR #42 chưa đăng ký vào AppModule và chưa có catalog adapter production. Commit AppModule 3029a28 ở nhánh cũ chỉ dùng unconfigured(), không thuộc PR này. Chưa kiểm chứng luồng nghiệp vụ PostgreSQL/JWT thật.
+
+unconfigured() không cung cấp adapter giả; các endpoint ghi trả 503 STOCKTAKE_ADAPTERS_UNAVAILABLE. Chỉ dùng registerAsync khi có adapter thật phù hợp contract.
+
+## HTTP contract
+
+Prefix `/api/v1`.
+
+| Method | Path | Permission |
 |---|---|---|
-| POST | `/stocktakes` | `stocktake:manage` |
-| GET | `/stocktakes?page=1&pageSize=20` | `stocktake:manage` |
-| GET | `/stocktakes/:id` | `stocktake:manage` |
-| PATCH | `/stocktakes/:id/counts` | `stocktake:manage` |
+| POST | /stocktakes | stocktake:manage |
+| GET | /stocktakes | stocktake:manage |
+| GET | /stocktakes/:id | stocktake:manage |
+| PATCH | /stocktakes/:id/counts | stocktake:manage |
 
-Tạo: `{ warehouseId, stockTakeNumber, stockTakePeriod, stockTakeDate: 'YYYY-MM-DD', note?, lines: [{ materialCode, batchId? }] }`. Mỗi cặp vật tư/lô chỉ xuất hiện một lần. Người tạo lấy từ AuthUser; số phiếu do người dùng nhập, DB unique bảo vệ cạnh tranh. Kho, vật tư và lô kiểm tra qua adapter của catalog owner.
+Tạo nhận `{ warehouseId, stockTakeNumber, stockTakePeriod, stockTakeDate: 'YYYY-MM-DD', note?, lines: [{ materialCode, batchId? }] }`. Không trùng cặp vật tư/lô. Số phiếu unique; actor lấy từ CurrentUser, trạng thái IN_PROGRESS do server đặt.
 
-Snapshot là tồn hiện tại **tại transaction tạo đợt**, với RepeatableRead và `InventoryCoreService.getBalance`, không phải tồn lịch sử tại stockTakeDate. Không nhận systemQuantity từ client và không chụp lại tồn khi nhập thực kiểm. stockTakeDate chỉ là ngày nghiệp vụ; thiếu snapshot timestamp riêng, cần DB Owner xác nhận nếu cần lưu thời điểm chính xác.
+Snapshot tồn hiện tại được đọc qua Core.getBalance trong một transaction RepeatableRead tại lúc tạo đợt. stockTakeDate chỉ là ngày nghiệp vụ, không phải historical lookup; thiếu timestamp snapshot riêng nếu nghiệp vụ cần lưu thời điểm chính xác.
 
-Nhập thực kiểm: `{ lines: [{ detailId, actualQuantity: '0.000', discrepancyReason? }] }`. Mỗi detail phải thuộc đợt hiện tại, chưa đếm và đợt phải ở IN_PROGRESS. Toàn bộ batch được validate trước khi ghi; transaction giữ khóa hàng đợt. Lần đếm đầu tiên được ghi; recount bị chặn để tránh sửa giao dịch khi chưa có contract audit. Cần owner cung cấp audit actor/time cho từng lần kiểm đếm trước khi mở chỉnh sửa. Chưa có workflow chuyển trạng thái/submit/approve đã chốt nên chỉ tạo và giữ IN_PROGRESS.
+Nhập đếm nhận `{ lines: [{ detailId, actualQuantity, discrepancyReason? }] }`. Số lượng là chuỗi Decimal(18,3) không âm; detail phải thuộc đợt, chưa đếm, trạng thái IN_PROGRESS. Validate toàn bộ batch trước khi ghi và khóa hàng đợt trong transaction. Chặn recount khi chưa có contract audit sửa dữ liệu.
 
-Response chi tiết gồm header và `lines: [{ id, materialCode, batchId, systemQuantity, isCounted, actualQuantity, discrepancyQuantity, discrepancyReason }]`; danh sách bọc `{ items, total, page, pageSize }`. Số lượng trả chuỗi 3 chữ số lẻ. Chưa đếm: actualQuantity/discrepancyQuantity là null dù cột actual_quantity phải lưu placeholder 0; đã đếm 0: isCounted=true và actualQuantity='0.000'. Không được dùng tổng actual_quantity thô mà bỏ qua is_counted.
+Danh sách trả `{ items, total, page, pageSize }`; chi tiết trả header và lines. Chưa đếm: isCounted=false, response actualQuantity/discrepancyQuantity=null (DB actualQuantity phải lưu placeholder 0). Đếm bằng 0: isCounted=true và actualQuantity='0.000'. Chênh lệch response = actualQuantity - systemQuantity bằng Prisma.Decimal.
 
-## Bất nhất DB cần owner xác nhận
+## discrepancyQuantity — cần DB Owner quyết định
 
-`schema.prisma` gắn `@default(dbgenerated())` và chú thích GENERATED ALWAYS AS cho discrepancyQuantity, nhưng migration `20261103040000_stocktake_and_inventory` tạo cột DECIMAL(18,3) thường, nullable, không công thức/trigger. Không có migration sau đó giải quyết. Code **không ghi/không tin cột này**, tính bằng Prisma.Decimal `actualQuantity - systemQuantity` khi serialize, và trả null khi chưa đếm. Vì vậy cột DB có thể vẫn null/stale nếu báo cáo khác đọc trực tiếp; DB Owner cần thống nhất thiết kế và tạo migration riêng nếu muốn persisted/generated. Chưa áp dụng thay đổi DB nào; phần ghi nhận/đối chiếu qua API không cần đổi schema.
+Schema khai báo optional Decimal(18,3), @default(dbgenerated()) và chú thích GENERATED ALWAYS AS. Migration 20261103040000 tạo ordinary nullable DECIMAL(18,3), không có công thức hoặc trigger; chưa có migration sau đó giải quyết.
 
-## Tích hợp cần Lead thực hiện (chưa áp dụng)
+Code hiện không ghi/không tin cột DB này; response tự tính. Vì vậy báo cáo đọc trực tiếp discrepancy_quantity có thể nhận null/giá trị cũ. Không được coi persistence của chênh lệch đã hoàn thiện.
 
-Trong `backend/src/app.module.ts`, import StocktakeModule và module cung cấp catalog adapter, rồi thêm:
+Hai phương án cần owner phê duyệt MỘT:
+
+1. **DB generated STORED:** CASE WHEN is_counted THEN actual_quantity - system_quantity ELSE NULL END. Ứng dụng không ghi cột này. DB Owner thiết kế migration phù hợp PostgreSQL 16 để đổi cột thường, kiểm tra phụ thuộc view/index, khóa bảng, dữ liệu cũ và dải Decimal. Test trên bản sao được phép trước khi triển khai.
+2. **Ứng dụng quản lý cột thường:** bỏ dbgenerated/chú thích generated trong schema; service ghi actualQuantity/isCounted/discrepancyQuantity cùng transaction và NULL khi chưa đếm. Owner chốt backfill giá trị cũ và trách nhiệm mọi writer.
+
+Chưa tự chọn phương án, chưa sửa schema/migration và chưa chạy backfill. Cả hai phương án không được điều chỉnh Inventory.
+
+## Adapter và AppModule
+
+StocktakeCatalogPort thuộc module này, gồm validateWarehouse và validateLine trong transaction được truyền vào. Cần owner cung cấp public contract kiểm tra kho, vật tư active, lô đúng vật tư. Module không import Outbound và không dùng Prisma model nội bộ của owner.
+
+Mẫu đăng ký CHƯA áp dụng; OwnerAdaptersModule/OwnerCatalogAdapter chỉ là placeholder chưa tồn tại:
 
 ```ts
 StocktakeModule.registerAsync({
-  imports: [ApprovedBusinessAdaptersModule],
-  inject: [WarehouseCatalogAdapter],
+  imports: [OwnerAdaptersModule],
+  inject: [OwnerCatalogAdapter],
   useFactory: (catalog) => ({ catalog }),
-}),
+})
 ```
 
-Tên adapter minh họa chưa tồn tại. Contract dùng các hàm transaction-aware validateWarehouse/validateLine trong stocktake.ports.ts, không truy vấn Prisma model danh mục trực tiếp. Stocktake sở hữu validation.ts, stocktake-query.dto.ts và StocktakeCatalogPort riêng; không import Outbound Voucher và có thể build/test độc lập.
+AppModule của PR này chỉ thêm Stocktake. Sau PR kia merge, fetch/rebase develop trước khi thêm hunk tích hợp để không ghi đè module đã được merge.
 
-**Không có bất kỳ thao tác điều chỉnh Inventory hay ghi InventoryTransaction nào.** `stocktake:approve` chưa gắn endpoint vì thiếu workflow, audit, và contract điều chỉnh đã được xác nhận. Quyền approve riêng không thay thế manage. Việc owner có phê duyệt chênh lệch sau này cũng không được tự động biến thành điều chỉnh tồn nếu chưa có contract.
+## Audit, trạng thái và tồn kho
 
-Tests dùng mock, không kết nối DB. Cần integration test được cho phép để xác minh snapshot nhiều dòng và transaction/constraint PostgreSQL thật. Không chạy migration, db push, integration test hoặc ghi DB dùng chung.
+stockTakerId hiện lưu người tạo đợt, không thay thế audit actor/time của từng lần nhập đếm. Chưa có workflow chuyển trạng thái/gửi duyệt/duyệt được xác nhận; chưa mở endpoint stocktake:approve. Chưa triển khai sửa kết quả đã đếm.
+
+Không có thao tác cập nhật Inventory hoặc ghi InventoryTransaction ở tạo đợt/nhập đếm/tính chênh lệch. Không tự điều chỉnh tồn kể cả khi bổ sung duyệt sau này mà chưa có contract.
+
+## Chạy kiểm tra
+
+Với Node/npm, backend dependencies và Prisma Client đã chuẩn bị:
+
+```sh
+cd backend
+npm run build
+npx tsc --noEmit --incremental false
+npx eslint 'src/modules/stocktake/**/*.ts'
+npm test -- --runInBand --runTestsByPath src/modules/stocktake/stocktake.service.spec.ts src/modules/stocktake/http-contract.spec.ts src/modules/stocktake/module-composition.spec.ts
+npm test -- --runInBand
+```
+
+Test hiện dùng Prisma/Core/catalog doubles, không thay thế E2E. Khi có DB test được cấp quyền và đủ AppModule/adapter/schema decision, cần kiểm thử HTTP/JWT thật, lưu snapshot/actual/difference, zero/uncounted, audit/state và xác minh Inventory không thay đổi. Chưa có DB test được xác nhận thì báo BLOCKED, không chạy seed/migration tùy ý.
