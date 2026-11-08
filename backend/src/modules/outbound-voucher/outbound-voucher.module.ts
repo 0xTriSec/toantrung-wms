@@ -1,0 +1,66 @@
+import {
+  type DynamicModule,
+  Module,
+  type ModuleMetadata,
+} from '@nestjs/common';
+import { PrismaModule } from '../../common/prisma.module';
+import { InventoryCoreModule } from '../inventory-core';
+import {
+  OUTBOUND_ADAPTERS,
+  type OutboundAdapters,
+} from './outbound-voucher.ports';
+import { OutboundVoucherController } from './outbound-voucher.controller';
+import { OutboundVoucherService } from './outbound-voucher.service';
+
+@Module({})
+export class OutboundVoucherModule {
+  /** Read endpoints only; writes fail explicitly until real adapters are supplied. */
+  static unconfigured(): DynamicModule {
+    return {
+      module: OutboundVoucherModule,
+      imports: [PrismaModule, InventoryCoreModule],
+      controllers: [OutboundVoucherController],
+      providers: [OutboundVoucherService],
+      exports: [OutboundVoucherService],
+    };
+  }
+
+  static registerAsync(options: {
+    imports?: ModuleMetadata['imports'];
+    inject?: any[];
+    useFactory: (
+      ...dependencies: any[]
+    ) => OutboundAdapters | Promise<OutboundAdapters>;
+  }): DynamicModule {
+    return {
+      module: OutboundVoucherModule,
+      imports: [PrismaModule, InventoryCoreModule, ...(options.imports ?? [])],
+      controllers: [OutboundVoucherController],
+      providers: [
+        OutboundVoucherService,
+        {
+          provide: OUTBOUND_ADAPTERS,
+          inject: options.inject ?? [],
+          useFactory: async (...dependencies: any[]) => {
+            const adapters = await options.useFactory(...dependencies);
+            if (
+              !adapters?.catalog ||
+              ['validateWarehouse', 'validateLine', 'validateProject'].some(
+                (name) =>
+                  typeof adapters.catalog[
+                    name as keyof typeof adapters.catalog
+                  ] !== 'function',
+              )
+            ) {
+              throw new Error(
+                'Outbound requires a transaction-aware catalog adapter',
+              );
+            }
+            return adapters;
+          },
+        },
+      ],
+      exports: [OutboundVoucherService],
+    };
+  }
+}
