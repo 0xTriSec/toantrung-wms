@@ -75,6 +75,8 @@ export class RecordStocktakeCountsDto {
 }
 
 export class StocktakeLineResponseDto {
+  @ApiProperty({type:String,nullable:true}) countedById!: string | null;
+  @ApiProperty({type:String,format:"date-time",nullable:true}) countedAt!: Date | null;
   @ApiProperty() id!: string;
   @ApiProperty() materialCode!: string;
   @ApiProperty({ type: String, nullable: true }) batchId!: string | null;
@@ -87,6 +89,8 @@ export class StocktakeLineResponseDto {
     string | null;
 }
 export class StocktakeResponseDto {
+  @ApiProperty({type:String,nullable:true}) approvedById!: string | null;
+  @ApiProperty({type:String,format:"date-time",nullable:true}) approvedAt!: Date | null;
   @ApiProperty() id!: string;
   @ApiProperty() stockTakeNumber!: string;
   @ApiProperty() warehouseId!: string;

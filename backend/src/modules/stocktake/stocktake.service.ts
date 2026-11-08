@@ -87,6 +87,7 @@ export class StocktakeService {
               systemQuantity,
               actualQuantity: new Prisma.Decimal(0),
               isCounted: false,
+              discrepancyQuantity: null,
             });
           }
           const document = await tx.stockTakeNote.create({
@@ -185,8 +186,12 @@ export class StocktakeService {
             data: {
               actualQuantity: quantity(line.actualQuantity, true),
               isCounted: true,
+              countedById: actor.id,
+              countedAt: new Date(),
               discrepancyReason: line.discrepancyReason?.trim() || null,
-              // Never write discrepancyQuantity: schema/migration disagree on generation.
+              discrepancyQuantity: quantity(line.actualQuantity, true).minus(
+                byId.get(line.detailId)!.systemQuantity,
+              ),
             },
           });
         }
@@ -200,6 +205,74 @@ export class StocktakeService {
     );
   }
 
+  async submit(actor: AuthUser, id: string) {
+    authorize(actor, 'stocktake:manage');
+    this.configured();
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM stock_take_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const doc = await tx.stockTakeNote.findUnique({
+          where: { id },
+          include: { details: true },
+        });
+        if (!doc) missing('STOCKTAKE_NOT_FOUND');
+        if (doc.status !== 'IN_PROGRESS')
+          fail(
+            'STOCKTAKE_NOT_EDITABLE',
+            'Đợt kiểm kê không còn ở bước nhập liệu',
+          );
+        if (!doc.details.length || doc.details.some((line) => !line.isCounted))
+          fail('STOCKTAKE_INCOMPLETE', 'Cần kiểm đếm toàn bộ vật tư');
+        if (
+          doc.details.some(
+            (line) =>
+              !line.actualQuantity.equals(line.systemQuantity) &&
+              !line.discrepancyReason?.trim(),
+          )
+        )
+          fail('DISCREPANCY_REASON_REQUIRED', 'Cần lý do cho từng chênh lệch');
+        return this.response(
+          await tx.stockTakeNote.update({
+            where: { id },
+            data: { status: 'PENDING_APPROVAL' },
+            include: { details: true },
+          }),
+        );
+      }),
+    );
+  }
+  async approve(actor: AuthUser, id: string) {
+    authorize(actor, 'stocktake:approve');
+    this.configured();
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM stock_take_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const doc = await tx.stockTakeNote.findUnique({
+          where: { id },
+          include: { details: true },
+        });
+        if (!doc) missing('STOCKTAKE_NOT_FOUND');
+        if (doc.status !== 'PENDING_APPROVAL')
+          fail('STOCKTAKE_NOT_PENDING', 'Đợt kiểm kê chưa gửi duyệt');
+        return this.response(
+          await tx.stockTakeNote.update({
+            where: { id },
+            data: {
+              status: 'APPROVED',
+              approvedById: actor.id,
+              approvedAt: new Date(),
+            },
+            include: { details: true },
+          }),
+        );
+      }),
+    );
+  }
+
   private response(document: Document) {
     return {
       id: document.id,
@@ -209,6 +282,7 @@ export class StocktakeService {
       stockTakeDate: document.stockTakeDate,
       stockTakerId: document.stockTakerId,
       status: document.status,
+      approvedById: document.approvedById, approvedAt: document.approvedAt,
       note: document.note,
       lines: document.details.map((line) => ({
         id: line.id,
@@ -221,6 +295,8 @@ export class StocktakeService {
           ? line.actualQuantity.minus(line.systemQuantity).toFixed(3)
           : null,
         discrepancyReason: line.discrepancyReason,
+        countedById: line.countedById ?? null,
+        countedAt: line.countedAt ?? null,
       })),
     };
   }
