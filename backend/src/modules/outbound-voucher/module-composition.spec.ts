@@ -15,6 +15,28 @@ const catalog = {
 };
 
 describe('OutboundVoucher module composition without a database', () => {
+  it.each([
+    { salesReadScope: async () => ({}) },
+    { canConfirm: true },
+    { canConfirm: async () => true, salesReadScope: true },
+  ])(
+    'rejects malformed policy adapter before application startup: %p',
+    async (policy) => {
+      await expect(
+        Test.createTestingModule({
+          imports: [
+            OutboundVoucherModule.registerAsync({
+              useFactory: () => ({ catalog, policy: policy as any }),
+            }),
+          ],
+        })
+          .overrideProvider(PrismaService)
+          .useValue({})
+          .compile(),
+      ).rejects.toThrow('Outbound policy requires canConfirm');
+    },
+  );
+
   it('registers unconfigured module without fake adapters; reads work and writes fail before DB access', async () => {
     const tx = {
       goodsIssueNote: {

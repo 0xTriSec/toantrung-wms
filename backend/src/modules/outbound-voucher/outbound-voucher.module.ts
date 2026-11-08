@@ -56,6 +56,17 @@ export class OutboundVoucherModule {
                 'Outbound requires a transaction-aware catalog adapter',
               );
             }
+            if (
+              adapters.policy !== undefined &&
+              (!adapters.policy ||
+                typeof adapters.policy.canConfirm !== 'function' ||
+                (adapters.policy.salesReadScope !== undefined &&
+                  typeof adapters.policy.salesReadScope !== 'function'))
+            ) {
+              throw new Error(
+                'Outbound policy requires canConfirm and an optional callable salesReadScope',
+              );
+            }
             return adapters;
           },
         },
