@@ -1,27 +1,15 @@
-# Trạng thái bàn giao Outbound Voucher
+# Bàn giao Outbound Voucher
 
-Tài liệu này phản ánh phần source của PR #41; không khẳng định đã hoàn thành tích hợp production.
+Nhánh feature/be-outbound-voucher, PR #41. Nội dung kỹ thuật mới được thực hiện theo quyền người dùng cho phép hoàn thiện tích hợp.
 
-## Đã có
+- AppModule registerAsync với catalog adapter và approval policy thật.
+- Registry người nhận, issueDate và digest approval được bổ sung bằng migration additive.
+- API Giám đốc duyệt trong hệ thống; phiếu phải có context hợp đồng/người nhận trước confirm. Các luồng không hợp đồng/import approval ngoài chưa mở.
+- Advisory lock Core dùng executeRaw thay queryRaw; regression được kiểm tra qua E2E thật, replay, rollback, thiếu tồn và cạnh tranh.
+- Kết quả local: build/typecheck/lint PASS; 47/47 test module, 160/160 unit toàn backend, 110/110 E2E toàn backend (8 test E2E Outbound).
+- Migration chỉ được chạy trên DB TV4 test riêng. Production/shared DB chưa bị thay đổi.
+- Nhánh cũ và commit AppModule 3029a28 được giữ nguyên để đối chiếu; không xóa trước khi hai PR con merge.
 
-- Controller, DTO/Swagger, service và contract adapter.
-- Tạo nháp, danh sách/chi tiết, xác nhận có điều kiện trong transaction chung với Inventory Core.
-- Validation, phân quyền hiện có, row lock và stable movement keys.
-- Unit/contract/DI tests độc lập với Stocktake. Kết quả chạy mới được ghi trong mô tả PR; không dùng đường dẫn máy cá nhân làm hướng dẫn chung.
+PR chứa phần tích hợp dùng chung cần thiết (AppModule/Core/schema/migration/E2E discovery), vì vậy không còn chỉ 11 file module như snapshot ban đầu. Mỗi PR vẫn chỉ phục vụ một chức năng; reviewer cần kiểm tra phần dùng chung. Hai PR đều sửa AppModule/schema ở các hunk khác nhau. Sau PR đầu merge, cập nhật develop và chạy lại các checks trên PR còn lại.
 
-## Chưa hoàn thành
-
-- Catalog/policy adapter production và nguồn xác minh người nhận/phê duyệt.
-- AppModule registerAsync với adapter thật.
-- E2E PostgreSQL/JWT cho chức năng Xuất kho, concurrency và rollback thật.
-- Issue/reviewer và quyết định BA về trạng thái/ngày chứng từ/phê duyệt/phạm vi Sales.
-
-Chi tiết endpoint, dependency và phương án tích hợp ở README.md. Không đưa placeholder adapter vào runtime.
-
-## Điều kiện Ready
-
-Build/typecheck/lint/unit test PASS chưa đủ. Chỉ Ready khi có adapter thật, AppModule hợp lệ, PostgreSQL/JWT E2E của task PASS và CI của head cuối PASS. Không tự approve/merge/đánh dấu Done.
-
-## Bảo toàn lịch sử
-
-Nhánh cũ feature/be-outbound-stocktake và commit AppModule 3029a28 giữ nguyên. PR #40 đã đóng sau khi tách thành #41/#42; không xóa nhánh cũ trước khi hai PR con merge. Việc sửa email/rebase chỉ áp dụng commit của người phụ trách, có backup và lease kiểm tra remote, không force push thiếu kiểm soát.
+Đây là đề nghị review, không phải thông báo đã được approve/merge hoặc nghiệm thu nghiệp vụ. Chi tiết API và các giới hạn ở README.md.

@@ -9,6 +9,7 @@ import { OutboundVoucherController } from './outbound-voucher.controller';
 
 // Test doubles only; no runtime adapter or database connection.
 const catalog = {
+  validateRecipient: jest.fn().mockResolvedValue(undefined),
   validateWarehouse: jest.fn(),
   validateLine: jest.fn(),
   validateProject: jest.fn(),
@@ -69,6 +70,8 @@ describe('OutboundVoucher module composition without a database', () => {
       await expect(
         service.create(actor, {
           warehouseId,
+          recipientId: warehouseId,
+          issueDate: '2026-11-08',
           lines: [{ materialCode: 'TEST-M', quantity: '1' }],
         }),
       ).rejects.toMatchObject({

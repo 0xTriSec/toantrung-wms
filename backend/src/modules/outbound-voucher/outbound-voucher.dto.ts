@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsInt,
   IsOptional,
   IsString,
@@ -37,6 +38,11 @@ export class VoucherLineDto {
 }
 
 export class CreateOutboundVoucherDto {
+  @ApiProperty() @IsUUID('4') recipientId!: string;
+  @ApiProperty({ example: '2026-11-08' })
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  issueDate!: string;
   @ApiProperty() @IsUUID('4') warehouseId!: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') projectId?: string;
   @ApiProperty({ type: [VoucherLineDto] })
@@ -70,6 +76,8 @@ export class OutboundLineResponseDto {
   @ApiProperty({ type: String, example: '1.250' }) quantity!: string;
 }
 export class OutboundVoucherResponseDto {
+  @ApiProperty({type:String,nullable:true}) recipientId!: string | null;
+  @ApiProperty({type:String,format:"date",nullable:true}) issueDate!: Date | null;
   @ApiProperty() id!: string;
   @ApiProperty({ type: String, nullable: true }) issueNumber!: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: Date;
@@ -89,4 +97,9 @@ export class OutboundVoucherPageDto {
   @ApiProperty() total!: number;
   @ApiProperty() page!: number;
   @ApiProperty() pageSize!: number;
+}
+
+export class CreateRecipientDto {
+  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(50) code!: string;
+  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(200) name!: string;
 }

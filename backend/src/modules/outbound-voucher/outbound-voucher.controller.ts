@@ -23,6 +23,7 @@ import {
 import { RequirePermissions } from '../../common/require-permissions.decorator';
 import {
   CreateOutboundVoucherDto,
+  CreateRecipientDto,
   OutboundVoucherPageDto,
   OutboundVoucherResponseDto,
   VoucherQueryDto,
@@ -65,6 +66,37 @@ export class OutboundVoucherController {
   list(@CurrentUser() actor: AuthUser, @Query() query: VoucherQueryDto) {
     return this.service.list(actor, query);
   }
+  @Post('recipients')
+  @RequirePermissions('catalog:manage')
+  @ApiOperation({ summary: 'Đăng ký đối tượng nhận' })
+  createRecipient(
+    @CurrentUser() actor: AuthUser,
+    @Body() dto: CreateRecipientDto,
+  ) {
+    return this.service.createRecipient(actor, dto);
+  }
+  @Get('recipients')
+  @RequirePermissions('catalog:view')
+  @ApiOperation({ summary: 'Danh mục đối tượng nhận' })
+  listRecipients(
+    @CurrentUser() actor: AuthUser,
+    @Query() query: VoucherQueryDto,
+  ) {
+    return this.service.listRecipients(actor, query);
+  }
+  @Post(':id/approve')
+  @HttpCode(200)
+  @RequirePermissions('outbound:approve')
+  @ApiOperation({
+    summary: 'Giám đốc duyệt nội dung phiếu xuất trong hệ thống',
+  })
+  approve(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.service.approve(actor, id);
+  }
+
   @Get(':id')
   @RequirePermissions('outbound:view')
   @ApiOkResponse({ type: OutboundVoucherResponseDto })

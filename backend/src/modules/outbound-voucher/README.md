@@ -1,71 +1,54 @@
 # Outbound Voucher API
 
-## Trạng thái thực tế
+## Tích hợp
 
-Module đã có source và unit/contract/DI tests. Nhánh PR #41 chưa đăng ký module trong AppModule và chưa có catalog/policy adapter production. Không tuyên bố API đã hoạt động end-to-end. Commit AppModule 3029a28 nằm riêng trên nhánh cũ, chỉ dùng unconfigured(), không thuộc PR này.
+AppModule của nhánh này dùng OutboundVoucherModule.registerAsync với OutboundCatalogAdapter và OutboundApprovalPolicy thật. Các adapter dùng Prisma transaction của chứng từ. Không dùng unconfigured trên luồng runtime của AppModule. Inventory Core đã sửa advisory lock từ queryRaw sang executeRaw để PostgreSQL/Prisma không phải deserialize void.
 
-`unconfigured()` đăng ký controller/service nhưng không cung cấp adapter: đọc cần Prisma/DB hợp lệ, tạo/xác nhận trả 503 OUTBOUND_ADAPTERS_UNAVAILABLE. Đây là trạng thái chưa cấu hình được thông báo rõ, không phải adapter giả.
+## API
 
-## HTTP contract
-
-Ứng dụng dùng prefix `/api/v1`.
+Prefix `/api/v1`.
 
 | Method | Path | Permission |
 |---|---|---|
 | POST | /outbound-vouchers | outbound:create |
 | GET | /outbound-vouchers | outbound:view |
 | GET | /outbound-vouchers/:id | outbound:view |
+| POST | /outbound-vouchers/:id/approve | outbound:approve; role DIRECTOR |
 | POST | /outbound-vouchers/:id/confirm | outbound:confirm |
+| POST | /outbound-vouchers/recipients | catalog:manage |
+| GET | /outbound-vouchers/recipients | catalog:view |
 
-Tạo nháp nhận `{ warehouseId, projectId?, lines: [{ materialCode, batchId?, quantity }] }`. Số lượng là chuỗi Decimal(18,3) dương. ID kho/lô/công trình là UUID; materialCode là mã canonical. Từ chối trường lạ, kể cả userId/status/approvedById. Danh tính lấy từ CurrentUser qua hệ thống guard chung.
+Tạo người nhận: `{ code, name }`; code là mã đối tượng do người có quyền catalog nhập, unique. Không seed người nhận giả cho production.
 
-Tạo DRAFT không giữ/trừ tồn. issueNumber để null vì chưa chốt quy tắc sinh số. Danh sách phân trang `{ items, total, page, pageSize }`; chi tiết trả header và lines với quantity chuỗi 3 số lẻ, không trả giá.
+Tạo phiếu: `{ warehouseId, recipientId, issueDate: 'YYYY-MM-DD', projectId?, lines: [{ materialCode, batchId?, quantity }] }`. quantity là chuỗi Decimal(18,3) dương; IDs là UUID, materialCode là mã canonical. Trường danh tính/quyền/trạng thái/approval do client tự khai báo bị từ chối.
 
-Xác nhận yêu cầu APPROVED, approvedById/approvedAt và policy.canConfirm trả đúng boolean true từ nguồn server tin cậy. Không có endpoint cho client tự khai báo đã duyệt. Kho/công trình/vật tư/lô được kiểm tra lại trong transaction. Row lock của phiếu giữ đến cuối transaction; gọi Core.postOutbound cùng Prisma transaction rồi cập nhật CONFIRMED. SourceType/sourceId/lineKey ổn định; replay phiếu CONFIRMED không ghi thêm movement. Core kiểm tra tồn nguyên tử, module không trực tiếp sửa Inventory/InventoryTransaction.
+Workflow: DRAFT -> APPROVED -> CONFIRMED. Phiếu nháp chưa giữ/trừ tồn. Giám đốc khác người tạo mới được duyệt qua API; duyệt yêu cầu công trình active có contractNumber, người nhận active và đầy đủ nội dung. Nguồn hợp đồng hiện là ProjectSite.contractNumber, không phải tích hợp hệ thống hợp đồng bên ngoài.
 
-SALES bị từ chối xem mặc định; chỉ mở khi có salesReadScope theo quyết định BA. Adapter trả scope null/undefined/sai kiểu bị từ chối; không mặc định thành truy vấn toàn bộ.
+Server lưu approver/time và digest của nội dung phiếu, người nhận, ngày chứng từ và tham chiếu hợp đồng. Xác nhận kiểm tra lại digest, approver còn ACTIVE/role DIRECTOR/quyền outbound:approve, danh mục và số lượng. Thay đổi nội dung hoặc tham chiếu sau duyệt bị chặn. Không cho client import approval/status; không có API sửa dòng sau duyệt.
 
-## registerAsync và dependency cần owner cung cấp
+Xác nhận khóa hàng phiếu, kiểm tra tham chiếu trong transaction, gọi Core.postOutbound cùng transaction rồi ghi CONFIRMED. Source/line keys ổn định; xác nhận lại không trừ hai lần. Core kiểm tra tồn nguyên tử, lỗi sau posting rollback cả movement và số dư. Movement dùng issueDate, không dùng thời điểm tạo phiếu. Module không tự cập nhật Inventory hoặc tự tạo movement thay Core.
 
-- PrismaModule cung cấp PrismaService; InventoryCoreModule export InventoryCoreService.
-- WarehouseCatalogPort: validateWarehouse, validateLine (vật tư active/lô đúng vật tư), validateProject, dùng transaction được truyền vào.
-- OutboundPolicyPort: canConfirm xác minh người nhận Ma KH, hợp đồng, ngày giao dịch, người duyệt và đúng nội dung phiếu; tùy chọn salesReadScope.
-- registerAsync kiểm tra các phương thức adapter khi khởi tạo; cấu hình policy sai bị từ chối trước khi chạy nghiệp vụ.
+Danh sách dùng `{ items,total,page,pageSize }`. Số lượng response là chuỗi 3 số lẻ; không trả giá hoặc digest. SALES vẫn fail closed cho tới khi có policy scope cụ thể; không mở quyền xem toàn bộ dựa trên giả định. Luồng xuất nội bộ/không hợp đồng và import phiếu đã duyệt bên ngoài chưa được mở; cần review nghiệp vụ riêng trước khi bổ sung.
 
-MaterialCatalogService.findOne/ProjectSiteService.findOne hiện không nhận transaction chung; không có public contract độc lập đầy đủ cho kho/lô. Không gọi Prisma model nội bộ của owner để lách contract.
+## Schema và migration
 
-Sau khi owner có adapter thật, AppModule chỉ thêm import/đăng ký Outbound trong PR này. Mẫu dưới đây CHƯA áp dụng; OwnerAdaptersModule/OwnerCatalogAdapter/OwnerOutboundPolicyAdapter là placeholder, chưa tồn tại:
+Migration 20261108010000_outbound_approval_context thêm registry outbound_recipients và ba cột nullable recipient_id/issue_date/approval_digest, FK/index tương ứng. Giữ nguyên dòng legacy; phiếu thiếu context không thể tự động được xác nhận. Không backfill bằng người nhận/approval giả.
 
-```ts
-OutboundVoucherModule.registerAsync({
-  imports: [OwnerAdaptersModule],
-  inject: [OwnerCatalogAdapter, OwnerOutboundPolicyAdapter],
-  useFactory: (catalog, policy) => ({ catalog, policy }),
-})
-```
+Chỉ áp dụng migration vào môi trường được cấp phép. Người triển khai cần backfill legacy bằng dữ liệu thật nếu muốn xử lý các phiếu cũ. Không sửa/xóa migration đã triển khai hoặc chạy reset.
 
-Không copy placeholder vào runtime hoặc thay adapter bằng noop. Sau PR đầu merge, PR còn lại phải cập nhật develop và chỉ thêm đăng ký của module còn lại.
-
-## Các điểm chưa chốt
-
-- Trạng thái schema mặc định PENDING, module dùng DRAFT/APPROVED/CONFIRMED: cần BA/Leader thống nhất.
-- Schema thiếu người nhận và ngày chứng từ riêng. Movement hiện dùng createdAt; policy chỉ được cho phép nếu ngày này đúng ngày đã được duyệt. Nếu cần ngày độc lập, DB Owner phải thiết kế trước.
-- Thiếu nguồn bằng chứng duyệt bất biến, không thể mở xác nhận thật chỉ dựa vào ba cột approval.
-- Core chưa điền issueId, truy vết qua sourceType/sourceId; owner cần thống nhất quan hệ query.
-- Inventory Query policy phải ánh xạ mã OUT của Core. Chính sách không xuất âm cần được nhóm xác nhận, không bypass Core.
-- Chưa có contract audit đầy đủ cho sửa/hủy; chưa mở sửa/hủy.
-
-## Chạy kiểm tra
-
-Từ repository có Node/npm, backend dependencies và Prisma Client đã sẵn sàng:
+## Kiểm thử
 
 ```sh
 cd backend
 npm run build
 npx tsc --noEmit --incremental false
 npx eslint 'src/modules/outbound-voucher/**/*.ts'
-npm test -- --runInBand --runTestsByPath src/modules/outbound-voucher/outbound-voucher.service.spec.ts src/modules/outbound-voucher/http-contract.spec.ts src/modules/outbound-voucher/module-composition.spec.ts
 npm test -- --runInBand
+npm run test:e2e -- --runInBand
 ```
 
-Các test này dùng Prisma/Core/catalog/policy test doubles. DI compile và HTTP metadata test không chứng minh PostgreSQL/JWT end-to-end. Khi được cấp DB test và đủ adapter/AppModule, cần E2E tạo/đọc/xác nhận, movement/balance, thiếu tồn, replay, hai connection cạnh tranh và rollback sau Core/cập nhật phiếu. Không chạy migration/seed trên DB chung hoặc production.
+E2E dùng AppModule/guard/JWT/Prisma/Core/adapter thật. Cần NODE_ENV=test, DATABASE_URL và OUTBOUND_TEST_DATABASE_URL (hoặc MASTER_DATA_TEST_DATABASE_URL chuyên dụng của CI) trỏ DB riêng có tên kết thúc _test, đã migration và seed tài khoản giả. Không fallback sang một URL production. Cấu hình JWT/seed qua môi trường riêng, không đưa secret vào repo.
+
+postgres.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
+
+Kết quả local mới: module unit/contract/DI 47/47, toàn unit backend 160/160; feature E2E 8/8, toàn E2E 110/110. CI phải PASS trên commit cuối trước Ready. Không tự merge hoặc Projects Done.
