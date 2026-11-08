@@ -6,6 +6,7 @@ import type { AuthUser } from '../../common/current-user.decorator';
  * No database access to another module's owned models is performed here.
  */
 export interface WarehouseCatalogPort {
+  validateRecipient(tx: Prisma.TransactionClient, id: string): Promise<void>;
   validateWarehouse(
     tx: Prisma.TransactionClient,
     warehouseId: string,

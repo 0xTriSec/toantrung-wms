@@ -19,6 +19,8 @@ const actor = {
   permissions: ['outbound:create', 'outbound:view', 'outbound:confirm'],
 } as AuthUser;
 const draft = {
+  recipientId: warehouseId,
+  issueDate: '2026-11-08',
   warehouseId,
   projectId,
   lines: [{ materialCode: 'TEST-M', quantity: '2.125' }],
@@ -82,6 +84,7 @@ function fixture() {
     }),
   };
   const catalog = {
+    validateRecipient: jest.fn().mockResolvedValue(undefined),
     validateWarehouse: jest.fn().mockResolvedValue(undefined),
     validateLine: jest.fn().mockResolvedValue(undefined),
     validateProject: jest.fn().mockResolvedValue(undefined),

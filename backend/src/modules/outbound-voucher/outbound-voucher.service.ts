@@ -1,3 +1,4 @@
+import { approvalDigest } from './outbound-approval.policy';
 import {
   Inject,
   Injectable,
@@ -10,6 +11,7 @@ import type { AuthUser } from '../../common/current-user.decorator';
 import { InventoryCoreService } from '../inventory-core';
 import {
   CreateOutboundVoucherDto,
+  CreateRecipientDto,
   VoucherQueryDto,
 } from './outbound-voucher.dto';
 import {
@@ -63,8 +65,11 @@ export class OutboundVoucherService {
             line.materialCode,
             line.batchId,
           );
+        await adapters.catalog.validateRecipient(tx, dto.recipientId);
         const document = await tx.goodsIssueNote.create({
           data: {
+            recipientId: dto.recipientId,
+            issueDate: new Date(dto.issueDate),
             warehouseId: dto.warehouseId,
             projectId: dto.projectId,
             createdById: actor.id,
@@ -181,7 +186,7 @@ export class OutboundVoucherService {
             sourceId: document.id,
             warehouseId: document.warehouseId,
             projectId: document.projectId,
-            transactionDate: document.createdAt,
+            transactionDate: document.issueDate ?? document.createdAt,
             performedById: actor.id,
             lines: document.details.map((line) => ({
               lineKey: line.id,
@@ -202,10 +207,86 @@ export class OutboundVoucherService {
     );
   }
 
+  async createRecipient(actor: AuthUser, input: CreateRecipientDto) {
+    authorize(actor, 'catalog:manage');
+    const dto = validated(CreateRecipientDto, input);
+    return write(() =>
+      this.prisma.outboundRecipient.create({
+        data: { code: dto.code.trim(), name: dto.name.trim() },
+      }),
+    );
+  }
+  async listRecipients(actor: AuthUser, input: VoucherQueryDto) {
+    authorize(actor, 'catalog:view');
+    const { page, pageSize } = validated(VoucherQueryDto, input);
+    return this.prisma.$transaction(
+      async (tx) => ({
+        items: await tx.outboundRecipient.findMany({
+          orderBy: { code: 'asc' },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+        total: await tx.outboundRecipient.count(),
+        page,
+        pageSize,
+      }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+  async approve(actor: AuthUser, id: string) {
+    authorize(actor, 'outbound:approve');
+    if (actor.role !== 'DIRECTOR') denied();
+    const adapters = this.configured();
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM goods_issue_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const doc = await tx.goodsIssueNote.findUnique({
+          where: { id },
+          include: { details: true },
+        });
+        if (!doc) missing('OUTBOUND_NOT_FOUND');
+        if (doc.createdById === actor.id) denied();
+        if (doc.status !== 'DRAFT')
+          fail('OUTBOUND_NOT_DRAFT', 'Phiếu không còn ở trạng thái nháp');
+        await adapters.catalog.validateWarehouse(tx, doc.warehouseId);
+        for (const line of doc.details) {
+          quantity(line.quantity.toString());
+          await adapters.catalog.validateLine(
+            tx,
+            line.materialCode,
+            line.batchId,
+          );
+        }
+        const digest = await approvalDigest(tx, doc);
+        if (!digest)
+          fail(
+            'APPROVAL_CONTEXT_MISSING',
+            'Cần người nhận đang hoạt động, ngày chứng từ và công trình có hợp đồng',
+          );
+        return this.response(
+          await tx.goodsIssueNote.update({
+            where: { id },
+            data: {
+              status: 'APPROVED',
+              approvedById: actor.id,
+              approvedAt: new Date(),
+              approvalDigest: digest,
+            },
+            include: { details: true },
+          }),
+        );
+      }),
+    );
+  }
+
   private response(document: OutboundDocument) {
     return {
       id: document.id,
       issueNumber: document.issueNumber,
+      recipientId: document.recipientId,
+      issueDate: document.issueDate,
       createdAt: document.createdAt,
       warehouseId: document.warehouseId,
       projectId: document.projectId,
