@@ -1,50 +1,71 @@
-> Cập nhật: đã đăng ký trong AppModule bằng `.unconfigured()` theo yêu cầu mới của người dùng. Không có adapter giả. API đọc được khai báo với guard hiện có; thao tác ghi trả 503 cho tới khi nối adapter thật. Chưa chạy ứng dụng chính với PostgreSQL. Các ghi chú chưa đăng ký bên dưới là lịch sử kế hoạch và được thay thế bởi cập nhật này.
+# Outbound Voucher API
 
-# Outbound Voucher (chưa đăng ký vào AppModule)
+## Trạng thái thực tế
 
-Module chỉ sửa các file trong phạm vi được giao. Không có migration, seed, thao tác DB hoặc đăng ký route vào ứng dụng chính.
+Module đã có source và unit/contract/DI tests. Nhánh PR #41 chưa đăng ký module trong AppModule và chưa có catalog/policy adapter production. Không tuyên bố API đã hoạt động end-to-end. Commit AppModule 3029a28 nằm riêng trên nhánh cũ, chỉ dùng unconfigured(), không thuộc PR này.
 
-## API đã triển khai
+`unconfigured()` đăng ký controller/service nhưng không cung cấp adapter: đọc cần Prisma/DB hợp lệ, tạo/xác nhận trả 503 OUTBOUND_ADAPTERS_UNAVAILABLE. Đây là trạng thái chưa cấu hình được thông báo rõ, không phải adapter giả.
 
-Prefix của ứng dụng: `/api/v1`.
+## HTTP contract
 
-| Method | Path | Quyền |
+Ứng dụng dùng prefix `/api/v1`.
+
+| Method | Path | Permission |
 |---|---|---|
-| POST | `/outbound-vouchers` | `outbound:create` |
-| GET | `/outbound-vouchers?page=1&pageSize=20` | `outbound:view` |
-| GET | `/outbound-vouchers/:id` | `outbound:view` |
-| POST | `/outbound-vouchers/:id/confirm` | `outbound:confirm` |
+| POST | /outbound-vouchers | outbound:create |
+| GET | /outbound-vouchers | outbound:view |
+| GET | /outbound-vouchers/:id | outbound:view |
+| POST | /outbound-vouchers/:id/confirm | outbound:confirm |
 
-POST nhận `{ warehouseId, projectId?, lines: [{ materialCode, batchId?, quantity }] }`.
-`quantity` là chuỗi Decimal(18,3), lớn hơn 0. UUID là database ID, mã vật tư là mã canonical. Trường lạ bị từ chối, kể cả trạng thái, danh tính, thông tin phê duyệt hoặc trường chưa có trong schema.
+Tạo nháp nhận `{ warehouseId, projectId?, lines: [{ materialCode, batchId?, quantity }] }`. Số lượng là chuỗi Decimal(18,3) dương. ID kho/lô/công trình là UUID; materialCode là mã canonical. Từ chối trường lạ, kể cả userId/status/approvedById. Danh tính lấy từ CurrentUser qua hệ thống guard chung.
 
-Tạo phiếu `DRAFT` không giữ/trừ tồn; ID do DB sinh, số phiếu để null vì chưa có quy tắc sinh số. Xác nhận yêu cầu `APPROVED`, approvedById/approvedAt và xác minh độc lập qua policy adapter. Không có endpoint phê duyệt hoặc import bằng chứng từ client khi quy trình chưa được BA xác nhận. Không nhận hoặc ghi đè ngày chứng từ bằng ngày tùy chọn.
+Tạo DRAFT không giữ/trừ tồn. issueNumber để null vì chưa chốt quy tắc sinh số. Danh sách phân trang `{ items, total, page, pageSize }`; chi tiết trả header và lines với quantity chuỗi 3 số lẻ, không trả giá.
 
-Danh sách trả `{ items, total, page, pageSize }`. Chi tiết và tạo/xác nhận trả `{ id, issueNumber, createdAt, warehouseId, projectId, status, createdById, approvedById, approvedAt, lines: [{ id, materialCode, batchId, quantity }] }`. Không trả giá. Các trạng thái DRAFT/APPROVED/CONFIRMED là contract triển khai của module, cần Lead xác nhận trước tích hợp với module khác. Không tự đổi trạng thái phiếu từ bên ngoài thành trạng thái này.
+Xác nhận yêu cầu APPROVED, approvedById/approvedAt và policy.canConfirm trả đúng boolean true từ nguồn server tin cậy. Không có endpoint cho client tự khai báo đã duyệt. Kho/công trình/vật tư/lô được kiểm tra lại trong transaction. Row lock của phiếu giữ đến cuối transaction; gọi Core.postOutbound cùng Prisma transaction rồi cập nhật CONFIRMED. SourceType/sourceId/lineKey ổn định; replay phiếu CONFIRMED không ghi thêm movement. Core kiểm tra tồn nguyên tử, module không trực tiếp sửa Inventory/InventoryTransaction.
 
-## Tích hợp cần Lead thực hiện (patch đề xuất, chưa áp dụng)
+SALES bị từ chối xem mặc định; chỉ mở khi có salesReadScope theo quyết định BA. Adapter trả scope null/undefined/sai kiểu bị từ chối; không mặc định thành truy vấn toàn bộ.
 
-Trong `backend/src/app.module.ts`, thêm import `OutboundVoucherModule` và một module cung cấp catalog/policy adapter; thêm vào `imports`:
+## registerAsync và dependency cần owner cung cấp
+
+- PrismaModule cung cấp PrismaService; InventoryCoreModule export InventoryCoreService.
+- WarehouseCatalogPort: validateWarehouse, validateLine (vật tư active/lô đúng vật tư), validateProject, dùng transaction được truyền vào.
+- OutboundPolicyPort: canConfirm xác minh người nhận Ma KH, hợp đồng, ngày giao dịch, người duyệt và đúng nội dung phiếu; tùy chọn salesReadScope.
+- registerAsync kiểm tra các phương thức adapter khi khởi tạo; cấu hình policy sai bị từ chối trước khi chạy nghiệp vụ.
+
+MaterialCatalogService.findOne/ProjectSiteService.findOne hiện không nhận transaction chung; không có public contract độc lập đầy đủ cho kho/lô. Không gọi Prisma model nội bộ của owner để lách contract.
+
+Sau khi owner có adapter thật, AppModule chỉ thêm import/đăng ký Outbound trong PR này. Mẫu dưới đây CHƯA áp dụng; OwnerAdaptersModule/OwnerCatalogAdapter/OwnerOutboundPolicyAdapter là placeholder, chưa tồn tại:
 
 ```ts
 OutboundVoucherModule.registerAsync({
-  imports: [ApprovedBusinessAdaptersModule],
-  inject: [WarehouseCatalogAdapter, OutboundPolicyAdapter],
+  imports: [OwnerAdaptersModule],
+  inject: [OwnerCatalogAdapter, OwnerOutboundPolicyAdapter],
   useFactory: (catalog, policy) => ({ catalog, policy }),
-}),
+})
 ```
 
-Tên adapter ở ví dụ là placeholder; **chưa tồn tại trong repository**. Không copy nguyên patch khi chưa có implementation và review owner. Contract thực tế ở `outbound-voucher.ports.ts`:
+Không copy placeholder vào runtime hoặc thay adapter bằng noop. Sau PR đầu merge, PR còn lại phải cập nhật develop và chỉ thêm đăng ký của module còn lại.
 
-- Catalog owner cung cấp kiểm tra kho, vật tư đang hoạt động, batch thuộc vật tư và công trình đang hoạt động, trong transaction được truyền vào. Không thay bằng validation DTO thuần túy. Module này không đọc trực tiếp Prisma model của danh mục khác.
-- Policy owner xác minh bằng chứng phê duyệt do server quản lý gắn với đúng phiên bản/nội dung từng dòng, người duyệt được ủy quyền, hợp đồng, đối tượng nhận Mã KH và ngày giao dịch; trả false nếu thiếu. Giữ consistency/lock bằng chứng trong transaction. Không dùng mỗi status/approvedById/approvedAt để kết luận đã duyệt.
-- `createdAt` là ngày duy nhất lưu được trên GoodsIssueNote. Confirmation dùng ngày này để ghi movement. Policy chỉ được cho phép nếu ngày đó đúng ngày giao dịch đã được phê duyệt; nếu cần ngày chứng từ độc lập, DB Owner phải thiết kế trước. Schema thiếu nơi lưu người nhận, tham chiếu lệnh/hợp đồng và bằng chứng bất biến; chưa có nguồn server tin cậy thì **không thể xác nhận phiếu mới**. Không nhét dữ liệu vào trường không liên quan.
-- SALES bị từ chối đọc mặc định. Chỉ mở khi BA chốt phạm vi và adapter `salesReadScope` cung cấp bộ lọc DB tin cậy cho cả danh sách và chi tiết.
+## Các điểm chưa chốt
 
-Xác nhận khóa hàng phiếu bằng `FOR UPDATE`, gọi `InventoryCoreService.postOutbound({ context: tx }, ...)`, rồi đổi trạng thái trong **cùng transaction**. Inventory Core chịu trách nhiệm atomic check tồn và movement/balance, không có truy vấn trừ tồn trực tiếp ở module này. Request xác nhận lại sau khi CONFIRMED trả phiếu hiện có mà không ghi movement mới. Stable source = OUTBOUND_VOUCHER + ID phiếu + ID dòng. Hai phiếu khác nhau dùng cơ chế khóa/kiểm tra tồn của Core. Không retry tự động giao dịch lỗi; lỗi conflict trả 409 để client tải lại/thử lại.
+- Trạng thái schema mặc định PENDING, module dùng DRAFT/APPROVED/CONFIRMED: cần BA/Leader thống nhất.
+- Schema thiếu người nhận và ngày chứng từ riêng. Movement hiện dùng createdAt; policy chỉ được cho phép nếu ngày này đúng ngày đã được duyệt. Nếu cần ngày độc lập, DB Owner phải thiết kế trước.
+- Thiếu nguồn bằng chứng duyệt bất biến, không thể mở xác nhận thật chỉ dựa vào ba cột approval.
+- Core chưa điền issueId, truy vết qua sourceType/sourceId; owner cần thống nhất quan hệ query.
+- Inventory Query policy phải ánh xạ mã OUT của Core. Chính sách không xuất âm cần được nhóm xác nhận, không bypass Core.
+- Chưa có contract audit đầy đủ cho sửa/hủy; chưa mở sửa/hủy.
 
-Chính sách không xuất âm đang được Core bắt buộc; tài liệu BA vẫn ghi là đề xuất. Lead/BA cần xác nhận trước production. Không mở đường bypass Core. Schema thiếu actor/time xác nhận riêng và bảng audit nghiệp vụ; movement lưu actor, nhưng audit đầy đủ cho sửa/hủy/duyệt là phần cần owner cung cấp. Chưa triển khai sửa/hủy.
+## Chạy kiểm tra
 
-## Kiểm thử
+Từ repository có Node/npm, backend dependencies và Prisma Client đã sẵn sàng:
 
-Unit tests nằm trong module, dùng Prisma/Core/catalog/policy mocks và dữ liệu giả. Test đồng thời dùng transaction mock tuần tự; **không chứng minh khóa/rollback PostgreSQL thật**. Cần DB test được cho phép để kiểm tra hai connection, thiếu tồn giữa hai phiếu khác nhau, lỗi sau khi Core đã ghi và rollback movement/balance, constraint và endpoint qua global JWT guards. Không chạy integration trên DB dùng chung.
+```sh
+cd backend
+npm run build
+npx tsc --noEmit --incremental false
+npx eslint 'src/modules/outbound-voucher/**/*.ts'
+npm test -- --runInBand --runTestsByPath src/modules/outbound-voucher/outbound-voucher.service.spec.ts src/modules/outbound-voucher/http-contract.spec.ts src/modules/outbound-voucher/module-composition.spec.ts
+npm test -- --runInBand
+```
+
+Các test này dùng Prisma/Core/catalog/policy test doubles. DI compile và HTTP metadata test không chứng minh PostgreSQL/JWT end-to-end. Khi được cấp DB test và đủ adapter/AppModule, cần E2E tạo/đọc/xác nhận, movement/balance, thiếu tồn, replay, hai connection cạnh tranh và rollback sau Core/cập nhật phiếu. Không chạy migration/seed trên DB chung hoặc production.
