@@ -41,37 +41,41 @@ export default function ReceiptTable({
       title: 'SỐ CT',
       dataIndex: 'documentNumber',
       key: 'documentNumber',
-      width: 120,
+      width: 108,
+      ellipsis: true,
     },
     {
       title: 'NGÀY CT',
       dataIndex: 'documentDate',
       key: 'documentDate',
-      width: 110,
+      width: 96,
     },
     {
       title: 'ĐỐI TƯỢNG NHẬP',
       dataIndex: 'inboundParty',
       key: 'inboundParty',
-      width: 210,
+      width: 168,
+      ellipsis: true,
     },
     {
       title: 'MÃ VT',
       dataIndex: 'materialCode',
       key: 'materialCode',
-      width: 175,
+      width: 138,
+      ellipsis: true,
     },
     {
       title: 'TÊN VẬT TƯ',
       dataIndex: 'materialName',
       key: 'materialName',
-      width: 220,
+      width: 180,
+      ellipsis: true,
     },
     {
       title: 'MÃ LÔ',
       dataIndex: 'lotCode',
       key: 'lotCode',
-      width: 240,
+      width: 168,
       ellipsis: true,
       render: (value: string | undefined, record) =>
         value || (record.status === 'draft' ? 'Chưa sinh mã lô' : '—'),
@@ -79,7 +83,8 @@ export default function ReceiptTable({
     {
       title: 'SỐ LƯỢNG',
       key: 'quantity',
-      width: 110,
+      width: 92,
+      align: 'right',
       render: (_, record) =>
         `${record.quantity} ${record.unit}`,
     },
@@ -87,18 +92,20 @@ export default function ReceiptTable({
       title: 'KHO',
       dataIndex: 'warehouseCode',
       key: 'warehouseCode',
-      width: 85,
+      width: 68,
     },
     {
       title: 'LOẠI NHẬP',
       dataIndex: 'receiptType',
       key: 'receiptType',
-      width: 145,
+      width: 108,
+      ellipsis: true,
     },
     {
       title: 'NGƯỜI XÁC NHẬN',
       key: 'confirmedBy',
-      width: 145,
+      width: 128,
+      ellipsis: true,
       render: (_, record) =>
         record.confirmedBy ?? 'Chưa xác nhận',
     },
@@ -106,7 +113,7 @@ export default function ReceiptTable({
       title: 'TRẠNG THÁI',
       dataIndex: 'status',
       key: 'status',
-      width: 135,
+      width: 116,
       render: (status: GoodsReceipt['status']) => (
         <ReceiptStatusTag status={status} />
       ),
@@ -114,7 +121,7 @@ export default function ReceiptTable({
     {
       title: 'THAO TÁC',
       key: 'actions',
-      width: 175,
+      width: 152,
       fixed: 'right',
       render: (_, record: GoodsReceipt) => {
         const receiptId = record.receiptId;
@@ -208,20 +215,46 @@ export default function ReceiptTable({
             headerColor: '#687789',
             headerSplitColor: '#e6eaf0',
             headerBorderRadius: 0,
-            cellFontSizeSM: 12,
-            cellPaddingBlockSM: 10,
-            cellPaddingInlineSM: 12,
+            cellFontSize: 13.5,
+            cellFontSizeSM: 13.5,
+            cellPaddingBlock: 8,
+            cellPaddingBlockSM: 8,
+            cellPaddingInline: 8,
+            cellPaddingInlineSM: 8,
           },
         },
       }}
     >
+      <style>{`
+        .receipt-table-compact .ant-table-thead > tr > th {
+          font-size: 12px !important;
+          font-weight: 700 !important;
+          padding: 8px !important;
+          white-space: nowrap;
+        }
+        .receipt-table-compact .ant-table-tbody > tr > td {
+          font-size: 13.5px !important;
+          padding: 8px !important;
+        }
+        .receipt-table-compact .ant-table-tbody > tr > td:first-child {
+          font-weight: 700;
+          color: #1b2c3c;
+          white-space: nowrap;
+        }
+        .receipt-table-compact .ant-btn-link {
+          font-size: 13px;
+          padding: 0 4px;
+          height: 28px;
+        }
+      `}</style>
       <Table<GoodsReceipt>
+        className="receipt-table-compact"
         loading={loading}
         rowKey="id"
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1870 }}
+        scroll={{ x: 1520 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,
