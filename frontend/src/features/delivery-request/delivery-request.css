@@ -1,8 +1,61 @@
 .delivery-request { min-width: 0; }
-.delivery-request-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.delivery-request-header h2 { margin: 0 0 6px; }
+.delivery-request-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.delivery-request-header h2 { margin: 0 0 6px !important; font-size: 24px !important; line-height: 30px !important; letter-spacing: -0.3px; }
+.delivery-request-header .ant-typography-secondary { font-size: 14px !important; line-height: 20px; }
+.delivery-request-header .ant-btn-primary { min-height: 40px; font-size: 14px !important; font-weight: 600; border-radius: 8px; padding: 0 16px; }
+.delivery-request-header a { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
 .delivery-request-card { margin-top: 16px; }
-.delivery-request-filters { margin-bottom: 16px; }
+.delivery-request-filters { margin-bottom: 14px; width: 100%; }
+.delivery-request-filters .ant-input,
+.delivery-request-filters .ant-select-selection-item,
+.delivery-request-filters .ant-select-selection-placeholder { font-size: 13.5px !important; }
+.delivery-request-filters .ant-input-affix-wrapper,
+.delivery-request-filters .ant-select-selector,
+.delivery-request-filters .ant-btn { min-height: 38px !important; }
+.delivery-request-filters .ant-select-selector { align-items: center; }
+.delivery-request-filters .ant-btn { font-size: 13.5px !important; font-weight: 600; }
+/* Bang yeu cau: chu dam, hang gon */
+.delivery-request-card .ant-table-thead > tr > th {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 10px 10px !important;
+  background: #f3f5f8 !important;
+}
+.delivery-request-card .ant-table-tbody > tr > td {
+  font-size: 13.5px !important;
+  line-height: 19px;
+  padding: 10px !important;
+  vertical-align: middle;
+}
+.delivery-request-card .ant-table-tbody > tr > td:first-child {
+  font-weight: 700;
+  color: #1b2c3c;
+  white-space: nowrap;
+}
+.delivery-request-card .ant-tag {
+  font-size: 12.5px !important;
+  font-weight: 600;
+  padding: 4px 11px !important;
+  border-radius: 20px;
+  margin-inline-end: 0;
+  line-height: 18px;
+}
+/* Nut thao tac gon, dep, de bam */
+.delivery-request-actions { gap: 4px !important; }
+.delivery-request-actions .ant-btn-link {
+  font-size: 13px !important;
+  font-weight: 600;
+  padding: 4px 8px !important;
+  height: 30px !important;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.delivery-request-actions .ant-btn-link:hover { background: #eef6ff; }
+.delivery-request-actions .ant-btn-link.ant-btn-dangerous:hover { background: #fdeeee; }
+.delivery-request-card .ant-pagination { font-size: 13px; }
 .delivery-request-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .delivery-request-line { display: grid; grid-template-columns: 1fr 1.5fr .65fr .8fr auto; gap: 10px; align-items: center; }
 @media (max-width: 767px) {

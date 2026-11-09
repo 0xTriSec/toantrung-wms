@@ -115,23 +115,23 @@ export default function DeliveryRequestPage() {
       <Card className="delivery-request-card">
         <Space wrap className="delivery-request-filters">
           <Input.Search aria-label="Tìm yêu cầu" allowClear placeholder="Tìm mã yêu cầu, NCC, vật tư" value={search}
-            onChange={event => setSearch(event.target.value)} style={{ width: screens.sm ? 320 : '100%' }} />
-          <Select allowClear placeholder="Trạng thái" value={status} onChange={setStatus} style={{ width: 180 }}
+            onChange={event => setSearch(event.target.value)} size="middle" style={{ width: screens.sm ? 280 : '100%', height: 38, fontSize: 13.5 }} />
+          <Select allowClear placeholder="Trạng thái" value={status} onChange={setStatus} size="middle" style={{ width: 160, height: 38, fontSize: 13.5 }}
             options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))} />
-          <Button icon={<ReloadOutlined />} onClick={load}>Làm mới</Button>
+          <Button size="middle" style={{ height: 38, fontSize: 13.5, fontWeight: 600 }} icon={<ReloadOutlined />} onClick={load}>Làm mới</Button>
         </Space>
         {error && <Alert showIcon type="error" message={error} />}
-        <Table rowKey="id" loading={loading} dataSource={error ? [] : filtered} scroll={{ x: 1000 }}
+        <Table rowKey="id" loading={loading} dataSource={error ? [] : filtered} scroll={{ x: 1080 }}
           locale={{ emptyText: <Empty description={error ? 'Dữ liệu chưa tải được' : 'Không có yêu cầu phù hợp'} /> }}
           pagination={{ pageSize: 8, showTotal: total => `Tổng ${total} yêu cầu` }}
           columns={[
-            { title: 'Mã yêu cầu', dataIndex: 'code', width: 235 },
-            { title: 'Nhà cung cấp', dataIndex: 'supplier' },
-            { title: 'Dự kiến giao', dataIndex: 'expectedDate', render: value => dayjs(value).format('DD/MM/YYYY') },
-            { title: 'Kho', dataIndex: 'warehouse' },
-            { title: 'Số dòng', render: (_, item) => item.lines.length },
-            { title: 'Trạng thái', render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status]}</Tag> },
-            { title: 'Thao tác', width: 230, render: (_, item) => <Space wrap>
+            { title: 'Mã yêu cầu', dataIndex: 'code', width: 168, ellipsis: true },
+            { title: 'Nhà cung cấp', dataIndex: 'supplier', width: 250, ellipsis: true },
+            { title: 'Dự kiến giao', dataIndex: 'expectedDate', width: 122, render: value => dayjs(value).format('DD/MM/YYYY') },
+            { title: 'Kho', dataIndex: 'warehouse', width: 84 },
+            { title: 'Số dòng', width: 84, align: 'center', render: (_, item) => item.lines.length },
+            { title: 'Trạng thái', width: 128, render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status]}</Tag> },
+            { title: 'Thao tác', width: 210, fixed: 'right', render: (_, item) => <Space wrap size={4} className="delivery-request-actions">
               <Button type="link" onClick={() => setSelected(item)}>Xem</Button>
               {canManage && !error && item.status === 'new' && <Button type="link" onClick={() => update(item, 'delivering')}>Bắt đầu giao</Button>}
               {canManage && !error && item.status === 'delivering' && <Button type="link" onClick={() => update(item, 'completed')}>Hoàn thành</Button>}
