@@ -153,18 +153,20 @@ export default function UserListPage() {
     !!isRoleChanged && (isSensitiveRole(editUser?.role) || isSensitiveRole(watchEditRole));
 
   return (
-    <div style={{ padding: 24 }}>
-      <Space style={{ marginBottom: 12 }} wrap>
+    <div className="al-user-page" style={{ padding: 16 }}>
+      <Space style={{ marginBottom: 12 }} wrap size={8}>
         <Input
           placeholder="Tìm tên đăng nhập / họ tên"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          style={{ width: 260 }}
+          size="middle"
+          style={{ width: 260, height: 38, fontSize: 13.5 }}
         />
         <Select
           placeholder="Vai trò"
           allowClear
-          style={{ width: 220 }}
+          size="middle"
+          style={{ width: 200, height: 38, fontSize: 13.5 }}
           value={role}
           onChange={setRole}
           options={ROLE_CODES.map((c) => ({ value: c, label: ROLE_LABELS[c] }))}
@@ -172,29 +174,34 @@ export default function UserListPage() {
         <Select
           placeholder="Trạng thái"
           allowClear
-          style={{ width: 180 }}
+          size="middle"
+          style={{ width: 170, height: 38, fontSize: 13.5 }}
           value={status}
           onChange={setStatus}
           options={ACCOUNT_STATUSES.map((c) => ({ value: c, label: STATUS_LABELS[c] }))}
         />
-        <Button onClick={load}>Tìm</Button>
-        <Button type="primary" onClick={() => setOpen(true)}>
+        <Button size="middle" style={{ height: 38, fontSize: 13.5, fontWeight: 600 }} onClick={load}>Tìm</Button>
+        <Button size="middle" style={{ height: 38, fontSize: 13.5, fontWeight: 600 }} type="primary" onClick={() => setOpen(true)}>
           Tạo tài khoản
         </Button>
       </Space>
       <Table
+        className="al-table al-user-table"
         rowKey="id"
         loading={loading}
         dataSource={data}
+        size="middle"
+        scroll={{ x: 1080 }}
         pagination={{ total, showTotal: (t) => `Tổng ${t}` }}
         columns={[
-          { title: 'Tên đăng nhập', dataIndex: 'username' },
-          { title: 'Họ tên', dataIndex: 'fullName' },
-          { title: 'Vai trò', dataIndex: 'role', render: (c: string) => roleLabel(c) },
-          { title: 'Mã KH', dataIndex: 'partnerId' },
+          { title: 'Tên đăng nhập', dataIndex: 'username', width: 170, ellipsis: true },
+          { title: 'Họ tên', dataIndex: 'fullName', width: 190, ellipsis: true },
+          { title: 'Vai trò', dataIndex: 'role', width: 170, ellipsis: true, render: (c: string) => roleLabel(c) },
+          { title: 'Mã KH', dataIndex: 'partnerId', width: 110, ellipsis: true },
           {
             title: 'Trạng thái',
             dataIndex: 'status',
+            width: 150,
             render: (s: string) => (
               <Tag color={s === 'ACTIVE' ? 'green' : s === 'LOCKED' ? 'red' : 'default'}>
                 {statusLabel(s)}
@@ -203,12 +210,14 @@ export default function UserListPage() {
           },
           {
             title: 'Thao tác',
+            width: 290,
+            fixed: 'right',
             render: (_: unknown, r: UserRow) => {
               const isSelf = me?.id === r.id;
               return (
-                <Space wrap>
+                <Space wrap size={4} className="al-user-actions">
                   <Button
-                    size="small"
+                    size="middle"
                     onClick={() => {
                       setEditUser(r);
                       editForm.setFieldsValue({ fullName: r.fullName, roleCode: r.role });
@@ -217,14 +226,14 @@ export default function UserListPage() {
                     Sửa / Đổi vai trò
                   </Button>
                   {r.status === 'ACTIVE' && (
-                    <Button size="small" disabled={isSelf} title={isSelf ? 'Không thể tự khóa chính mình' : ''} onClick={() => confirmLock(r)}>
+                    <Button size="middle" disabled={isSelf} title={isSelf ? 'Không thể tự khóa chính mình' : ''} onClick={() => confirmLock(r)}>
                       Khóa
                     </Button>
                   )}
-                  {r.status === 'LOCKED' && <Button size="small" onClick={() => unlock(r.id)}>Mở khóa</Button>}
+                  {r.status === 'LOCKED' && <Button size="middle" onClick={() => unlock(r.id)}>Mở khóa</Button>}
                   {(r.status === 'ACTIVE' || r.status === 'LOCKED') && (
                     <Button
-                      size="small"
+                      size="middle"
                       danger
                       disabled={isSelf}
                       title={isSelf ? 'Không thể tự ngừng sử dụng chính mình' : ''}
@@ -236,7 +245,7 @@ export default function UserListPage() {
                       Ngừng sử dụng
                     </Button>
                   )}
-                  {r.status === 'DISABLED' && <Button size="small" onClick={() => enable(r.id)}>Kích hoạt lại</Button>}
+                  {r.status === 'DISABLED' && <Button size="middle" onClick={() => enable(r.id)}>Kích hoạt lại</Button>}
                 </Space>
               );
             },
