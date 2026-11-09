@@ -209,7 +209,7 @@ Quy tắc `auth.service.ts` và `auth.dto.ts`:
 |---|---|---|
 | `npm run prisma:seed` báo thiếu `SEED_ADMIN_*` | Đang ở môi trường thật nhưng chưa đặt biến | Đặt đủ hai biến trong `backend/.env` rồi chạy lại |
 | Seed báo mật khẩu quá yếu hoặc giá trị mặc định | Dùng `replace-with-strong-password`, `Password123`, `password`, `123456` hoặc dưới 10 ký tự | Đặt mật khẩu mạnh tối thiểu 10 ký tự, không dùng giá trị mẫu |
-| Login 401 `INVALID_CREDENTIALS` | Sai tên đăng nhập hoặc mật khẩu, không phân biệt ô nào sai | Kiểm tra lại tên đã viết thường/chuẩn hóa chưa, mật khẩu seed có ký tự đặc biệt cần escape trong JSON không |
+| Login 401 `INVALID_CREDENTIALS` | Sai tên đăng nhập hoặc mật khẩu, không phân biệt ô nào sai | Tên đăng nhập tự chuẩn hóa `trim().toLowerCase()` nên hoa/thường đều được, kiểm tra mật khẩu phân biệt hoa/thường và ký tự đặc biệt cần escape trong JSON |
 | Gọi API khác bị 403 `PASSWORD_CHANGE_REQUIRED` | Chưa đổi mật khẩu lần đầu, guard đang chặn đúng | Gọi `POST /api/v1/auth/change-password` như bước 4 rồi thử lại |
 | Đổi mật khẩu 400 `VALIDATION_ERROR` | Mật khẩu mới ngắn hơn `PASSWORD_MIN_LENGTH`, dài hơn 128, hoặc trùng tên đăng nhập | Đặt mật khẩu mới 10 đến 128 ký tự, không trùng username |
 

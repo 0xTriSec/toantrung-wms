@@ -195,7 +195,7 @@ Vai trò và ma trận quyền được thay đổi bằng seed và migration, k
 
 | Trường | Quy tắc |
 |---|---|
-| `username` | 4 đến 50 ký tự, chữ thường, số, `.`, `_`, `-` |
+| `username` | 4 đến 50 ký tự, chữ thường, số, `.`, `_`, `-` (riêng đăng nhập chấp nhận chữ HOA và tự chuẩn hóa `trim().toLowerCase()` trước khi kiểm tra) |
 | `password` | Độ dài tối thiểu theo cấu hình (mặc định 10 ký tự), tối đa `PASSWORD_MAX_LENGTH` (mặc định 128), không trùng tên đăng nhập |
 | `fullName` | 1 đến 100 ký tự |
 | `roleCode` | Một trong 5 mã vai trò |
