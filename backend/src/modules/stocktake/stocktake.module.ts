@@ -2,6 +2,7 @@ import {
   type DynamicModule,
   Module,
   type ModuleMetadata,
+  type Provider,
 } from '@nestjs/common';
 import { PrismaModule } from '../../common/prisma.module';
 import { InventoryCoreModule } from '../inventory-core';
@@ -24,6 +25,7 @@ export class StocktakeModule {
 
   static registerAsync(options: {
     imports?: ModuleMetadata['imports'];
+    providers?: Provider[];
     inject?: any[];
     useFactory: (
       ...dependencies: any[]
@@ -34,6 +36,7 @@ export class StocktakeModule {
       imports: [PrismaModule, InventoryCoreModule, ...(options.imports ?? [])],
       controllers: [StocktakeController],
       providers: [
+        ...(options.providers ?? []),
         StocktakeService,
         {
           provide: STOCKTAKE_ADAPTERS,

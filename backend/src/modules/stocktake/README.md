@@ -2,7 +2,7 @@
 
 ## Tích hợp
 
-AppModule của nhánh này dùng StocktakeModule.registerAsync với StocktakeCatalogAdapter thật. Kiểm tra kho, vật tư active và lô thuộc vật tư bằng Prisma transaction được truyền vào; không import Outbound hoặc thay adapter bằng test double trong runtime.
+AppModule của nhánh này dùng StocktakeModule.registerAsync với StocktakeCatalogAdapter thật được Nest quản lý bằng provider và inject vào factory; không khởi tạo bằng new trong AppModule. Kiểm tra kho, vật tư active và lô thuộc vật tư bằng Prisma transaction được truyền vào; không import Outbound hoặc thay adapter bằng test double trong runtime.
 
 ## API
 
@@ -46,6 +46,8 @@ npm run test:e2e -- --runInBand
 
 E2E cần NODE_ENV=test, DATABASE_URL và STOCKTAKE_TEST_DATABASE_URL (hoặc MASTER_DATA_TEST_DATABASE_URL chuyên dụng của CI) trỏ DB riêng kết thúc _test đã migration/seed. Không commit cấu hình chứa credentials.
 
-postgres.e2e-spec.ts dùng AppModule/JWT/adapter/Prisma thật: persist snapshot/actual/difference dương/âm/0, chưa đếm/đếm 0, actor/time, snapshot bất biến, chặn recount, submit/approve permissions, JWT 401/403, DB CHECK và Inventory không thay đổi.
+backend/test/stocktake.e2e-spec.ts dùng AppModule/JWT/adapter/Prisma thật: persist snapshot/actual/difference dương/âm/0, chưa đếm/đếm 0, actor/time, snapshot bất biến, chặn recount, submit/approve permissions, JWT 401/403, DB CHECK và Inventory không thay đổi.
 
-Kết quả local mới: unit module 27/27, toàn unit backend 140/140; feature E2E 5/5, toàn E2E 107/107. Chờ CI commit cuối PASS trước Ready. Không tự merge hoặc Projects Done.
+Kết quả local mới: unit module 28/28, toàn unit backend 141/141; feature E2E 5/5, toàn E2E 107/107. Chờ CI commit cuối PASS trước Ready. Không tự merge hoặc Projects Done.
+
+Giữ nguyên backend/test/jest-e2e.json theo develop. E2E Kiểm kê nằm trong backend/test để lệnh test:e2e và CI hiện có tự khám phá, không cần đổi rootDir toàn cục.

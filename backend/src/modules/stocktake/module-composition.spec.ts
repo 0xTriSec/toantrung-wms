@@ -6,6 +6,8 @@ import type { AuthUser } from '../../common/current-user.decorator';
 import { StocktakeModule } from './stocktake.module';
 import { StocktakeService } from './stocktake.service';
 import { StocktakeController } from './stocktake.controller';
+import { StocktakeCatalogAdapter } from './prisma-catalog.adapter';
+import { STOCKTAKE_ADAPTERS } from './stocktake.ports';
 
 // Test doubles only; no runtime adapter or database connection.
 const catalog = {
@@ -85,6 +87,28 @@ describe('Stocktake module composition without a database', () => {
       expect(module.get(InventoryCoreService)).toBeInstanceOf(
         InventoryCoreService,
       );
+    } finally {
+      await module.close();
+    }
+  });
+
+  it('injects the Nest-managed catalog provider into the adapter factory', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        StocktakeModule.registerAsync({
+          providers: [StocktakeCatalogAdapter],
+          inject: [StocktakeCatalogAdapter],
+          useFactory: (catalog: StocktakeCatalogAdapter) => ({ catalog }),
+        }),
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
+    try {
+      const catalog = module.get(StocktakeCatalogAdapter);
+      expect(catalog).toBeInstanceOf(StocktakeCatalogAdapter);
+      expect(module.get(STOCKTAKE_ADAPTERS).catalog).toBe(catalog);
     } finally {
       await module.close();
     }
