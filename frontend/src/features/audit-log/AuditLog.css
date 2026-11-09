@@ -392,13 +392,13 @@
 
 .al-user-table .ant-table-tbody > tr > td:nth-child(1),
 .al-user-table .ant-table-tbody > tr > td:nth-child(2) {
-  font-weight: 600;
-  color: #1b2c3c;
+  font-weight: 400;
+  color: #2b3f54;
 }
 
 .al-user-actions .ant-btn {
   font-size: 13px !important;
-  font-weight: 600;
+  font-weight: 400;
   height: 30px !important;
   padding: 4px 10px !important;
   border-radius: 6px;
