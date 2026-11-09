@@ -2,7 +2,7 @@
 
 ## Tích hợp
 
-AppModule của nhánh này dùng OutboundVoucherModule.registerAsync với OutboundCatalogAdapter và OutboundApprovalPolicy thật. Các adapter dùng Prisma transaction của chứng từ. Không dùng unconfigured trên luồng runtime của AppModule. Inventory Core đã sửa advisory lock từ queryRaw sang executeRaw để PostgreSQL/Prisma không phải deserialize void.
+AppModule của nhánh này dùng OutboundVoucherModule.registerAsync với OutboundCatalogAdapter và OutboundApprovalPolicy thật được Nest quản lý qua providers + inject. Không khởi tạo adapter bằng new trong AppModule. Các adapter dùng Prisma transaction của chứng từ. Không dùng unconfigured trên luồng runtime của AppModule. Fix advisory lock của Inventory Core được tách sang nhánh fix/be-inventory-advisory-lock để review độc lập; PR này không chứa fix Core. Cần merge fix Core trước để posting/confirm PostgreSQL hoạt động.
 
 ## API
 
@@ -49,6 +49,8 @@ npm run test:e2e -- --runInBand
 
 E2E dùng AppModule/guard/JWT/Prisma/Core/adapter thật. Cần NODE_ENV=test, DATABASE_URL và OUTBOUND_TEST_DATABASE_URL (hoặc MASTER_DATA_TEST_DATABASE_URL chuyên dụng của CI) trỏ DB riêng có tên kết thúc _test, đã migration và seed tài khoản giả. Không fallback sang một URL production. Cấu hình JWT/seed qua môi trường riêng, không đưa secret vào repo.
 
-postgres.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
+backend/test/outbound-voucher.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
 
-Kết quả local mới: module unit/contract/DI 47/47, toàn unit backend 160/160; feature E2E 8/8, toàn E2E 110/110. CI phải PASS trên commit cuối trước Ready. Không tự merge hoặc Projects Done.
+Kết quả mới cho bản sửa DI: module unit/contract/DI 48/48, toàn unit backend 161/161; build/typecheck/lint PASS. Kết quả PostgreSQL cũ 8/8 feature và 110/110 toàn E2E được đo khi fix Core còn nằm trên nhánh; không dùng kết quả đó để tuyên bố bản đã tách Core PASS. E2E/CI cuối cần kiểm tra lại; thiếu fix Core trên develop là blocker posting. Không tự merge hoặc Projects Done.
+
+Giữ nguyên backend/test/jest-e2e.json theo develop. E2E Xuất kho nằm trong backend/test để lệnh test:e2e và CI tự khám phá mà không đổi rootDir.

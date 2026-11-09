@@ -71,7 +71,14 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     StockCardModule.register(inventoryQueryModule),
     StockReportModule.register(inventoryQueryModule),
     InventoryCoreModule,
-    OutboundVoucherModule.registerAsync({ useFactory: () => ({ catalog: new OutboundCatalogAdapter(), policy: new OutboundApprovalPolicy() }) }),
+    OutboundVoucherModule.registerAsync({
+      providers: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+      inject: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+      useFactory: (catalog: OutboundCatalogAdapter, policy: OutboundApprovalPolicy) => ({
+        catalog,
+        policy,
+      }),
+    }),
   ],
   providers: [
     JwtStrategy,

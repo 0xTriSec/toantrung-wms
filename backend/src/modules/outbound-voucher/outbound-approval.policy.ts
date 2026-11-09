@@ -1,3 +1,4 @@
+import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type {
@@ -56,6 +57,7 @@ export async function approvalDigest(
     )
     .digest('hex');
 }
+@Injectable()
 export class OutboundApprovalPolicy implements OutboundPolicyPort {
   async canConfirm(
     tx: Prisma.TransactionClient,
