@@ -247,19 +247,28 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   gap: 8px;
   padding: 12px;
   min-height: 58px;
+}
+
+.al-filter-bar > * {
+  margin: 0 !important;
+  flex-shrink: 0;
 }
 
 .al-search.ant-input-affix-wrapper {
   width: 280px;
   min-width: 200px;
   height: 38px;
+  min-height: 38px;
   border: 1px solid #d9e5ed;
   border-radius: 6px;
   padding: 0 9px;
   box-shadow: none;
+  display: inline-flex;
+  align-items: center;
 }
 
 .al-search .ant-input-prefix {
@@ -290,10 +299,20 @@
 
 .al-filter-select {
   width: 150px;
+  height: 38px !important;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.al-filter-select.ant-select-single:not(.ant-select-customize-input) {
+  height: 38px;
 }
 
 .al-filter-select .ant-select-selector {
   height: 38px !important;
+  min-height: 38px !important;
   border: 1px solid #d9e5ed !important;
   border-radius: 5px !important;
   display: flex;
@@ -309,6 +328,7 @@
 
 .al-filter-button.ant-btn {
   height: 38px;
+  min-height: 38px;
   padding: 0 14px;
   border: 1px solid #d9e5ed;
   border-radius: 5px;
@@ -316,6 +336,10 @@
   color: #38536b;
   font-size: 13.5px;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
 }
 
 .al-filter-button:hover {
