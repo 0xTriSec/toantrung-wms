@@ -364,6 +364,52 @@
   color: #b7690c;
 }
 
+/* USER LIST - NGUOI DUNG & PHAN QUYEN */
+
+.al-user-page .ant-input,
+.al-user-page .ant-select-selection-item,
+.al-user-page .ant-select-selection-placeholder,
+.al-user-page .ant-btn {
+  font-size: 13.5px !important;
+}
+
+.al-user-table .ant-pagination {
+  font-size: 13px;
+}
+
+/* Tang chu cac cot tru cot Trang thai giu nguyen */
+.al-user-table .ant-table-thead > tr > th:not(:nth-child(5)) {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+
+.al-user-table .ant-table-tbody > tr > td:not(:nth-child(5)) {
+  font-size: 13.5px !important;
+  line-height: 19px;
+  color: #24384e;
+}
+
+.al-user-table .ant-table-tbody > tr > td:nth-child(1),
+.al-user-table .ant-table-tbody > tr > td:nth-child(2) {
+  font-weight: 600;
+  color: #1b2c3c;
+}
+
+.al-user-actions .ant-btn {
+  font-size: 13px !important;
+  font-weight: 600;
+  height: 30px !important;
+  padding: 4px 10px !important;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.al-user-actions .ant-btn:hover {
+  border-color: #00b9f2;
+  color: #034ea2;
+}
+
 /* PAGINATION */
 
 .al-pagination-footer {
