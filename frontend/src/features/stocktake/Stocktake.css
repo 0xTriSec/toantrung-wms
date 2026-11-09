@@ -691,19 +691,22 @@
 }
 
 .st-difference-item strong {
-  font-size: 13px;
+  font-size: 14px;
   color: #1b2c3c;
 }
 
 .st-difference-item span,
 .st-difference-item small {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
   color: #667889;
 }
 
 .st-difference-item b {
   color: #e5484d;
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
@@ -722,14 +725,14 @@
 }
 
 .st-difference-detail-heading > div > span {
-  font-size: 12px;
+  font-size: 13px;
   color: #667889;
 }
 
 .st-difference-detail-heading h2 {
   margin: 4px 0 0;
-  font-size: 17px;
-  line-height: 24px;
+  font-size: 19px;
+  line-height: 26px;
 }
 
 .st-difference-stats {
@@ -756,18 +759,19 @@
 
 .st-difference-stats span,
 .st-difference-info span {
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
   color: #667889;
 }
 
 .st-difference-stats strong {
-  font-size: 20px;
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
   color: #1b2c3c;
 }
 
 .st-difference-stats strong small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -790,7 +794,7 @@
 }
 
 .st-difference-info strong {
-  font-size: 13px;
+  font-size: 14px;
   color: #1b2c3c;
 }
 
@@ -801,7 +805,7 @@
 }
 
 .st-difference-form label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #3c566e;
 }
@@ -813,7 +817,8 @@
 .st-difference-form .ant-input {
   border-color: #d9e5ed;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   resize: vertical;
 }
 
@@ -822,21 +827,23 @@
 }
 
 .st-difference-notice {
-  min-height: 36px;
+  min-height: 40px;
   display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 4px;
-  padding: 9px 11px;
-  border-radius: 4px;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 11px 13px;
+  border-radius: 5px;
   background: #e5f9ff;
   color: #034ea2;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
 }
 
 .st-difference-notice .anticon {
-  font-size: 15px;
+  font-size: 17px;
+  margin-top: 1px;
   flex-shrink: 0;
 }
 
