@@ -24,18 +24,18 @@ export default function ReceiptStats({ items }: ReceiptStatsProps) {
           >
             <div
               style={{
-                padding: '18px',
+                padding: '12px 14px',
                 borderRight:
                   index < items.length - 1
                     ? '1px solid var(--border)'
                     : undefined,
               }}
             >
-              <Flex align="center" gap={14}>
+              <Flex align="center" gap={10}>
                 <div
                   style={{
                     width: 4,
-                    height: 28,
+                    height: 24,
                     flexShrink: 0,
                     borderRadius: 4,
                     backgroundColor: item.color,
@@ -44,7 +44,7 @@ export default function ReceiptStats({ items }: ReceiptStatsProps) {
 
                 <Typography.Text
                   type="secondary"
-                  style={{ fontSize: 12 }}
+                  style={{ fontSize: 13, whiteSpace: 'nowrap' }}
                 >
                   {item.label}
                 </Typography.Text>
@@ -53,8 +53,9 @@ export default function ReceiptStats({ items }: ReceiptStatsProps) {
                   strong
                   style={{
                     marginLeft: 'auto',
-                    fontSize: 20,
+                    fontSize: 22,
                     whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
                   {item.value}
