@@ -30,17 +30,17 @@
 .al-page-title h1 {
   margin: 0;
   color: #1b2c3c;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.4px;
-  line-height: 26.4px;
+  line-height: 30px;
 }
 
 .al-page-title p {
   margin: 5px 0 0;
   color: #667889;
-  font-size: 11px;
-  line-height: 16.5px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 400;
 }
 
@@ -51,10 +51,10 @@
 }
 
 .al-primary-button.ant-btn {
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 5px;
-  font-size: 11px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 14px;
   font-weight: 600;
   color: #fff;
   border-color: #034ea2;
@@ -148,47 +148,47 @@
 }
 
 .al-role-card strong {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 13.5px;
+  line-height: 19px;
   color: #034ea2;
   font-weight: 700;
 }
 
 .al-role-card p {
   margin: 0;
-  font-size: 9px;
-  line-height: 14px;
+  font-size: 12.5px;
+  line-height: 18px;
   color: #667889;
 }
 
 /* COMMON TABLE */
 
 .al-table .ant-table {
-  font-size: 10px;
+  font-size: 13.5px;
   font-family: "Inter", Arial, sans-serif;
   background: #fff;
 }
 
 .al-table .ant-table-thead > tr > th {
-  height: 35px;
+  height: 40px;
   background: #f8fafc !important;
   border-bottom: 1px solid #d9e5ed;
   color: #667c91;
-  font-size: 9px;
-  line-height: 13.5px;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 700;
   letter-spacing: 0.2px;
   white-space: nowrap;
-  padding: 0 12px !important;
+  padding: 10px 12px !important;
 }
 
 .al-table .ant-table-tbody > tr > td {
-  height: 45px;
-  padding: 7px 12px !important;
+  height: 48px;
+  padding: 10px 12px !important;
   border-bottom: 1px solid #e9eff5;
   color: #3c566e;
-  font-size: 10px;
-  line-height: 15px;
+  font-size: 13.5px;
+  line-height: 19px;
   vertical-align: middle;
 }
 
@@ -216,9 +216,9 @@
 
 .al-permission-mark {
   display: inline-block;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 18px;
 }
 
 .al-permission-mark.allowed,
@@ -255,7 +255,7 @@
 .al-search.ant-input-affix-wrapper {
   width: 280px;
   min-width: 200px;
-  height: 34px;
+  height: 38px;
   border: 1px solid #d9e5ed;
   border-radius: 6px;
   padding: 0 9px;
@@ -263,12 +263,12 @@
 }
 
 .al-search .ant-input-prefix {
-  font-size: 13px;
+  font-size: 14px;
   color: #667889;
 }
 
 .al-search .ant-input {
-  font-size: 11px;
+  font-size: 13.5px;
   color: #4b647b;
 }
 
@@ -283,17 +283,17 @@
   border-radius: 4px;
   background: #f3f6f9;
   font-family: Consolas, monospace;
-  font-size: 9px;
+  font-size: 12px;
   color: #8b9aaa;
   white-space: nowrap;
 }
 
 .al-filter-select {
-  width: 130px;
+  width: 150px;
 }
 
 .al-filter-select .ant-select-selector {
-  height: 34px !important;
+  height: 38px !important;
   border: 1px solid #d9e5ed !important;
   border-radius: 5px !important;
   display: flex;
@@ -303,18 +303,18 @@
 
 .al-filter-select .ant-select-selection-item {
   color: #4b647b;
-  font-size: 11px;
-  line-height: 32px !important;
+  font-size: 13.5px;
+  line-height: 36px !important;
 }
 
 .al-filter-button.ant-btn {
-  height: 34px;
-  padding: 0 13px;
+  height: 38px;
+  padding: 0 14px;
   border: 1px solid #d9e5ed;
   border-radius: 5px;
   background: #fff;
   color: #38536b;
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -330,14 +330,14 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 22px;
+  height: 26px;
   margin: 0;
-  padding: 0 9px;
+  padding: 4px 11px;
   border: 0;
   border-radius: 20px;
-  font-size: 9px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 14px;
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -378,7 +378,7 @@
 
 .al-pagination-footer > span {
   color: #667889;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .al-pagination-footer .ant-pagination {
@@ -394,7 +394,7 @@
 }
 
 .al-pagination-footer .ant-pagination-item a {
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .al-pagination-footer .ant-pagination-item-active {
@@ -439,7 +439,7 @@
   height: auto;
   padding-top: 7px;
   padding-bottom: 7px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 400;
 }
 
@@ -477,11 +477,11 @@
   }
 
   .al-role-card strong {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .al-role-card p {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .al-filter-bar {
@@ -496,11 +496,12 @@
   }
 
   .al-page-title h1 {
-    font-size: 20px;
+    font-size: 24px;
   }
 
   .al-page-title p {
-    font-size: 10px;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   .al-role-summary {
