@@ -6,6 +6,9 @@ import type { AuthUser } from '../../common/current-user.decorator';
 import { OutboundVoucherModule } from './outbound-voucher.module';
 import { OutboundVoucherService } from './outbound-voucher.service';
 import { OutboundVoucherController } from './outbound-voucher.controller';
+import { OutboundCatalogAdapter } from './prisma-catalog.adapter';
+import { OutboundApprovalPolicy } from './outbound-approval.policy';
+import { OUTBOUND_ADAPTERS } from './outbound-voucher.ports';
 
 // Test doubles only; no runtime adapter or database connection.
 const catalog = {
@@ -115,6 +118,33 @@ describe('OutboundVoucher module composition without a database', () => {
       expect(module.get(InventoryCoreService)).toBeInstanceOf(
         InventoryCoreService,
       );
+    } finally {
+      await module.close();
+    }
+  });
+
+  it('injects the Nest-managed catalog and policy into the adapter factory', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        OutboundVoucherModule.registerAsync({
+          providers: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+          inject: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+          useFactory: (
+            catalog: OutboundCatalogAdapter,
+            policy: OutboundApprovalPolicy,
+          ) => ({ catalog, policy }),
+        }),
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
+    try {
+      const adapters = module.get(OUTBOUND_ADAPTERS);
+      expect(adapters.catalog).toBe(module.get(OutboundCatalogAdapter));
+      expect(adapters.policy).toBe(module.get(OutboundApprovalPolicy));
+      expect(adapters.catalog).toBeInstanceOf(OutboundCatalogAdapter);
+      expect(adapters.policy).toBeInstanceOf(OutboundApprovalPolicy);
     } finally {
       await module.close();
     }
