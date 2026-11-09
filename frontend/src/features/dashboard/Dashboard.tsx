@@ -201,8 +201,8 @@ function MovementChart({
                 tickLine={false}
                 axisLine={false}
                 tick={{
-                  fill: "#91a0af",
-                  fontSize: 9,
+                  fill: "#667889",
+                  fontSize: 12,
                 }}
                 tickMargin={10}
               />
@@ -213,8 +213,8 @@ function MovementChart({
                 tickLine={false}
                 axisLine={false}
                 tick={{
-                  fill: "#91a0af",
-                  fontSize: 9,
+                  fill: "#667889",
+                  fontSize: 12,
                 }}
               />
 
@@ -222,7 +222,7 @@ function MovementChart({
                 contentStyle={{
                   border: "1px solid #d9e5ed",
                   borderRadius: 6,
-                  fontSize: 11,
+                  fontSize: 12,
                 }}
                 formatter={(value, name) => [
                   value,

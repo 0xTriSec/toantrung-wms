@@ -64,7 +64,8 @@ export default function ReceiptFilters({
               search: event.target.value,
             })
           }
-          style={{ width: 300, maxWidth: '100%' }}
+          size="middle"
+          style={{ width: 280, maxWidth: '100%', height: 38, fontSize: 13.5 }}
         />
 
         <Select
@@ -73,10 +74,11 @@ export default function ReceiptFilters({
           value={value.status}
           options={statusOptions}
           allowClear
+          size="middle"
           onChange={(status) =>
             onChange({ ...value, status })
           }
-          style={{ width: 160, maxWidth: '100%' }}
+          style={{ width: 150, maxWidth: '100%', height: 38, fontSize: 13.5 }}
         />
 
         <Select
@@ -85,10 +87,11 @@ export default function ReceiptFilters({
           value={value.materialGroup}
           options={materialGroupOptions}
           allowClear
+          size="middle"
           onChange={(materialGroup) =>
             onChange({ ...value, materialGroup })
           }
-          style={{ width: 160, maxWidth: '100%' }}
+          style={{ width: 150, maxWidth: '100%', height: 38, fontSize: 13.5 }}
         />
 
         <Select
@@ -98,9 +101,10 @@ export default function ReceiptFilters({
           options={supplierOptions}
           allowClear
           showSearch
+          size="middle"
           optionFilterProp="label"
           onChange={(supplier) => onChange({ ...value, supplier })}
-          style={{ width: 210, maxWidth: '100%' }}
+          style={{ width: 190, maxWidth: '100%', height: 38, fontSize: 13.5 }}
         />
 
         <Select
@@ -109,8 +113,9 @@ export default function ReceiptFilters({
           value={value.warehouse}
           options={warehouseOptions}
           allowClear
+          size="middle"
           onChange={(warehouse) => onChange({ ...value, warehouse })}
-          style={{ width: 150, maxWidth: '100%' }}
+          style={{ width: 130, maxWidth: '100%', height: 38, fontSize: 13.5 }}
         />
 
         <DatePicker.RangePicker
@@ -123,9 +128,15 @@ export default function ReceiptFilters({
             toDate: dates?.[1]?.format('YYYY-MM-DD'),
           })}
           placeholder={['Từ ngày', 'Đến ngày']}
+          size="middle"
+          style={{ height: 38, fontSize: 13.5 }}
         />
 
-        <Button onClick={() => onChange({ search: '' })}>
+        <Button
+          size="middle"
+          style={{ height: 38, fontSize: 13.5, fontWeight: 600 }}
+          onClick={() => onChange({ search: '' })}
+        >
           Xóa lọc
         </Button>
       </Flex>
