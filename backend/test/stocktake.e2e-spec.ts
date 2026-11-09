@@ -3,9 +3,9 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
-import { AppModule } from '../../app.module';
-import { PrismaService } from '../../common/prisma.service';
-import { GlobalHttpExceptionFilter } from '../../common/http-exception.filter';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/common/prisma.service';
+import { GlobalHttpExceptionFilter } from '../src/common/http-exception.filter';
 
 describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
   let app: INestApplication;

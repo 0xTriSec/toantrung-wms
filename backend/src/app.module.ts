@@ -81,7 +81,11 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
         policy,
       }),
     }),
-    StocktakeModule.registerAsync({ useFactory: () => ({ catalog: new StocktakeCatalogAdapter() }) }),
+    StocktakeModule.registerAsync({
+      providers: [StocktakeCatalogAdapter],
+      inject: [StocktakeCatalogAdapter],
+      useFactory: (catalog: StocktakeCatalogAdapter) => ({ catalog }),
+    }),
   ],
   providers: [
     JwtStrategy,
