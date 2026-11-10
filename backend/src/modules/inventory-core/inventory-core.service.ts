@@ -99,7 +99,7 @@ export class InventoryCoreService implements InventoryPostingPort {
 
     // Serialize duplicate requests for the same document inside PostgreSQL.
     const sourceLock = `${input.sourceType}:${input.sourceId}`;
-    await client.$queryRaw(Prisma.sql`
+    await client.$executeRaw(Prisma.sql`
       SELECT pg_advisory_xact_lock(hashtextextended(${sourceLock}, 0))
     `);
 
