@@ -1,9 +1,9 @@
 import { defaultMaterials, defaultSuppliers, defaultUnits, defaultWarehouses } from './catalog.mock';
-import type { CatalogEntity, EntityKind, Material, MaterialInput, MaterialLotRow } from './catalog.types';
+import type { CatalogEntity, EntityKind, Material, MaterialInput, MaterialLotRow, MaterialType, PartnerType } from './catalog.types';
 export type { Material } from './catalog.types';
 const MATERIAL_KEY = 'wms_material_catalog_v1';
 const entityKeys: Record<EntityKind,string> = {suppliers:'wms_catalog_suppliers_v1',warehouses:'wms_catalog_warehouses_v1',units:'wms_catalog_units_v1'};
-const entityDefaults = {suppliers:defaultSuppliers,warehouses:defaultWarehouses,units:defaultUnits};
+const entityDefaults: Record<EntityKind,CatalogEntity[]> = {suppliers:defaultSuppliers,warehouses:defaultWarehouses,units:defaultUnits};
 export const normalizeCode = (code: string) => code.trim().toLocaleLowerCase('vi');
 function readArray<T>(key: string, defaults: T[]): T[] {
   try {
@@ -21,12 +21,34 @@ function persist<T>(key:string, value:T) {
 export function getMaterials(): Material[] {
   const rows=readArray<Material>(MATERIAL_KEY, defaultMaterials);
   if (rows.some(item=>typeof item.code!=='string'||typeof item.name!=='string'||typeof item.unit!=='string')) throw new Error('Dữ liệu vật tư không hợp lệ.');
-  return rows.map(item=>({...item,category:item.category ?? 'Vật tư',isActive:item.isActive!==false}));
+  return rows.map(item=>({
+    ...item,
+    materialType: normalizeMaterialType(item),
+    category: normalizeMaterialGroup(item.category),
+    isActive:item.isActive!==false,
+  }));
+}
+function normalizeMaterialGroup(value: string | undefined): string {
+  const group = value?.trim();
+  if (!group || ['vật tư', 'công cụ dụng cụ', 'vật tư thu hồi'].includes(group.toLocaleLowerCase('vi'))) return 'Chưa phân nhóm';
+  return group;
+}
+function normalizeMaterialType(item: Partial<Material>): MaterialType {
+  if (item.materialType === 'MATERIAL' || item.materialType === 'CCDC' || item.materialType === 'RECOVERED') return item.materialType;
+  const legacy = `${item.category ?? ''} ${item.warehouseCode ?? ''} ${item.code ?? ''}`.toLocaleLowerCase('vi');
+  if (legacy.includes('thu hồi') || legacy.includes('thuhoi') || String(item.code ?? '').toUpperCase().startsWith('R_')) return 'RECOVERED';
+  if (legacy.includes('công cụ') || legacy.includes('ccdc')) return 'CCDC';
+  return 'MATERIAL';
+}
+function normalizePartnerType(value: unknown): PartnerType {
+  if (value === 'CUSTOMER' || value === 'TEAM' || value === 'SUPPLIER') return value;
+  if (value === 'RECIPIENT') return 'CUSTOMER';
+  return 'SUPPLIER';
 }
 export function getEntities(kind: EntityKind): CatalogEntity[] {
   const rows=readArray<CatalogEntity>(entityKeys[kind],entityDefaults[kind]);
   if(rows.some(item=>typeof item.code!=='string'||typeof item.name!=='string')) throw new Error('Dữ liệu danh mục liên quan không hợp lệ.');
-  return rows;
+  return kind==='suppliers' ? rows.map(item=>({...item,partnerType:normalizePartnerType(item.partnerType)})) : rows;
 }
 export function saveEntity(kind: EntityKind, value: CatalogEntity, originalCode?:string) {
   const items=getEntities(kind);
@@ -40,11 +62,11 @@ export function saveEntity(kind: EntityKind, value: CatalogEntity, originalCode?
 }
 function requireReference(kind:EntityKind, code:string|undefined, previous?:string) {
   if(!code || code===previous) return;
-  if(!getEntities(kind).some(item=>item.code===code&&item.isActive)) throw new Error('Đơn vị, kho hoặc nhà cung cấp không còn hoạt động. Hãy chọn lại.');
+  if(!getEntities(kind).some(item=>item.code===code&&item.isActive&&(kind!=='suppliers'||item.partnerType==='SUPPLIER'))) throw new Error('Đơn vị, kho hoặc nhà cung cấp không còn hoạt động. Hãy chọn lại.');
 }
 function cleanMaterial(value:MaterialInput, previous?:Material): Material {
-  const next={...value,code:value.code?.trim(),name:value.name?.trim(),unit:value.unit?.trim(),category:value.category?.trim() || 'Vật tư',note:value.note?.trim()};
-  if(!next.code||!next.name||!next.unit) throw new Error('Vui lòng nhập mã, tên vật tư và đơn vị tính.');
+  const next={...value,code:value.code?.trim(),name:value.name?.trim(),unit:value.unit?.trim(),category:value.category?.trim(),note:value.note?.trim()};
+  if(!next.code||!next.name||!next.unit||!next.materialType||!next.category) throw new Error('Vui lòng nhập mã, tên, loại, nhóm vật tư và đơn vị tính.');
   if(next.code.length>100||next.name.length>200) throw new Error('Mã tối đa 100 ký tự; tên tối đa 200 ký tự.');
   requireReference('units',next.unit,previous?.unit);
   requireReference('warehouses',next.warehouseCode,previous?.warehouseCode);
