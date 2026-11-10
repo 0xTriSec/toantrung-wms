@@ -17,7 +17,6 @@ const railItems: RailItem[] = [
   { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
-  { label: 'Công trình', icon: 'building', to: ROUTES.projects, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
@@ -60,7 +59,6 @@ export default function Sidebar() {
     ROUTES.inboundSupplierReturns,
   ].some((path) => pathname === path);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
-  const projectsActive = pathname.startsWith(ROUTES.projects);
   const reportsActive = pathname.startsWith(ROUTES.reports);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
@@ -79,8 +77,6 @@ export default function Sidebar() {
     { label: 'Trả NCC và giao bù', to: ROUTES.inboundSupplierReturns, permission: 'inbound:manage' },
   ] : outboundActive ? [
     { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true, permission: 'outbound:view' },
-  ] : projectsActive ? [
-    { label: 'Danh sách công trình', to: ROUTES.projects, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [
     { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true, permission: 'stock:view' },
   ] : stocktakeActive ? [
@@ -90,10 +86,8 @@ export default function Sidebar() {
     { label: 'Xử lý chênh lệch', to: ROUTES.stocktakeDiscrepancies, permission: 'stocktake:manage' },
   ] : catalogActive ? [
     { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
-    { label: 'Nhà cung cấp', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
-    { label: 'Lô hàng', to: ROUTES.materialCatalogLots, permission: 'catalog:view' },
-    { label: 'Kho', to: ROUTES.materialCatalogWarehouses, permission: 'catalog:view' },
-    { label: 'Đơn vị tính', to: ROUTES.materialCatalogUnits, permission: 'catalog:view' },
+    { label: 'Danh mục công trình', to: ROUTES.materialCatalogProjects, permission: 'catalog:view' },
+    { label: 'Danh mục đối tác', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
@@ -107,9 +101,7 @@ export default function Sidebar() {
       ? 'Nhập kho'
       : outboundActive
         ? 'Xuất kho'
-        : projectsActive
-          ? 'Công trình'
-          : reportsActive
+        : reportsActive
             ? 'Báo cáo'
             : stocktakeActive
               ? 'Kiểm kê'
