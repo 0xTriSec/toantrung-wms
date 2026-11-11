@@ -485,3 +485,47 @@ model ProjectMaterialCard {
 
   @@map("project_material_cards")
 }
+
+// Trợ lý AI GĐ1: chỉ thêm bảng mới, không sửa bảng hiện có.
+model AiSetting {
+  id                 String   @id @default("singleton")
+  enabled            Boolean  @default(false)
+  docsOnlyMode       Boolean  @default(false) @map("docs_only_mode")
+  dailyLimitPerUser  Int      @default(50) @map("daily_limit_per_user")
+  dailyTokenBudget   Int      @default(500000) @map("daily_token_budget")
+  model              String   @default("gemini-2.0-flash")
+  updatedBy          String?  @map("updated_by")
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("ai_settings")
+}
+
+model AiUsageLog {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  kind            String   @default("chat")
+  createdAt       DateTime @default(now()) @map("created_at")
+  latencyMs       Int?     @map("latency_ms")
+  status          String
+  errorCode       String?  @map("error_code")
+  refusalGroup    String?  @map("refusal_group")
+  toolsUsed       String[] @default([]) @map("tools_used")
+  inputTokens     Int?     @map("input_tokens")
+  outputTokens    Int?     @map("output_tokens")
+  questionPreview String?  @map("question_preview") @db.VarChar(200)
+
+  @@index([userId, createdAt], map: "idx_ai_usage_logs_user_created")
+  @@index([createdAt], map: "idx_ai_usage_logs_created")
+  @@map("ai_usage_logs")
+}
+
+model AiSettingAudit {
+  id        String   @id @default(uuid())
+  actorId   String   @map("actor_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  before    Json?
+  after     Json?
+
+  @@index([createdAt], map: "idx_ai_setting_audits_created")
+  @@map("ai_setting_audits")
+}

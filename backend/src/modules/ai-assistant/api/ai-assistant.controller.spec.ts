@@ -1,0 +1,38 @@
+import 'reflect-metadata';
+import { PERMISSIONS_KEY } from '../../../common/require-permissions.decorator';
+import { Reflector } from '@nestjs/core';
+import { AiAssistantController } from './ai-assistant.controller';
+import { AI_CONFIG_PERMISSION, AI_USAGE_VIEW_PERMISSION, AI_USE_PERMISSION } from '../ai-config-permission';
+
+describe('AiAssistantController quyen theo AI-03 muc 4', () => {
+  const reflector = new Reflector();
+  const proto: any = AiAssistantController.prototype;
+
+  function permsOf(method: string): string[] {
+    return reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [proto[method], AiAssistantController]) ?? [];
+  }
+
+  it('GET /ai/status va POST /ai/chat doi ai:use', () => {
+    expect(permsOf('status')).toEqual([AI_USE_PERMISSION]);
+    expect(permsOf('chat')).toEqual([AI_USE_PERMISSION]);
+    expect(AI_USE_PERMISSION).toBe('ai:use');
+  });
+
+  it('GET/PATCH /ai/settings va reindex dung MỘT hang so AI_CONFIG_PERMISSION', () => {
+    expect(permsOf('getSettings')).toEqual([AI_CONFIG_PERMISSION]);
+    expect(permsOf('updateSettings')).toEqual([AI_CONFIG_PERMISSION]);
+    expect(permsOf('reindex')).toEqual([AI_CONFIG_PERMISSION]);
+    expect(AI_CONFIG_PERMISSION).toBe('user:manage');
+  });
+
+  it('GET /ai/usage doi history:view', () => {
+    expect(permsOf('usageStats')).toEqual([AI_USAGE_VIEW_PERMISSION]);
+    expect(AI_USAGE_VIEW_PERMISSION).toBe('history:view');
+  });
+
+  it('moi route co dung mot decorator quyen', () => {
+    for (const m of ['status', 'chat', 'getSettings', 'updateSettings', 'reindex', 'usageStats']) {
+      expect(permsOf(m).length).toBeGreaterThan(0);
+    }
+  });
+});
