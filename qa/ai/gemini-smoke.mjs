@@ -1,11 +1,11 @@
 /**
  * Script KIEM TRA KHOA THAT, dat o qa/ai/gemini-smoke.mjs, KHONG chay trong CI.
  * Cach chay (tu thu muc repo, do ban tu chay, khoa do ban tu cap):
- *   $env:GEMINI_API_KEY="khoa-that-cua-ban"; $env:GEMINI_MODEL="gemini-2.0-flash"; node qa/ai/gemini-smoke.mjs
+ *   $env:GEMINI_API_KEY="khoa-that-cua-ban"; $env:GEMINI_MODEL="gemini-3.6-flash"; node qa/ai/gemini-smoke.mjs
  * In ra: ma trang thai, do tre, so token vao/ra, 100 ky tu dau cau tra loi. Khong in khoa.
  */
 const apiKey = process.env.GEMINI_API_KEY ?? '';
-const model = process.env.GEMINI_MODEL ?? 'gemini-2.0-flash';
+const model = process.env.GEMINI_MODEL ?? 'gemini-3.6-flash';
 
 if (!apiKey) {
   console.error('Thieu GEMINI_API_KEY. Dat bien moi truong truoc khi chay.');

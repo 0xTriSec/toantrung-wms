@@ -28,7 +28,7 @@ export class AiSettingsService {
       docsOnlyMode: !!row?.docsOnlyMode,
       dailyLimitPerUser: row?.dailyLimitPerUser ?? this.config.get<number>('aiDailyLimitPerUser') ?? 50,
       dailyTokenBudget: row?.dailyTokenBudget ?? this.config.get<number>('aiDailyTokenBudget') ?? 500000,
-      model: row?.model ?? this.config.get<string>('geminiModel') ?? 'gemini-2.0-flash',
+      model: row?.model ?? this.config.get<string>('geminiModel') ?? 'gemini-3.6-flash',
     };
   }
 

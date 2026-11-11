@@ -3,7 +3,7 @@ import { AiSettingsService } from './ai-settings.service';
 describe('AiSettingsService (ghi audit truoc va sau)', () => {
   function prismaMock() {
     const store: any = {
-      row: { id: 'singleton', enabled: false, docsOnlyMode: false, dailyLimitPerUser: 50, dailyTokenBudget: 500000, model: 'gemini-2.0-flash' },
+      row: { id: 'singleton', enabled: false, docsOnlyMode: false, dailyLimitPerUser: 50, dailyTokenBudget: 500000, model: 'gemini-3.6-flash' },
       audits: [] as any[],
     };
     const prisma: any = {

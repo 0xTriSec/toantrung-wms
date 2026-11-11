@@ -227,7 +227,7 @@ export default () => ({
   aiEnabled: process.env.AI_ENABLED === 'true',
   aiProvider: process.env.AI_PROVIDER ?? 'mock',
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
-  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.0-flash',
+  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
   aiRequestTimeoutMs: parseInt(process.env.AI_REQUEST_TIMEOUT_MS ?? '30000', 10),
   aiMaxQuestionChars: parseInt(process.env.AI_MAX_QUESTION_CHARS ?? '2000', 10),
   aiMaxOutputTokens: parseInt(process.env.AI_MAX_OUTPUT_TOKENS ?? '1024', 10),
