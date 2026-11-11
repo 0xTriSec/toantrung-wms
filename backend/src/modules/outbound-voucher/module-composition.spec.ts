@@ -150,6 +150,23 @@ describe('OutboundVoucher module composition without a database', () => {
     }
   });
 
+  it('rejects a catalog without recipient validation before application startup', async () => {
+    await expect(
+      Test.createTestingModule({
+        imports: [
+          OutboundVoucherModule.registerAsync({
+            useFactory: () => ({
+              catalog: { ...catalog, validateRecipient: undefined } as any,
+            }),
+          }),
+        ],
+      })
+        .overrideProvider(PrismaService)
+        .useValue({})
+        .compile(),
+    ).rejects.toThrow('transaction-aware catalog adapter');
+  });
+
   it('rejects incomplete outbound adapter at composition time', async () => {
     await expect(
       Test.createTestingModule({
