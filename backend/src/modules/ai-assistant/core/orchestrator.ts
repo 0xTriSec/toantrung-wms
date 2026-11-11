@@ -39,7 +39,7 @@ export class AiOrchestrator {
     if (provider === 'gemini') {
       this.llm = new GeminiClient({
         apiKey: this.config.get<string>('geminiApiKey') ?? process.env.GEMINI_API_KEY ?? '',
-        model: this.config.get<string>('geminiModel') ?? process.env.GEMINI_MODEL ?? 'gemini-2.0-flash',
+        model: this.config.get<string>('geminiModel') ?? process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
         timeoutMs: this.config.get<number>('aiRequestTimeoutMs') ?? 30000,
       });
     } else {

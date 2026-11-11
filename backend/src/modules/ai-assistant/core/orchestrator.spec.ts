@@ -7,7 +7,7 @@ function makeDeps(overrides: any = {}) {
       docsOnlyMode: false,
       dailyLimitPerUser: 50,
       dailyTokenBudget: 500000,
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.6-flash',
       ...overrides.settings,
     }),
   };
@@ -28,7 +28,7 @@ function makeDeps(overrides: any = {}) {
         aiMaxQuestionChars: 2000,
         aiMaxOutputTokens: 128,
         geminiApiKey: '',
-        geminiModel: 'gemini-2.0-flash',
+        geminiModel: 'gemini-3.6-flash',
         aiRequestTimeoutMs: 1000,
       };
       return overrides.config?.[key] ?? map[key];

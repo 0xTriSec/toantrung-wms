@@ -493,7 +493,7 @@ model AiSetting {
   docsOnlyMode       Boolean  @default(false) @map("docs_only_mode")
   dailyLimitPerUser  Int      @default(50) @map("daily_limit_per_user")
   dailyTokenBudget   Int      @default(500000) @map("daily_token_budget")
-  model              String   @default("gemini-2.0-flash")
+  model              String   @default("gemini-3.6-flash")
   updatedBy          String?  @map("updated_by")
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
 
