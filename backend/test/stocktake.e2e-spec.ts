@@ -92,18 +92,20 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
     }
     fixture = { key, warehouse, materials };
   });
-  const create = async () =>
+  const createInput = (overrides: Record<string, unknown> = {}) => ({
+    warehouseId: fixture.warehouse.id,
+    stockTakeNumber: fixture.key,
+    stockTakePeriod: 'TEST',
+    stockTakeDate: '2026-11-08',
+    lines: fixture.materials.map((m: any) => ({ materialCode: m.code })),
+    ...overrides,
+  });
+  const create = async (overrides: Record<string, unknown> = {}) =>
     (
       await request(app.getHttpServer())
         .post('/api/v1/stocktakes')
         .auth(warehouseToken, { type: 'bearer' })
-        .send({
-          warehouseId: fixture.warehouse.id,
-          stockTakeNumber: fixture.key,
-          stockTakePeriod: 'TEST',
-          stockTakeDate: '2026-11-08',
-          lines: fixture.materials.map((m: any) => ({ materialCode: m.code })),
-        })
+        .send(createInput(overrides))
         .expect(201)
     ).body;
   const counts = (id: string, lines: any[], token = warehouseToken) =>
@@ -263,5 +265,174 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
         await db.stockTakeDetail.findUniqueOrThrow({ where: { id } })
       ).discrepancyQuantity!.toFixed(3),
     ).toBe('0.000');
+  });
+
+  it('rejects missing warehouse/material/batch and a batch belonging to another material', async () => {
+    const supplier = await db.supplier.create({
+      data: {
+        code: fixture.key,
+        name: 'Fictional catalog validation supplier',
+      },
+    });
+    const batch = await db.batch.create({
+      data: {
+        batchCode: fixture.key,
+        materialCode: fixture.materials[1].code,
+        supplierId: supplier.id,
+      },
+    });
+    const send = (overrides: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post('/api/v1/stocktakes')
+        .auth(warehouseToken, { type: 'bearer' })
+        .send(createInput(overrides));
+    await send({ warehouseId: randomUUID() }).expect(400);
+    await send({
+      lines: [{ materialCode: 'MISSING_' + randomUUID().slice(0, 8) }],
+    }).expect(400);
+    await send({
+      lines: [
+        { materialCode: fixture.materials[0].code, batchId: randomUUID() },
+      ],
+    }).expect(400);
+    await send({
+      lines: [{ materialCode: fixture.materials[0].code, batchId: batch.id }],
+    }).expect(400);
+    expect(
+      await db.stockTakeNote.count({ where: { stockTakeNumber: fixture.key } }),
+    ).toBe(0);
+  });
+
+  it('requires a discrepancy reason before submit and rejects approval before pending', async () => {
+    const before = await balances();
+    const doc = await create();
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(409);
+    await counts(
+      doc.id,
+      doc.lines.map((line: any) => ({
+        detailId: line.id,
+        actualQuantity: '12.000',
+      })),
+    ).expect(200);
+    const rejected = await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(409);
+    expect(rejected.body.code).toBe('DISCREPANCY_REASON_REQUIRED');
+    const amendment = await counts(doc.id, [
+      {
+        detailId: doc.lines[0].id,
+        actualQuantity: '12.000',
+        discrepancyReason: 'Fictional late explanation',
+      },
+    ]).expect(409);
+    expect(amendment.body.code).toBe('ALREADY_COUNTED');
+    expect(
+      (await db.stockTakeNote.findUniqueOrThrow({ where: { id: doc.id } }))
+        .status,
+    ).toBe('IN_PROGRESS');
+    const explained = await create({
+      stockTakeNumber: fixture.key + '_EXPLAINED',
+    });
+    await counts(
+      explained.id,
+      explained.lines.map((line: any) => ({
+        detailId: line.id,
+        actualQuantity: '12.000',
+        discrepancyReason: 'Fictional explained difference',
+      })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + explained.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + explained.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(200);
+    expect(await balances()).toEqual(before);
+  });
+
+  it('serializes concurrent counts so only one request records a detail', async () => {
+    const doc = await create();
+    const detailId = doc.lines[0].id;
+    const before = await balances();
+    const movementCount = await db.inventoryTransaction.count();
+    const results = await Promise.all([
+      counts(doc.id, [{ detailId, actualQuantity: '1.000' }]),
+      counts(doc.id, [{ detailId, actualQuantity: '2.000' }]),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(results.find((result) => result.status === 409)!.body.code).toBe(
+      'ALREADY_COUNTED',
+    );
+    const winner = results.find((result) => result.status === 200)!;
+    const saved = await db.stockTakeDetail.findUniqueOrThrow({
+      where: { id: detailId },
+    });
+    expect(saved.actualQuantity.toFixed(3)).toBe(
+      winner.body.lines.find((line: any) => line.id === detailId)
+        .actualQuantity,
+    );
+    expect(saved.countedById).toBe(actorId);
+    expect(
+      saved.discrepancyQuantity!.equals(
+        saved.actualQuantity.minus(saved.systemQuantity),
+      ),
+    ).toBe(true);
+    expect(await balances()).toEqual(before);
+    expect(await db.inventoryTransaction.count()).toBe(movementCount);
+  });
+
+  it('rolls back every count and audit value when PostgreSQL fails after the first detail write', async () => {
+    const doc = await create();
+    const failureId = doc.lines[1].id;
+    expect(failureId).toMatch(/^[0-9a-f-]{36}$/);
+    const name = 'stocktake_rollback_' + randomUUID().replace(/-/g, '');
+    const before = await balances();
+    const movementCount = await db.inventoryTransaction.count();
+    await db.$executeRawUnsafe(
+      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = '${failureId}' AND NEW.is_counted THEN RAISE EXCEPTION 'STOCKTAKE_TEST_FAILURE'; END IF; RETURN NEW; END $$;`,
+    );
+    try {
+      await db.$executeRawUnsafe(
+        `CREATE TRIGGER ${name} BEFORE UPDATE ON stock_take_details FOR EACH ROW EXECUTE FUNCTION ${name}();`,
+      );
+      await counts(
+        doc.id,
+        doc.lines.map((line: any) => ({
+          detailId: line.id,
+          actualQuantity: '8.000',
+          discrepancyReason: 'Fictional rollback test',
+        })),
+      ).expect(500);
+      const saved = await db.stockTakeDetail.findMany({
+        where: { stockTakeId: doc.id },
+      });
+      expect(
+        saved.every(
+          (line) =>
+            !line.isCounted &&
+            line.actualQuantity.isZero() &&
+            line.discrepancyQuantity === null &&
+            line.countedById === null &&
+            line.countedAt === null,
+        ),
+      ).toBe(true);
+      expect(
+        (await db.stockTakeNote.findUniqueOrThrow({ where: { id: doc.id } }))
+          .status,
+      ).toBe('IN_PROGRESS');
+      expect(await balances()).toEqual(before);
+      expect(await db.inventoryTransaction.count()).toBe(movementCount);
+    } finally {
+      await db.$executeRawUnsafe(
+        `DROP TRIGGER IF EXISTS ${name} ON stock_take_details;`,
+      );
+      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}();`);
+    }
   });
 });
