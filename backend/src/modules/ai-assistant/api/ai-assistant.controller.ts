@@ -30,16 +30,17 @@ export class AiAssistantController {
 
   @Post('chat')
   @RequirePermissions(AI_USE_PERMISSION)
-  @ApiOperation({ summary: 'Hoi dap tai lieu noi bo (GĐ1)' })
+  @ApiOperation({ summary: 'Hoi dap tai lieu + so lieu kho (GĐ2)' })
   async chat(@Body() dto: ChatDto, @CurrentUser() user: AuthUser) {
     const result = await this.orchestrator.chat(
       { id: user.id, permissions: user.permissions ?? [] },
       dto.message,
+      dto.reportContext,
     );
     return {
       answer: result.answer,
       sources: result.sources,
-      tables: [],
+      tables: result.tables ?? [],
       refused: result.refused,
       refusalGroup: result.refusalGroup ?? null,
       usage: result.usage ?? null,
