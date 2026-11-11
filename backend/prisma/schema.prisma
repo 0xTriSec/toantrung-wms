@@ -81,6 +81,7 @@ model Account {
   materialReturns       MaterialReturn[]
   stockTakeTakers       StockTakeNote[]        @relation("StockTakeTaker")
   stockTakeApprovers    StockTakeNote[]        @relation("StockTakeApprover")
+  stockTakeCounts       StockTakeDetail[]      @relation("StockTakeCounter")
   inventoryTransactions InventoryTransaction[]
 
   @@index([roleId])
@@ -401,13 +402,16 @@ model StockTakeNote {
 }
 
 model StockTakeDetail {
+  countedById         String? @map("counted_by_id")
+  countedBy           Account? @relation("StockTakeCounter", fields: [countedById], references: [id])
+  countedAt           DateTime? @map("counted_at") @db.Timestamp
   id                  String        @id @default(uuid())
   stockTakeId         String        @map("stock_take_id")
   materialCode        String        @map("material_code") @db.VarChar(50)
   batchId             String?       @map("batch_id")
   systemQuantity      Decimal       @map("system_quantity") @db.Decimal(18, 3)
   actualQuantity      Decimal       @map("actual_quantity") @db.Decimal(18, 3)
-  discrepancyQuantity Decimal?      @default(dbgenerated()) @map("discrepancy_quantity") @db.Decimal(18, 3) // Thể hiện cột GENERATED ALWAYS AS
+  discrepancyQuantity Decimal?      @map("discrepancy_quantity") @db.Decimal(18, 3) // Application-managed in the count transaction
   isCounted           Boolean       @default(true) @map("is_counted")
   discrepancyReason   String?       @map("discrepancy_reason") @db.Text
 
