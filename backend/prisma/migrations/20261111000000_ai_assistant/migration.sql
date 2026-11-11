@@ -1,4 +1,4 @@
-// Trợ lý AI GĐ1: chỉ thêm 2 bảng mới, không sửa bảng hiện có.
+-- Tro ly AI GĐ1: chi them bang moi, khong sua bang hien co.
 CREATE TABLE "ai_settings" (
   "id" TEXT NOT NULL DEFAULT 'singleton',
   "enabled" BOOLEAN NOT NULL DEFAULT false,
