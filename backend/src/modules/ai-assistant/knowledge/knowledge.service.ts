@@ -15,6 +15,22 @@ export class AiKnowledgeService {
   knowledgeDir(): string {
     const configured = (this.config.get<string>('aiKnowledgeDir') ?? '').trim();
     if (configured) return configured;
+    // Thu tu uu tien: Docker (/app/ai) -> chay tu repo root -> chay tu backend/.
+    // Docker image hien chi co /app/dist + /app/prisma, nen can mount ./ai:/app/ai (xem docker-compose).
+    const candidates = [
+      path.resolve(process.cwd(), 'ai', 'knowledge'),
+      path.resolve(process.cwd(), '..', 'ai', 'knowledge'),
+      '/app/ai/knowledge',
+    ];
+    for (const dir of candidates) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const fs = require('fs') as typeof import('fs');
+        if (fs.existsSync(dir)) return dir;
+      } catch {
+        continue;
+      }
+    }
     // backend chay tu backend/, tri thuc nam o ../ai/knowledge cua repo.
     return path.resolve(process.cwd(), '..', 'ai', 'knowledge');
   }
