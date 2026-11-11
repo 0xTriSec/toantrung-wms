@@ -16,6 +16,9 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL_DOCKER:?Set DATABASE_URL_DOCKER in .env}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+    volumes:
+      # GĐ1: mount tri thức ../ai vào /app/ai (read-only) để BM25 đọc được trong Docker.
+      - ./ai:/app/ai:ro
     ports:
       - "3000:3000"
     depends_on:
