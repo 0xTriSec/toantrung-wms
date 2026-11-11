@@ -23,6 +23,9 @@ import {
   PrismaInventoryQuerySource,
 } from './modules/inventory-journal/prisma-inventory-query.source';
 import { InventoryCoreModule } from './modules/inventory-core/inventory-core.module';
+import { OutboundVoucherModule } from './modules/outbound-voucher/outbound-voucher.module';
+import { OutboundCatalogAdapter } from './modules/outbound-voucher/prisma-catalog.adapter';
+import { OutboundApprovalPolicy } from './modules/outbound-voucher/outbound-approval.policy';
 
 const inventoryQueryModule = InventoryJournalModule.registerAsync({
   imports: [PrismaModule],
@@ -68,6 +71,14 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     StockCardModule.register(inventoryQueryModule),
     StockReportModule.register(inventoryQueryModule),
     InventoryCoreModule,
+    OutboundVoucherModule.registerAsync({
+      providers: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+      inject: [OutboundCatalogAdapter, OutboundApprovalPolicy],
+      useFactory: (catalog: OutboundCatalogAdapter, policy: OutboundApprovalPolicy) => ({
+        catalog,
+        policy,
+      }),
+    }),
   ],
   providers: [
     JwtStrategy,
