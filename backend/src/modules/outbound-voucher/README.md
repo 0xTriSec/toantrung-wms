@@ -2,7 +2,7 @@
 
 ## Tích hợp
 
-AppModule của nhánh này dùng OutboundVoucherModule.registerAsync với OutboundCatalogAdapter và OutboundApprovalPolicy thật được Nest quản lý qua providers + inject. Không khởi tạo adapter bằng new trong AppModule. Các adapter dùng Prisma transaction của chứng từ. Không dùng unconfigured trên luồng runtime của AppModule. Fix advisory lock của Inventory Core được tách sang nhánh fix/be-inventory-advisory-lock để review độc lập; PR này không chứa fix Core. Cần merge fix Core trước để posting/confirm PostgreSQL hoạt động.
+AppModule của nhánh này dùng OutboundVoucherModule.registerAsync với OutboundCatalogAdapter và OutboundApprovalPolicy thật được Nest quản lý qua providers + inject. Không khởi tạo adapter bằng new trong AppModule. Các adapter dùng Prisma transaction của chứng từ. Không dùng unconfigured trên luồng runtime của AppModule. Fix advisory lock của Inventory Core đã merge vào develop qua PR #46 (109cbc7). Nhánh này đã rebase lên develop có fix; file Core giữ nguyên theo develop, không đưa lại fix hoặc hoàn ngược fix trong PR Xuất kho.
 
 ## API
 
@@ -51,6 +51,6 @@ E2E dùng AppModule/guard/JWT/Prisma/Core/adapter thật. Cần NODE_ENV=test, D
 
 backend/test/outbound-voucher.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
 
-Kết quả mới cho bản sửa DI: module unit/contract/DI 48/48, toàn unit backend 161/161; build/typecheck/lint PASS. Kết quả PostgreSQL cũ 8/8 feature và 110/110 toàn E2E được đo khi fix Core còn nằm trên nhánh; không dùng kết quả đó để tuyên bố bản đã tách Core PASS. E2E/CI cuối cần kiểm tra lại; thiếu fix Core trên develop là blocker posting. Không tự merge hoặc Projects Done.
+Kết quả mới sau rebase lên develop có PR #46: build/typecheck/lint PASS; module unit/contract/DI 49/49, toàn unit backend 162/162; E2E Xuất kho 8/8 và toàn PostgreSQL E2E 116/116 (gồm 6 regression Core đã có trên develop). Không còn lỗi deserialize void. Catalog thiếu validateRecipient bị từ chối ngay lúc khởi động, có regression test. Kết quả này được chạy lại trên PostgreSQL test riêng; không reset/migrate/seed trong lần kiểm thử. CI phải đạt trên commit cuối trước khi merge. Không tự merge hoặc Projects Done.
 
 Giữ nguyên backend/test/jest-e2e.json theo develop. E2E Xuất kho nằm trong backend/test để lệnh test:e2e và CI tự khám phá mà không đổi rootDir.

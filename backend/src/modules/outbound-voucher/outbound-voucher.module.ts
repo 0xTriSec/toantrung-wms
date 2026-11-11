@@ -48,7 +48,12 @@ export class OutboundVoucherModule {
             const adapters = await options.useFactory(...dependencies);
             if (
               !adapters?.catalog ||
-              ['validateWarehouse', 'validateLine', 'validateProject'].some(
+              [
+                'validateWarehouse',
+                'validateLine',
+                'validateProject',
+                'validateRecipient',
+              ].some(
                 (name) =>
                   typeof adapters.catalog[
                     name as keyof typeof adapters.catalog
