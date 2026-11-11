@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as fs from 'fs';
 import * as path from 'path';
 import { loadKnowledgeChunks, searchKnowledge, type KnowledgeChunk, type KnowledgeHit } from './retriever';
 
@@ -24,8 +25,6 @@ export class AiKnowledgeService {
     ];
     for (const dir of candidates) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const fs = require('fs') as typeof import('fs');
         if (fs.existsSync(dir)) return dir;
       } catch {
         continue;

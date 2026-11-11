@@ -1,0 +1,357 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../../../common/prisma.service';
+import type {
+  AiInventoryPort,
+  IssuedByProjectParams,
+  IssuedByProjectResult,
+  PeriodSummaryParams,
+  PeriodSummaryResult,
+  RecentTransactionsParams,
+  RecentTransactionsResult,
+  StockBalanceParams,
+  StockBalanceResult,
+  StockCardParams,
+  StockCardResult,
+  StocktakeDiffParams,
+  StocktakeDiffResult,
+} from '../data-ports';
+
+type TxRow = {
+  id: string;
+  transactionType: string;
+  quantity: Prisma.Decimal;
+  transactionDate: Date;
+  materialCode: string;
+  warehouseId: string;
+  projectId: string | null;
+  material: { name: string; unit: string } | null;
+  warehouse: { warehouseCode: string } | null;
+  project: { code: string } | null;
+  receipt: { receiptNumber: string | null } | null;
+  issue: { issueNumber: string | null } | null;
+  materialReturn: { returnNumber: string | null } | null;
+};
+
+function toVnDate(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
+function todayVn(): string {
+  return toVnDate(new Date());
+}
+
+/** Adapter that doc truc tiep bang posted (inventory_transactions + inventories). */
+@Injectable()
+export class PrismaInventoryAdapter implements AiInventoryPort {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async resolveWarehouseId(warehouseCode?: string): Promise<string | null> {
+    if (!warehouseCode) return null;
+    const w = await (this.prisma as any).warehouse.findFirst({
+      where: { OR: [{ id: warehouseCode }, { warehouseCode }] },
+      select: { id: true },
+    });
+    if (!w) throw Object.assign(new Error(`Khong tim thay kho ${warehouseCode}`), { status: 404, code: 'WAREHOUSE_NOT_FOUND' });
+    return w.id as string;
+  }
+
+  private async resolveProjectId(projectCode?: string): Promise<string | null> {
+    if (!projectCode) return null;
+    const p = await (this.prisma as any).projectSite.findFirst({
+      where: { OR: [{ id: projectCode }, { code: projectCode }] },
+      select: { id: true },
+    });
+    if (!p) throw Object.assign(new Error(`Khong tim thay cong trinh ${projectCode}`), { status: 404, code: 'PROJECT_NOT_FOUND' });
+    return p.id as string;
+  }
+
+  async getStockBalance(params: StockBalanceParams): Promise<StockBalanceResult | null> {
+    const code = (params.materialCode ?? '').trim();
+    if (!code) return null;
+    const material = await (this.prisma as any).material.findFirst({
+      where: { code, isActive: true },
+      select: { code: true, name: true, unit: true },
+    });
+    if (!material) return null;
+    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
+    // Lot: batchCode hoac batchKey; neu khong thay thi tra null de bao no_evidence.
+    let batchIds: string[] | null = null;
+    let batchKey: string | null = null;
+    if (params.lotCode) {
+      const batches = await (this.prisma as any).batch.findMany({
+        where: { materialCode: code, batchCode: params.lotCode },
+        select: { id: true },
+      });
+      if (!batches.length) {
+        batchKey = params.lotCode;
+      } else {
+        batchIds = batches.map((b: any) => b.id as string);
+      }
+    }
+    const where: any = { materialCode: code };
+    if (warehouseId) where.warehouseId = warehouseId;
+    if (batchIds) where.batchId = { in: batchIds };
+    else if (batchKey) where.batchKey = batchKey;
+    else if (params.lotCode) {
+      // Khong co batchCode khop: thu batchKey trung lotCode.
+      where.batchKey = params.lotCode;
+    }
+    const rows = await (this.prisma as any).inventory.findMany({
+      where,
+      select: { closingStock: true, warehouseId: true, batchId: true, materialCode: true },
+      take: 100,
+    });
+    if (!rows.length) return null;
+    let total = new Prisma.Decimal(0);
+    for (const r of rows) total = total.plus(new Prisma.Decimal(r.closingStock ?? 0));
+    let warehouseCode: string | null = params.warehouseCode ?? null;
+    if (rows.length === 1 && !warehouseCode) {
+      const w = await (this.prisma as any).warehouse.findFirst({
+        where: { id: rows[0].warehouseId }, select: { warehouseCode: true },
+      });
+      warehouseCode = w?.warehouseCode ?? null;
+    } else if (rows.length > 1) {
+      warehouseCode = params.warehouseCode ?? null;
+    }
+    return {
+      materialCode: material.code,
+      materialName: material.name,
+      unit: material.unit,
+      warehouseCode,
+      lotCode: params.lotCode ?? null,
+      closing: total.toFixed(3),
+      asOf: params.asOf ?? todayVn(),
+    };
+  }
+
+  private async baseTransactions(filters: {
+    materialCode?: string; warehouseId?: string | null; projectId?: string | null;
+    from?: string; to?: string;
+  }, take = 5000): Promise<TxRow[]> {
+    const where: any = {};
+    if (filters.materialCode) where.materialCode = filters.materialCode;
+    if (filters.warehouseId) where.warehouseId = filters.warehouseId;
+    if (filters.projectId) where.projectId = filters.projectId;
+    if (filters.from || filters.to) {
+      where.transactionDate = {};
+      if (filters.from) where.transactionDate.gte = new Date(`${filters.from}T00:00:00+07:00`);
+      if (filters.to) where.transactionDate.lte = new Date(`${filters.to}T23:59:59.999+07:00`);
+    }
+    return (this.prisma as any).inventoryTransaction.findMany({
+      where,
+      orderBy: [{ transactionDate: 'asc' }, { id: 'asc' }],
+      take,
+      include: {
+        material: { select: { name: true, unit: true } },
+        warehouse: { select: { warehouseCode: true } },
+        project: { select: { code: true } },
+        receipt: { select: { receiptNumber: true } },
+        issue: { select: { issueNumber: true } },
+        materialReturn: { select: { returnNumber: true } },
+      },
+    });
+  }
+
+  private docNumber(r: TxRow): string {
+    return r.receipt?.receiptNumber ?? r.issue?.issueNumber ?? r.materialReturn?.returnNumber ?? r.id;
+  }
+
+  private isOut(t: string): boolean {
+    return t === 'OUT';
+  }
+
+  async getStockCard(params: StockCardParams): Promise<StockCardResult> {
+    const code = (params.materialCode ?? '').trim();
+    const to = params.to ?? todayVn();
+    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
+    const rows = await this.baseTransactions({ materialCode: code, warehouseId, to });
+    let opening = new Prisma.Decimal(0);
+    let inbound = new Prisma.Decimal(0);
+    let outbound = new Prisma.Decimal(0);
+    let balance = new Prisma.Decimal(0);
+    const out: StockCardResult['rows'] = [];
+    for (const r of rows) {
+      const qty = new Prisma.Decimal(r.quantity);
+      const delta = this.isOut(r.transactionType) ? qty.negated() : qty;
+      balance = balance.plus(delta);
+      const docDate = toVnDate(new Date(r.transactionDate));
+      if (params.from && docDate < params.from) {
+        opening = balance;
+        continue;
+      }
+      if (this.isOut(r.transactionType)) outbound = outbound.plus(qty);
+      else inbound = inbound.plus(qty);
+      out.push({
+        documentDate: docDate,
+        documentNumber: this.docNumber(r),
+        operationType: r.transactionType,
+        direction: this.isOut(r.transactionType) ? 'OUT' : 'IN',
+        quantity: qty.toFixed(3),
+        balance: balance.toFixed(3),
+        warehouseCode: r.warehouse?.warehouseCode ?? '',
+      });
+    }
+    const page = Math.max(1, params.page ?? 1);
+    const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20));
+    const start = (page - 1) * pageSize;
+    return {
+      materialCode: code,
+      opening: opening.toFixed(3),
+      inbound: inbound.toFixed(3),
+      outbound: outbound.toFixed(3),
+      closing: balance.toFixed(3),
+      asOf: to,
+      from: params.from ?? null,
+      to,
+      rows: out.slice(start, start + pageSize),
+    };
+  }
+
+  async getIssuedByProject(params: IssuedByProjectParams): Promise<IssuedByProjectResult> {
+    const projectId = await this.resolveProjectId(params.projectCode);
+    const rows = await this.baseTransactions({
+      projectId,
+      materialCode: params.materialCode,
+      from: params.from,
+      to: params.to,
+    });
+    const outs = rows.filter((r) => this.isOut(r.transactionType));
+    const pageSize = Math.min(100, params.pageSize ?? 20);
+    const page = Math.max(1, params.page ?? 1);
+    const items = outs.map((r) => ({
+      documentDate: toVnDate(new Date(r.transactionDate)),
+      documentNumber: this.docNumber(r),
+      materialCode: r.materialCode,
+      materialName: r.material?.name ?? r.materialCode,
+      quantity: new Prisma.Decimal(r.quantity).toFixed(3),
+      warehouseCode: r.warehouse?.warehouseCode ?? '',
+    }));
+    const start = (page - 1) * pageSize;
+    return { projectCode: params.projectCode, total: items.length, items: items.slice(start, start + pageSize), asOf: params.to ?? todayVn() };
+  }
+
+  async listRecentTransactions(params: RecentTransactionsParams): Promise<RecentTransactionsResult> {
+    const limit = Math.min(50, Math.max(1, params.limit ?? 20));
+    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
+    const projectId = params.projectCode ? await this.resolveProjectId(params.projectCode).catch(() => null) : null;
+    const where: any = {};
+    if (params.materialCode) where.materialCode = params.materialCode;
+    if (warehouseId) where.warehouseId = warehouseId;
+    if (projectId) where.projectId = projectId;
+    const rows = await (this.prisma as any).inventoryTransaction.findMany({
+      where,
+      orderBy: [{ transactionDate: 'desc' }, { id: 'desc' }],
+      take: limit,
+      include: {
+        material: { select: { name: true } },
+        warehouse: { select: { warehouseCode: true } },
+        project: { select: { code: true } },
+        receipt: { select: { receiptNumber: true } },
+        issue: { select: { issueNumber: true } },
+        materialReturn: { select: { returnNumber: true } },
+      },
+    });
+    return {
+      total: rows.length,
+      asOf: todayVn(),
+      items: rows.map((r: TxRow) => ({
+        documentDate: toVnDate(new Date(r.transactionDate)),
+        documentNumber: this.docNumber(r),
+        operationType: r.transactionType,
+        direction: this.isOut(r.transactionType) ? 'OUT' : 'IN',
+        materialCode: r.materialCode,
+        materialName: r.material?.name ?? r.materialCode,
+        quantity: new Prisma.Decimal(r.quantity).toFixed(3),
+        warehouseCode: r.warehouse?.warehouseCode ?? '',
+        projectCode: r.project?.code ?? null,
+      })),
+    };
+  }
+
+  async listStocktakeDifferences(params: StocktakeDiffParams): Promise<StocktakeDiffResult> {
+    const limit = Math.min(50, Math.max(1, params.limit ?? 20));
+    const where: any = { discrepancyQuantity: { not: 0 } };
+    if (params.materialCode) where.materialCode = params.materialCode;
+    if (params.warehouseCode) {
+      const w = await (this.prisma as any).warehouse.findFirst({
+        where: { OR: [{ id: params.warehouseCode }, { warehouseCode: params.warehouseCode }] },
+        select: { id: true },
+      });
+      if (!w) return { total: 0, items: [] };
+      where.stockTake = { warehouseId: w.id };
+    }
+    const rows = await (this.prisma as any).stockTakeDetail.findMany({
+      where,
+      take: limit,
+      include: {
+        stockTake: { select: { stockTakeNumber: true, status: true, warehouse: { select: { warehouseCode: true } } } },
+      },
+      orderBy: { id: 'asc' },
+    });
+    return {
+      total: rows.length,
+      items: rows.map((r: any) => ({
+        stockTakeNumber: r.stockTake?.stockTakeNumber ?? '',
+        warehouseCode: r.stockTake?.warehouse?.warehouseCode ?? params.warehouseCode ?? '',
+        materialCode: r.materialCode,
+        systemQuantity: new Prisma.Decimal(r.systemQuantity ?? 0).toFixed(3),
+        actualQuantity: new Prisma.Decimal(r.actualQuantity ?? 0).toFixed(3),
+        discrepancyQuantity: new Prisma.Decimal(r.discrepancyQuantity ?? 0).toFixed(3),
+        status: r.stockTake?.status ?? '',
+      })),
+    };
+  }
+
+  async getPeriodSummary(params: PeriodSummaryParams): Promise<PeriodSummaryResult> {
+    const to = params.to ?? todayVn();
+    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
+    const rows = await this.baseTransactions({
+      materialCode: params.materialCode,
+      warehouseId,
+      from: params.from,
+      to,
+    }, 20000);
+    const groups = new Map<string, {
+      materialCode: string; materialName: string; warehouseCode: string;
+      opening: Prisma.Decimal; inbound: Prisma.Decimal; outbound: Prisma.Decimal;
+    }>();
+    for (const r of rows) {
+      const key = JSON.stringify([r.warehouse?.warehouseCode ?? '', r.materialCode]);
+      let g = groups.get(key);
+      if (!g) {
+        g = {
+          materialCode: r.materialCode,
+          materialName: r.material?.name ?? r.materialCode,
+          warehouseCode: r.warehouse?.warehouseCode ?? '',
+          opening: new Prisma.Decimal(0),
+          inbound: new Prisma.Decimal(0),
+          outbound: new Prisma.Decimal(0),
+        };
+        groups.set(key, g);
+      }
+      const qty = new Prisma.Decimal(r.quantity);
+      const docDate = toVnDate(new Date(r.transactionDate));
+      if (params.from && docDate < params.from) {
+        g.opening = g.opening.plus(this.isOut(r.transactionType) ? qty.negated() : qty);
+      } else if (this.isOut(r.transactionType)) g.outbound = g.outbound.plus(qty);
+      else g.inbound = g.inbound.plus(qty);
+    }
+    return {
+      from: params.from ?? null,
+      to,
+      asOf: to,
+      groups: [...groups.values()].slice(0, 100).map((g) => ({
+        materialCode: g.materialCode,
+        materialName: g.materialName,
+        warehouseCode: g.warehouseCode,
+        opening: g.opening.toFixed(3),
+        inbound: g.inbound.toFixed(3),
+        outbound: g.outbound.toFixed(3),
+        closing: g.opening.plus(g.inbound).minus(g.outbound).toFixed(3),
+      })),
+    };
+  }
+}

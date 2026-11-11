@@ -1,12 +1,56 @@
-import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+
+export class ReportContextDto {
+  @ApiPropertyOptional({ description: 'Loai bao cao dang xem: stock | card | journal' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  type?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-01' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-30' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  to?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  warehouseCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  materialCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  projectCode?: string;
+}
 
 export class ChatDto {
   @ApiProperty({ example: 'Module P2.5 co nhung kich thuoc nao?' })
   @IsString()
   @MaxLength(20000)
   message!: string;
+
+  @ApiPropertyOptional({ description: 'Khoa bao cao + bo loc man hinh dang xem, khong gui so lieu' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ReportContextDto)
+  reportContext?: ReportContextDto;
 }
 
 export class UpdateSettingsDto {

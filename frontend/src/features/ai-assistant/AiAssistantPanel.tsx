@@ -39,6 +39,33 @@ export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) 
         {messages.map((m, i) => (
           <div key={i} className={m.role === 'user' ? 'ai-msg ai-user' : 'ai-msg ai-assistant'}>
             <div className="ai-text">{m.text}</div>
+            {m.role === 'assistant' && m.tables && m.tables.length > 0 && (
+              <div className="ai-tables" aria-label="So lieu">
+                {m.tables.map((t, ti) => (
+                  <div key={ti} className="ai-table-wrap">
+                    <div className="ai-table-title">{t.title}</div>
+                    <table className="ai-table">
+                      <thead>
+                        <tr>
+                          {t.columns.map((c, ci) => (
+                            <th key={ci}>{c}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {t.rows.map((r, ri) => (
+                          <tr key={ri}>
+                            {r.map((cell, ci) => (
+                              <td key={ci}>{cell}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            )}
             {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
               <div className="ai-sources" aria-label="Nguon">
                 <span>Nguon:</span>

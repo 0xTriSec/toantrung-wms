@@ -3,10 +3,25 @@ export interface ChatSource {
   section: string;
 }
 
+export interface AiChatTable {
+  title: string;
+  columns: string[];
+  rows: string[][];
+}
+
+export interface AiReportContext {
+  type?: string;
+  from?: string;
+  to?: string;
+  warehouseCode?: string;
+  materialCode?: string;
+  projectCode?: string;
+}
+
 export interface AiChatResponse {
   answer: string;
   sources: ChatSource[];
-  tables: unknown[];
+  tables: AiChatTable[];
   refused: boolean;
   refusalGroup: string | null;
   usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null;
