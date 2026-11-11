@@ -18,6 +18,7 @@ import { InventoryJournalModule } from './modules/inventory-journal/inventory-jo
 import { StockCardModule } from './modules/stock-card/stock-card.module';
 import { StockReportModule } from './modules/stock-report/stock-report.module';
 import { PrismaService } from './common/prisma.service';
+import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import {
   parseInventoryReadPolicy,
   PrismaInventoryQuerySource,
@@ -68,6 +69,7 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     StockCardModule.register(inventoryQueryModule),
     StockReportModule.register(inventoryQueryModule),
     InventoryCoreModule,
+    AiAssistantModule,
   ],
   providers: [
     JwtStrategy,

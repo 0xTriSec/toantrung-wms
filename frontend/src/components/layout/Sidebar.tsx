@@ -64,7 +64,7 @@ export default function Sidebar() {
   const reportsActive = pathname.startsWith(ROUTES.reports);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
-  const settingsActive = pathname.startsWith(ROUTES.auditLog);
+  const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
   const rawMenuItems: MenuItem[] = inventoryActive ? [
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
@@ -97,6 +97,7 @@ export default function Sidebar() {
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
+    { label: 'Trợ lý AI', to: ROUTES.aiSettings, permission: 'user:manage' },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
