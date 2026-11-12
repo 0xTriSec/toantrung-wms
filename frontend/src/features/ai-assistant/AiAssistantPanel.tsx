@@ -27,17 +27,17 @@ export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) 
   };
 
   return (
-    <div className="ai-panel ai-panel-modern" aria-label="Trợ lý AI">
+    <div className="ai-panel ai-panel-modern" aria-label="Mela AI beta">
       <div className="ai-panel-head">
         <div className="ai-brand">
           <span className="ai-avatar" aria-hidden="true">AI</span>
           <div className="ai-brand-text">
-            <b>Trợ lý AI</b>
+            <b>Mela AI beta</b>
             <small>{loading ? 'Đang trả lời…' : 'Sẵn sàng hỗ trợ kho'}</small>
           </div>
         </div>
         {onClose && (
-          <button type="button" className="ai-close" onClick={onClose} aria-label="Đóng Trợ lý AI">
+          <button type="button" className="ai-close" onClick={onClose} aria-label="Đóng Mela AI beta">
             ✕
           </button>
         )}
@@ -105,7 +105,7 @@ export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) 
       <p className="ai-disclaimer">Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.</p>
       <div className="ai-input-row">
         <input
-          aria-label="Nhập câu hỏi cho Trợ lý AI"
+          aria-label="Nhập câu hỏi cho Mela AI beta"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {

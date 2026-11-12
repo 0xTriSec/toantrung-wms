@@ -11,7 +11,7 @@ export const REFUSAL_MESSAGES: Record<ScopeCategory | 'no_evidence' | 'disabled'
   write_request:
     'Tôi chỉ đọc dữ liệu. Để tạo hoặc sửa phiếu, vui lòng dùng màn hình Nhập kho hoặc Xuất kho.',
   no_evidence: 'Tôi chưa có thông tin về nội dung này trong tài liệu và dữ liệu hiện có.',
-  disabled: 'Trợ lý AI đang tắt. Vui lòng liên hệ quản trị viên để bật.',
+  disabled: 'Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.',
 };
 
 export type RefusalGroup = 'out_of_scope' | 'forbidden' | 'write_request' | 'no_evidence' | 'disabled';

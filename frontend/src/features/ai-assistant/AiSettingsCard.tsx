@@ -33,7 +33,7 @@ export default function AiSettingsCard() {
     try {
       const next = await patchAiSettings({ enabled: !settings.enabled });
       setSettings(next);
-      setNotice(next.enabled ? 'Đã bật Trợ lý AI.' : 'Đã tắt Trợ lý AI.');
+      setNotice(next.enabled ? 'Đã bật Mela AI beta.' : 'Đã tắt Mela AI beta.');
     } catch (e: any) {
       setError(e?.response?.data?.message ?? 'Đổi cài đặt thất bại.');
     }
@@ -54,19 +54,19 @@ export default function AiSettingsCard() {
   if (!settings) return null;
 
   return (
-    <section className="card ai-card" aria-label="Cài đặt Trợ lý AI">
-      <h3>Trợ lý AI</h3>
+    <section className="card ai-card" aria-label="Cài đặt Mela AI beta">
+      <h3>Mela AI beta</h3>
       <p className="ai-disclaimer">Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.</p>
       <div className="ai-settings-row ai-switch-row">
         <div className="ai-switch-text">
-          <b>Kích hoạt Trợ lý AI</b>
-          <small>{settings.enabled ? 'Đang bật — nhân viên có quyền ai:use có thể hỏi đáp.' : 'Đang tắt — nút Trợ lý AI sẽ ẩn trên thanh trên cùng.'}</small>
+          <b>Kích hoạt Mela AI beta</b>
+          <small>{settings.enabled ? 'Đang bật — nhân viên có quyền ai:use có thể hỏi đáp.' : 'Đang tắt — nút Mela AI beta sẽ ẩn trên thanh trên cùng.'}</small>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={settings.enabled}
-          aria-label="Bật tắt Trợ lý AI"
+          aria-label="Bật tắt Mela AI beta"
           className={settings.enabled ? 'ai-switch is-on' : 'ai-switch'}
           onClick={() => void toggle()}
         >
@@ -77,7 +77,7 @@ export default function AiSettingsCard() {
         </button>
       </div>
       <p className="ai-reindex-hint">
-        Nạp lại tri thức: đọc lại toàn bộ tài liệu trong thư mục tri thức để Trợ lý AI học nội dung mới.
+        Nạp lại tri thức: đọc lại toàn bộ tài liệu trong thư mục tri thức để Mela AI beta học nội dung mới.
         Dùng khi bạn vừa thêm/sửa tài liệu sản phẩm, quy trình kho mà hỏi AI vẫn trả lời thiếu hoặc cũ.
       </p>
       <div className="ai-settings-row">

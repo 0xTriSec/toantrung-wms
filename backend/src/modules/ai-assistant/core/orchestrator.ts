@@ -108,7 +108,7 @@ export class AiOrchestrator {
       throw new ForbiddenException({
         statusCode: 403,
         code: 'AI_DISABLED',
-        message: 'Tro ly AI dang tat. Vui long lien he quan tri vien de bat.',
+        message: 'Mela AI beta dang tat. Vui long lien he quan tri vien de bat.',
       });
     }
 
@@ -297,7 +297,7 @@ export class AiOrchestrator {
         {
           statusCode: status,
           code,
-          message: error?.message ?? 'Tro ly AI tam thoi khong kha dung. Vui long thu lai sau.',
+          message: error?.message ?? 'Mela AI beta tam thoi khong kha dung. Vui long thu lai sau.',
         },
         status,
       );
@@ -328,7 +328,7 @@ export class AiOrchestrator {
       throw new ForbiddenException({
         statusCode: 403,
         code: 'AI_DISABLED',
-        message: 'Trợ lý AI đang tắt. Vui lòng liên hệ quản trị viên để bật.',
+        message: 'Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.',
       });
     }
 
@@ -392,7 +392,7 @@ export class AiOrchestrator {
         questionPreview: preview,
       });
       throw new HttpException(
-        { statusCode: 503, code: 'AI_UNAVAILABLE', message: 'Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.' },
+        { statusCode: 503, code: 'AI_UNAVAILABLE', message: 'Mela AI beta tạm thời không khả dụng. Vui lòng thử lại sau.' },
         503,
       );
     }
@@ -541,7 +541,7 @@ export class AiOrchestrator {
         {
           statusCode: status,
           code,
-          message: error?.message ?? 'Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.',
+          message: error?.message ?? 'Mela AI beta tạm thời không khả dụng. Vui lòng thử lại sau.',
         },
         status,
       );

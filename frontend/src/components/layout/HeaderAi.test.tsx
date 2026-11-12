@@ -30,7 +30,7 @@ function setup() {
   );
 }
 
-describe('nút Trợ lý AI trên thanh trên cùng', () => {
+describe('nút Mela AI beta trên thanh trên cùng', () => {
   beforeEach(() => {
     authState.user = null;
     statusState.enabled = true;
@@ -40,7 +40,7 @@ describe('nút Trợ lý AI trên thanh trên cùng', () => {
     authState.user = { username: 'kinhdoanh01', fullName: 'Kinh doanh', role: 'SALES', permissions: ['outbound:view'] };
     setup();
     await screen.findAllByText('Kinh doanh');
-    expect(screen.queryByRole('button', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mela AI beta' })).not.toBeInTheDocument();
   });
 
   it('ẩn khi AI tắt (/ai/status enabled=false)', async () => {
@@ -49,13 +49,13 @@ describe('nút Trợ lý AI trên thanh trên cùng', () => {
     setup();
     await screen.findAllByText('Kế toán kho');
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('button', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mela AI beta' })).not.toBeInTheDocument();
   });
 
   it('hiện khi có quyền và AI bật', async () => {
     authState.user = { username: 'ketoankho01', fullName: 'Kế toán kho', role: 'WAREHOUSE_ACCOUNTANT', permissions: ['ai:use'] };
     statusState.enabled = true;
     setup();
-    expect(await screen.findByRole('button', { name: 'Trợ lý AI' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Mela AI beta' })).toBeInTheDocument();
   });
 });
