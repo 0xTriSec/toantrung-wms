@@ -7,7 +7,7 @@ import { AiSettingsService } from '../settings/ai-settings.service';
 import { AiUsageService } from '../usage/ai-usage.service';
 import { AiKnowledgeService } from '../knowledge/knowledge.service';
 import { AI_CONFIG_PERMISSION, AI_USAGE_VIEW_PERMISSION, AI_USE_PERMISSION } from '../ai-config-permission';
-import { ChatDto, UpdateSettingsDto } from './ai.dto';
+import { ChatDto, CreateAiReportDto, UpdateSettingsDto } from './ai.dto';
 
 @ApiTags('ai')
 @ApiBearerAuth()
@@ -41,6 +41,31 @@ export class AiAssistantController {
       answer: result.answer,
       sources: result.sources,
       tables: result.tables ?? [],
+      refused: result.refused,
+      refusalGroup: result.refusalGroup ?? null,
+      usage: result.usage ?? null,
+    };
+  }
+
+  @Post('reports')
+  @RequirePermissions(AI_USE_PERMISSION)
+  @ApiOperation({ summary: 'Báo cáo AI ngày/tuần/tháng: số liệu kho thật + nhận xét (GĐ3)' })
+  async createReport(@Body() dto: CreateAiReportDto, @CurrentUser() user: AuthUser) {
+    const result = await this.orchestrator.report(
+      { id: user.id, permissions: user.permissions ?? [] },
+      {
+        type: dto.type,
+        from: dto.from,
+        to: dto.to,
+        warehouseCode: dto.warehouseCode,
+        materialCode: dto.materialCode,
+      },
+    );
+    return {
+      summary: result.summary,
+      tables: result.tables ?? [],
+      highlights: result.highlights ?? [],
+      period: result.period,
       refused: result.refused,
       refusalGroup: result.refusalGroup ?? null,
       usage: result.usage ?? null,

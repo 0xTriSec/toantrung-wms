@@ -1,14 +1,27 @@
 import { api } from '../../services/api';
-import type { AiChatResponse, AiSettings, AiStatus, AiUsageStats } from './ai.types';
+import type {
+  AiChatResponse,
+  AiReportContext,
+  AiReportInput,
+  AiReportResponse,
+  AiSettings,
+  AiStatus,
+  AiUsageStats,
+} from './ai.types';
 
 export async function getAiStatus(): Promise<AiStatus> {
   const res = await api.get('/ai/status');
   return res.data as AiStatus;
 }
 
-export async function postAiChat(message: string): Promise<AiChatResponse> {
-  const res = await api.post('/ai/chat', { message });
+export async function postAiChat(message: string, reportContext?: AiReportContext): Promise<AiChatResponse> {
+  const res = await api.post('/ai/chat', { message, ...(reportContext ? { reportContext } : {}) });
   return res.data as AiChatResponse;
+}
+
+export async function postAiReport(input: AiReportInput): Promise<AiReportResponse> {
+  const res = await api.post('/ai/reports', input);
+  return res.data as AiReportResponse;
 }
 
 export async function getAiSettings(): Promise<AiSettings> {

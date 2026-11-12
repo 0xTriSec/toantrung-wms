@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -38,6 +38,37 @@ export class ReportContextDto {
   @IsString()
   @MaxLength(50)
   projectCode?: string;
+}
+
+export class CreateAiReportDto {
+  @ApiProperty({ example: 'weekly', enum: ['daily', 'weekly', 'monthly', 'custom'] })
+  @IsString()
+  @IsIn(['daily', 'weekly', 'monthly', 'custom'])
+  type!: string;
+
+  @ApiPropertyOptional({ example: '2026-11-01' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-30' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  to?: string;
+
+  @ApiPropertyOptional({ description: 'Mã kho, ví dụ KCTY' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  warehouseCode?: string;
+
+  @ApiPropertyOptional({ description: 'Mã vật tư, ví dụ LED-P3-01' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  materialCode?: string;
 }
 
 export class ChatDto {

@@ -27,6 +27,26 @@ export interface AiChatResponse {
   usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null;
 }
 
+export type AiReportType = 'daily' | 'weekly' | 'monthly' | 'custom';
+
+export interface AiReportInput {
+  type: AiReportType;
+  from?: string;
+  to?: string;
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface AiReportResponse {
+  summary: string;
+  tables: AiChatTable[];
+  highlights: string[];
+  period: { type: string; from: string; to: string };
+  refused: boolean;
+  refusalGroup: string | null;
+  usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null;
+}
+
 export interface AiStatus {
   enabled: boolean;
   docsOnlyMode: boolean;

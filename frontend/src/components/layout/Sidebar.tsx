@@ -83,6 +83,7 @@ export default function Sidebar() {
     { label: 'Danh sách công trình', to: ROUTES.projects, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [
     { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true, permission: 'stock:view' },
+    { label: 'Báo cáo AI nhập xuất tồn', to: ROUTES.aiReport, permission: 'stock:view' },
   ] : stocktakeActive ? [
     { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true, permission: 'stocktake:manage' },
     { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia, permission: 'stocktake:manage' },
