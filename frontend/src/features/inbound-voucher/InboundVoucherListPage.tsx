@@ -9,7 +9,6 @@ import { useNavigate } from 'react-router-dom';
 import { INBOUND_PATH } from './inboundPaths';
 import {
   ExclamationOutlined,
-  DownloadOutlined,
   FileExcelOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
@@ -282,48 +281,6 @@ export default function InboundVoucherListPage() {
     allReceipts.map((receipt) => receipt.warehouseCode).filter(Boolean),
   )).sort().map((value) => ({ value, label: value })), [allReceipts]);
 
-  const handleExportExcel = async () => {
-    if (filteredReceipts.length === 0) {
-      messageApi.warning('Không có dữ liệu phù hợp để xuất Excel.');
-      return;
-    }
-
-    try {
-      const ExcelJS = await import('exceljs');
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Phiếu nhập');
-      worksheet.columns = [
-        { header: 'Số CT', key: 'documentNumber', width: 18 },
-        { header: 'Ngày CT', key: 'documentDate', width: 14 },
-        { header: 'Đối tượng nhập', key: 'inboundParty', width: 28 },
-        { header: 'Mã VT', key: 'materialCode', width: 20 },
-        { header: 'Tên vật tư', key: 'materialName', width: 34 },
-        { header: 'Mã lô', key: 'lotCode', width: 24 },
-        { header: 'Số lượng', key: 'quantity', width: 12 },
-        { header: 'ĐVT', key: 'unit', width: 10 },
-        { header: 'Kho', key: 'warehouseCode', width: 12 },
-        { header: 'Loại nhập', key: 'receiptType', width: 18 },
-        { header: 'Trạng thái', key: 'status', width: 14 },
-      ];
-      worksheet.addRows(filteredReceipts);
-      worksheet.getRow(1).font = { bold: true };
-      worksheet.autoFilter = { from: 'A1', to: 'K1' };
-
-      const buffer = await workbook.xlsx.writeBuffer();
-      const url = URL.createObjectURL(new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      }));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `bang-ke-phieu-nhap-${new Date().toISOString().slice(0, 10)}.xlsx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      messageApi.success('Đã xuất bảng kê phiếu nhập.');
-    } catch {
-      messageApi.error('Không thể xuất Excel. Vui lòng thử lại.');
-    }
-  };
-
   // ==========================================
   // 10. MỞ MODAL HỦY
   // ==========================================
@@ -530,13 +487,6 @@ export default function InboundVoucherListPage() {
               </Button>
             )}
 
-            <Button
-              icon={<DownloadOutlined />}
-              onClick={handleExportExcel}
-              disabled={loadError || filteredReceipts.length === 0}
-            >
-              Xuất Excel
-            </Button>
         </Flex>
       </div>
 
