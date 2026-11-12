@@ -31,13 +31,13 @@ export function useAiChat() {
       const status = e?.response?.status;
       const code = e?.response?.data?.code;
       if (status === 403 && code === 'AI_DISABLED') {
-        setError('Tro ly AI dang tat. Vui long lien he quan tri vien de bat.');
+        setError('Trợ lý AI đang tắt. Vui lòng liên hệ quản trị viên để bật.');
       } else if (status === 429) {
-        setError('Ban da dung het luot hoi hom nay. Vui long quay lai vao ngay mai.');
+        setError('Bạn đã dùng hết lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.');
       } else if (status === 403) {
-        setError(e?.response?.data?.message ?? 'Ban khong co quyen xem du lieu nay.');
+        setError(e?.response?.data?.message ?? 'Bạn không có quyền xem dữ liệu này.');
       } else {
-        setError(e?.response?.data?.message ?? 'Tro ly AI tam thoi khong kha dung. Vui long thu lai sau.');
+        setError(e?.response?.data?.message ?? 'Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.');
       }
     } finally {
       setLoading(false);

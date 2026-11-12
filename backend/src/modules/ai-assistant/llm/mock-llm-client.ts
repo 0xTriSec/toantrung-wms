@@ -8,7 +8,7 @@ export class MockLlmClient implements LlmClient {
   async generate(request: LlmRequest): Promise<LlmResponse> {
     const question = request.question.trim().slice(0, 120);
     return {
-      text: `[mock] Da nhan cau hoi: ${question}. Du lieu tham khao: ${request.contextBlocks.length} khoi.`,
+      text: `[mô phỏng] Đã nhận câu hỏi: ${question}. Dữ liệu tham khảo: ${request.contextBlocks.length} khối.`,
       usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30 },
     };
   }

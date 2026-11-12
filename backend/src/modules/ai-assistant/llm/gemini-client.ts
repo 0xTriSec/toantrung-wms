@@ -23,9 +23,9 @@ export class GeminiClient implements LlmClient {
 
   private mapError(status: number): { code: 'AI_UNAVAILABLE' | 'AI_RATE_LIMITED'; message: string } {
     if (status === 429) {
-      return { code: 'AI_RATE_LIMITED', message: 'He thong AI dang qua tai. Vui long thu lai sau.' };
+      return { code: 'AI_RATE_LIMITED', message: 'Hệ thống AI đang quá tải. Vui lòng thử lại sau.' };
     }
-    return { code: 'AI_UNAVAILABLE', message: 'Tro ly AI tam thoi khong kha dung. Vui long thu lai sau.' };
+    return { code: 'AI_UNAVAILABLE', message: 'Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.' };
   }
 
   async generate(request: LlmRequest): Promise<LlmResponse> {
@@ -36,7 +36,7 @@ export class GeminiClient implements LlmClient {
           role: 'user',
           parts: [
             {
-              text: [...request.contextBlocks, `Cau hoi: ${request.question}`].join('\n\n'),
+              text: [...request.contextBlocks, `Câu hỏi: ${request.question}`].join('\n\n'),
             },
           ],
         },
@@ -93,7 +93,7 @@ export class GeminiClient implements LlmClient {
         }
         if (!candidate || !Array.isArray(candidate?.content?.parts)) {
           this.logger.error(`Gemini tra dinh dang khong hop le: status=${res.status}`);
-          throw Object.assign(new Error('Tro ly AI tam thoi khong kha dung. Vui long thu lai sau.'), {
+          throw Object.assign(new Error('Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.'), {
             status: 502,
             code: 'AI_UNAVAILABLE',
           });
@@ -133,13 +133,13 @@ export class GeminiClient implements LlmClient {
         if (error?.code === 'AI_UNAVAILABLE' || error?.code === 'AI_RATE_LIMITED') throw error;
         if (error?.name === 'AbortError') {
           this.logger.error(`Gemini timeout sau ${this.options.timeoutMs}ms`);
-          throw Object.assign(new Error('Tro ly AI phan hoi qua lau. Vui long thu lai sau.'), {
+          throw Object.assign(new Error('Trợ lý AI phản hồi quá lâu. Vui lòng thử lại sau.'), {
             status: 504,
             code: 'AI_UNAVAILABLE',
           });
         }
-        this.logger.error(`Gemini loi mang: ${error?.message ?? 'unknown'}`);
-        throw Object.assign(new Error('Tro ly AI tam thoi khong kha dung. Vui long thu lai sau.'), {
+        this.logger.error(`Gemini lỗi mạng: ${error?.message ?? 'unknown'}`);
+        throw Object.assign(new Error('Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.'), {
           status: 503,
           code: 'AI_UNAVAILABLE',
         });

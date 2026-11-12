@@ -19,7 +19,7 @@ vi.mock('../../features/ai-assistant/aiService', () => ({
 }));
 
 vi.mock('../../features/ai-assistant/AiAssistantPanel', () => ({
-  default: () => <div>Nguon: a.md</div>,
+  default: () => <div>Nguồn: a.md</div>,
 }));
 
 function setup() {
@@ -30,32 +30,32 @@ function setup() {
   );
 }
 
-describe('nut Tro ly AI tren thanh tren cung', () => {
+describe('nút Trợ lý AI trên thanh trên cùng', () => {
   beforeEach(() => {
     authState.user = null;
     statusState.enabled = true;
   });
 
-  it('an khi thieu quyen ai:use', async () => {
+  it('ẩn khi thiếu quyền ai:use', async () => {
     authState.user = { username: 'kinhdoanh01', fullName: 'Kinh doanh', role: 'SALES', permissions: ['outbound:view'] };
     setup();
-    await screen.findByText('Kinh doanh');
-    expect(screen.queryByRole('button', { name: 'Tro ly AI' })).not.toBeInTheDocument();
+    await screen.findAllByText('Kinh doanh');
+    expect(screen.queryByRole('button', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
   });
 
-  it('an khi AI tat (/ai/status enabled=false)', async () => {
-    authState.user = { username: 'ketoankho01', fullName: 'Ke toan kho', role: 'WAREHOUSE_ACCOUNTANT', permissions: ['ai:use'] };
+  it('ẩn khi AI tắt (/ai/status enabled=false)', async () => {
+    authState.user = { username: 'ketoankho01', fullName: 'Kế toán kho', role: 'WAREHOUSE_ACCOUNTANT', permissions: ['ai:use'] };
     statusState.enabled = false;
     setup();
-    await screen.findByText('Ke toan kho');
+    await screen.findAllByText('Kế toán kho');
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('button', { name: 'Tro ly AI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
   });
 
-  it('hien khi co quyen va AI bat', async () => {
-    authState.user = { username: 'ketoankho01', fullName: 'Ke toan kho', role: 'WAREHOUSE_ACCOUNTANT', permissions: ['ai:use'] };
+  it('hiện khi có quyền và AI bật', async () => {
+    authState.user = { username: 'ketoankho01', fullName: 'Kế toán kho', role: 'WAREHOUSE_ACCOUNTANT', permissions: ['ai:use'] };
     statusState.enabled = true;
     setup();
-    expect(await screen.findByRole('button', { name: 'Tro ly AI' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Trợ lý AI' })).toBeInTheDocument();
   });
 });

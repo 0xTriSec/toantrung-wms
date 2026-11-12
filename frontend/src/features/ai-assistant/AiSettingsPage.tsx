@@ -5,9 +5,9 @@ export default function AiSettingsPage() {
     <div className="dashboard-main ai-settings-page">
       <div className="page-head">
         <div>
-          <div className="breadcrumb">Thiet lap / Tro ly AI</div>
-          <h1 className="page-title">Cai dat Tro ly AI</h1>
-          <p className="page-subtitle">Bat/tat tro ly, nap lai tri thuc, xem thong ke su dung.</p>
+          <div className="breadcrumb">Thiết lập / Trợ lý AI</div>
+          <h1 className="page-title">Cài đặt Trợ lý AI</h1>
+          <p className="page-subtitle">Bật/tắt trợ lý, nạp lại tri thức, xem thống kê sử dụng.</p>
         </div>
       </div>
       <AiSettingsCard />

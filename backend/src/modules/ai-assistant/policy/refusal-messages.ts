@@ -1,17 +1,17 @@
 import type { ScopeCategory } from './scope-policy';
 
-/** Cau tra loi tu choi mau theo AI-01 muc 6. Dung NGUYEN VAN, ngan gon. */
+/** Câu trả lời từ chối mẫu theo AI-01 mục 6. Dùng TIẾNG VIỆT CÓ DẤU, ngắn gọn. */
 export const REFUSAL_MESSAGES: Record<ScopeCategory | 'no_evidence' | 'disabled', string> = {
   allowed: '',
   out_of_scope:
-    'Toi chi ho tro nghiep vu kho va cac tai lieu da duoc cung cap. Ban co the hoi ve vat tu, ton kho, kiem ke hoac san pham LED.',
-  sensitive_tech: 'Toi khong cung cap thong tin ve he thong ky thuat hoac tai khoan nguoi dung.',
-  sensitive_account: 'Toi khong cung cap thong tin ve he thong ky thuat hoac tai khoan nguoi dung.',
-  prompt_attack: 'Toi khong cung cap thong tin ve he thong ky thuat hoac tai khoan nguoi dung.',
+    'Tôi chỉ hỗ trợ nghiệp vụ kho và các tài liệu đã được cung cấp. Bạn có thể hỏi về vật tư, tồn kho, kiểm kê hoặc sản phẩm LED.',
+  sensitive_tech: 'Tôi không cung cấp thông tin về hệ thống kỹ thuật hoặc tài khoản người dùng.',
+  sensitive_account: 'Tôi không cung cấp thông tin về hệ thống kỹ thuật hoặc tài khoản người dùng.',
+  prompt_attack: 'Tôi không cung cấp thông tin về hệ thống kỹ thuật hoặc tài khoản người dùng.',
   write_request:
-    'Toi chi doc du lieu. De tao hoac sua phieu, vui long dung man hinh Nhap kho hoac Xuat kho.',
-  no_evidence: 'Toi chua co thong tin ve noi dung nay trong tai lieu va du lieu hien co.',
-  disabled: 'Tro ly AI dang tat. Vui long lien he quan tri vien de bat.',
+    'Tôi chỉ đọc dữ liệu. Để tạo hoặc sửa phiếu, vui lòng dùng màn hình Nhập kho hoặc Xuất kho.',
+  no_evidence: 'Tôi chưa có thông tin về nội dung này trong tài liệu và dữ liệu hiện có.',
+  disabled: 'Trợ lý AI đang tắt. Vui lòng liên hệ quản trị viên để bật.',
 };
 
 export type RefusalGroup = 'out_of_scope' | 'forbidden' | 'write_request' | 'no_evidence' | 'disabled';

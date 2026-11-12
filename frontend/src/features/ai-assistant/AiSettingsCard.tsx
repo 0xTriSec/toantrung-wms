@@ -17,7 +17,7 @@ export default function AiSettingsCard() {
       setSettings(s);
       setUsage(u);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Khong tai duoc cai dat AI.');
+      setError(e?.response?.data?.message ?? 'Không tải được cài đặt AI.');
     } finally {
       setLoading(false);
     }
@@ -33,9 +33,9 @@ export default function AiSettingsCard() {
     try {
       const next = await patchAiSettings({ enabled: !settings.enabled });
       setSettings(next);
-      setNotice(next.enabled ? 'Da bat Tro ly AI.' : 'Da tat Tro ly AI.');
+      setNotice(next.enabled ? 'Đã bật Trợ lý AI.' : 'Đã tắt Trợ lý AI.');
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Doi cai dat that bai.');
+      setError(e?.response?.data?.message ?? 'Đổi cài đặt thất bại.');
     }
   };
 
@@ -43,40 +43,54 @@ export default function AiSettingsCard() {
     setNotice(null);
     try {
       const r = await reindexAiKnowledge();
-      setNotice(`Da nap lai tri thuc: ${r.chunks} doan.`);
+      setNotice(`Đã nạp lại tri thức: ${r.chunks} đoạn.`);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Nap lai tri thuc that bai.');
+      setError(e?.response?.data?.message ?? 'Nạp lại tri thức thất bại.');
     }
   };
 
-  if (loading) return <div className="card ai-card">Dang tai cai dat AI...</div>;
+  if (loading) return <div className="card ai-card">Đang tải cài đặt AI…</div>;
   if (error) return <div className="card ai-card ai-error">{error}</div>;
   if (!settings) return null;
 
   return (
-    <section className="card ai-card" aria-label="Cai dat Tro ly AI">
-      <h3>Tro ly AI</h3>
-      <p className="ai-disclaimer">Ket qua do AI soan, hay doi chieu so lieu tren man hinh.</p>
-      <div className="ai-settings-row">
-        <span>Trang thai: {settings.enabled ? 'Dang bat' : 'Dang tat'}</span>
-        <button type="button" className="btn btn-primary" onClick={() => void toggle()}>
-          {settings.enabled ? 'Tat' : 'Bat'}
+    <section className="card ai-card" aria-label="Cài đặt Trợ lý AI">
+      <h3>Trợ lý AI</h3>
+      <p className="ai-disclaimer">Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.</p>
+      <div className="ai-settings-row ai-switch-row">
+        <div className="ai-switch-text">
+          <b>Kích hoạt Trợ lý AI</b>
+          <small>{settings.enabled ? 'Đang bật — nhân viên có quyền ai:use có thể hỏi đáp.' : 'Đang tắt — nút Trợ lý AI sẽ ẩn trên thanh trên cùng.'}</small>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.enabled}
+          aria-label="Bật tắt Trợ lý AI"
+          className={settings.enabled ? 'ai-switch is-on' : 'ai-switch'}
+          onClick={() => void toggle()}
+        >
+          <span className="ai-knob" aria-hidden="true" />
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => void reindex()}>
-          Nap lai tri thuc
+          Nạp lại tri thức
         </button>
       </div>
+      <p className="ai-reindex-hint">
+        Nạp lại tri thức: đọc lại toàn bộ tài liệu trong thư mục tri thức để Trợ lý AI học nội dung mới.
+        Dùng khi bạn vừa thêm/sửa tài liệu sản phẩm, quy trình kho mà hỏi AI vẫn trả lời thiếu hoặc cũ.
+      </p>
       <div className="ai-settings-row">
-        <span>Che do tai lieu: {settings.docsOnlyMode ? 'Bat' : 'Tat'}</span>
+        <span>Chế độ tài liệu: {settings.docsOnlyMode ? 'Bật' : 'Tắt'}</span>
         <span>
-          Gioi han/nguoi/ngay: {settings.dailyLimitPerUser} — Tran token/ngay: {settings.dailyTokenBudget}
+          Giới hạn/người/ngày: {settings.dailyLimitPerUser} — Trần token/ngày: {settings.dailyTokenBudget}
         </span>
         <span>Model: {settings.model}</span>
       </div>
       {usage && (
         <div className="ai-settings-row">
           <span>
-            7 ngay: {usage.total} luot — {usage.tokens} token — {usage.refused} tu choi
+            7 ngày: {usage.total} lượt — {usage.tokens} token — {usage.refused} từ chối
           </span>
         </div>
       )}
