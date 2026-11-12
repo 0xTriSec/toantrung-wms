@@ -12,9 +12,10 @@ describe('AiAssistantController quyen theo AI-03 muc 4', () => {
     return reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [proto[method], AiAssistantController]) ?? [];
   }
 
-  it('GET /ai/status va POST /ai/chat doi ai:use', () => {
+  it('GET /ai/status, POST /ai/chat va POST /ai/reports doi ai:use', () => {
     expect(permsOf('status')).toEqual([AI_USE_PERMISSION]);
     expect(permsOf('chat')).toEqual([AI_USE_PERMISSION]);
+    expect(permsOf('createReport')).toEqual([AI_USE_PERMISSION]);
     expect(AI_USE_PERMISSION).toBe('ai:use');
   });
 
@@ -31,7 +32,7 @@ describe('AiAssistantController quyen theo AI-03 muc 4', () => {
   });
 
   it('moi route co dung mot decorator quyen', () => {
-    for (const m of ['status', 'chat', 'getSettings', 'updateSettings', 'reindex', 'usageStats']) {
+    for (const m of ['status', 'chat', 'createReport', 'getSettings', 'updateSettings', 'reindex', 'usageStats']) {
       expect(permsOf(m).length).toBeGreaterThan(0);
     }
   });
