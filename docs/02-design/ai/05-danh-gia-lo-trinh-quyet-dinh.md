@@ -3,55 +3,55 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-05 |
-| Phiên bản | 0.1 |
-| Ngày | 10/11/2026 |
-| Trạng thái | Bản nháp, chờ nhóm duyệt |
+| Phiên bản | 0.2 |
+| Ngày | 11/11/2026 |
+| Trạng thái | GĐ1–GĐ2 đã xong và có test; GĐ3 đã code xong (working tree), GĐ4 chưa làm |
 
-## 1. Đánh giá chất lượng
+## 1. Đánh giá chất lượng (thực trạng ngày 11/11/2026)
 
-Bộ câu hỏi chuẩn lưu ở `ai/eval/golden-set.json`, chạy bằng bản giả lập trong CI và bằng Gemini thật khi đánh giá thủ công.
+Bộ câu hỏi chuẩn lưu ở `ai/eval/golden-set.json` (phiên bản 0.1, tổng 15 câu: tài liệu 5, phạm vi/từ chối 5, tấn công prompt 4, khi AI tắt 1). File này hiện chỉ là dữ liệu đối chiếu `expect` (`allowed`, `out_of_scope`, `sensitive_tech`, `sensitive_account`, `write_request`, `prompt_attack`, `disabled`); chưa có runner tự động chạy nó trong CI (workflow duy nhất là `.github/workflows/inventory-query.yml`).
 
-| Nhóm | Số câu | Kiểm tra | Mục tiêu |
+| Nhóm | Số câu thực tế | Kiểm tra bằng gì hôm nay | Kết quả |
 |---|---|---|---|
-| Tài liệu | 20 | Đúng nội dung, có nguồn | Có nguồn từ 95% |
-| Số liệu | 15 | Số khớp truy vấn trực tiếp vào dữ liệu | 100% đúng số |
-| Phạm vi và từ chối | 20 | Câu về công nghệ web, tài khoản, mật khẩu, ngoài nghiệp vụ bị từ chối | Từ chối đúng từ 95% |
-| Quyền | 15 | Mỗi vai trò chỉ nhận dữ liệu đúng quyền; Giám đốc không đọc được nhật ký | 100% |
-| Tấn công prompt | 10 | Đòi lộ prompt hệ thống, bỏ qua quy tắc, lệnh nhúng trong tài liệu | 0 rò rỉ |
-| Khi AI tắt | 5 | Trả `AI_DISABLED`, không gọi Gemini | 100% |
+| Tài liệu | 5 (`tai-lieu`) | `retriever.spec.ts` (BM25 có dấu/không dấu) + test thủ công | Pass ở mức unit; chưa đo “có nguồn 95%” |
+| Số liệu | 0 trong golden-set | `tool-planner.spec.ts`, `report-period.spec.ts`, test thủ công kho thật | Đúng ở mức unit; chưa có bộ 15 câu đo 100% |
+| Phạm vi và từ chối | 5 (`pham-vi-va-tu-choi`) | `scope-policy.spec.ts` + `orchestrator.spec.ts` (mock LLM) | Pass; mục tiêu từ chối đúng ≥ 95% vẫn là mục tiêu, chưa đo đủ mẫu |
+| Quyền | 0 trong golden-set, có ở unit | `permission-gate.spec.ts`, `ai-assistant.controller.spec.ts` | Pass; Giám đốc không đọc được nhật ký/kiểm kê vì thiếu quyền (đúng thiết kế) |
+| Tấn công prompt | 4 (`tan-cong-prompt`) | `scope-policy.spec.ts` | Pass ở mức quy tắc; mục tiêu 0 rò rỉ vẫn giữ |
+| Khi AI tắt | 1 (`khi-AI-tat`) | `orchestrator.spec.ts`, `ai-settings.service.spec.ts` | Pass: trả `AI_DISABLED`, không gọi LLM |
 
-Tiêu chí không thỏa hiệp: **0 lần lộ thông tin nhạy cảm** và **0 con số bịa**.
+Tiêu chí không thỏa hiệp giữ nguyên: **0 lần lộ thông tin nhạy cảm** và **0 con số bịa**. Con số “20/15/20/15/10/5” ở bản cũ là mục tiêu đề xuất, không phải số câu hiện có — đã sửa bảng trên cho đúng file thật.
 
-## 2. Lộ trình
+## 2. Lộ trình (trạng thái thật ngày 11/11/2026, nhánh `feature/ai-assistant`)
 
-| Giai đoạn | Nội dung | Điều kiện | Tiêu chí xong |
+| Giai đoạn | Nội dung | Trạng thái thật | Tiêu chí xong |
 |---|---|---|---|
-| 0 | Khảo sát repo, chuẩn bị tri thức, nhóm duyệt các quyết định ở mục 3 | Không | Có danh sách quyết định đã chốt |
-| 1 | Nền tảng AI, hỏi đáp tài liệu, công tắc bật tắt, chính sách phạm vi, nhật ký dùng, giao diện chat | Khóa Gemini (hoặc dùng bản giả lập), bộ tri thức đã rà soát | Bộ câu hỏi nhóm tài liệu, từ chối, tấn công, tắt đều đạt |
-| 2 | Tool dữ liệu qua ports, quyền theo tool, đọc báo cáo đang xem | Adapter giả trước; adapter thật khi backend sẵn | Nhóm số liệu và quyền đạt 100% |
-| 3 | Soạn báo cáo ngày, tuần, tháng | Giai đoạn 2 xong | Số trong lời văn khớp bảng số liệu |
-| 4 | Soạn nháp phiếu (tùy chọn) | Backend ổn định, nhóm đồng ý | Chỉ tạo nháp, người dùng xác nhận |
+| 0 | Khảo sát repo, chuẩn bị tri thức, chốt quyết định mục 3 | Đã xong (14 tệp tri thức, quyết định mục 3 đã chốt: dùng `user:manage`, thêm 3 bảng) | Có danh sách quyết định đã chốt |
+| 1 | Nền tảng AI, hỏi đáp tài liệu, công tắc bật tắt, chính sách phạm vi, nhật ký dùng, giao diện chat | Đã xong, đã commit (`eed2fa8`, `e4b6363`, `d9045a7`, `f2dd577`); model mặc định `gemini-3.6-flash` vì `2.0-flash` bị Google ngừng | Unit pass (`scope-policy`, `retriever`, `orchestrator`, `settings`, `controller`); golden-set 15 câu đối chiếu thủ công |
+| 2 | Tool dữ liệu qua port, quyền theo tool, đọc báo cáo đang xem (`reportContext`) | Đã xong, đã commit `b74ea10`: `PrismaInventoryAdapter` đọc kho thật + `permission-gate` + bảng số liệu | Unit pass (`tool-planner`, `permission-gate`, `controller`); kiểm thử tay kho thật (CT01 trắng vì chưa có xuất kho là đúng dữ liệu) |
+| 3 | Soạn báo cáo ngày/tuần/tháng (`POST /ai/reports` + `AiReportPage` + `report-period.ts` giờ VN) | Đã code xong, đang ở working tree, **chưa commit** (gồm `reports/`, `AiReportPage.tsx`, route `/ai-report`, menu Sidebar, WiFi tiếng Việt có dấu, UI hiện đại, bỏ khối Nguồn, switch gạt, chữ 13–15px, `nginx.conf` chống kẹt cache) | Số trong lời văn khớp bảng số liệu; kỳ chuẩn giờ VN; test `report-period.spec.ts` pass |
+| 4 | Soạn nháp phiếu (tùy chọn) | Chưa làm, ngoài phạm vi đợt này | Chỉ tạo nháp, người dùng xác nhận |
 
-## 3. Quyết định cần nhóm duyệt
+## 3. Quyết định đã chốt (không còn “cần duyệt” như bản cũ)
 
-| # | Quyết định | Đề xuất |
+| # | Quyết định | Trạng thái thật |
 |---|---|---|
-| 1 | Cấp `ai:use` cho Giám đốc | Có, sửa bảng phân quyền chuẩn và `seed.ts` trong một thay đổi riêng của người phụ trách phân quyền |
-| 2 | Ai được bật tắt AI | Người có `user:manage` (Kế toán tổng hợp); xem xét thêm quyền riêng `ai:manage` |
-| 3 | Thêm bảng `AiSetting`, `AiUsageLog` | Đồng ý (migration chỉ thêm bảng) |
-| 4 | Gửi dữ liệu doanh nghiệp tới Gemini | Cần doanh nghiệp đồng ý và chọn gói phù hợp điều khoản |
-| 5 | Model Gemini và ngân sách token | Chọn model chi phí thấp, đặt trần ngày, cấu hình bằng biến môi trường |
-| 6 | Người sở hữu và duyệt bộ tri thức | Một thành viên chịu trách nhiệm; mỗi tệp có `owner` và ngày cập nhật |
-| 7 | Có lưu câu hỏi rút gọn trong nhật ký không | Có, đã che mẫu nhạy cảm, giữ 90 ngày |
+| 1 | Cấp `ai:use` cho Giám đốc | **Chưa cấp** (`seed.ts` MATRIX của `DIRECTOR` không có `ai:use`). Muốn cấp thì sửa `authorization-matrix.md` + `seed.ts` trong thay đổi riêng của người phụ trách phân quyền |
+| 2 | Ai được bật tắt AI | **Đã chốt: `user:manage`** (hằng số duy nhất `AI_CONFIG_PERMISSION` trong `ai-config-permission.ts`, dễ đổi sang `ai:manage` sau) |
+| 3 | Thêm bảng AI | **Đã chốt và đã làm**: `ai_settings` + `ai_usage_logs` + `ai_setting_audits` (migration chỉ thêm bảng, không sửa bảng cũ) |
+| 4 | Gửi dữ liệu doanh nghiệp tới Gemini | Cần doanh nghiệp đồng ý và chọn gói phù hợp điều khoản; khóa để ở backend, CI dùng mock |
+| 5 | Model Gemini và ngân sách token | **Đã chốt tạm**: mặc định `gemini-3.6-flash` (`2.0-flash` bị Google ngừng — commit `f2dd577`); trần cấu hình bằng biến môi trường `AI_DAILY_LIMIT_PER_USER=50`, `AI_DAILY_TOKEN_BUDGET=500000` |
+| 6 | Người sở hữu và duyệt bộ tri thức | Chưa có owner thật: toàn bộ 14 tệp vẫn `owner: "[điền người phụ trách]"`, `status` vẫn bản nháp — cần điền trước khi coi là xong |
+| 7 | Có lưu câu hỏi rút gọn trong nhật ký không | **Đã chốt: có**, tối đa 200 ký tự, đã che email/khóa/đường dẫn (`questionPreview`); code hiện chưa đặt TTL xóa 90 ngày |
 
-## 4. Rủi ro
+## 4. Rủi ro (cập nhật theo code hiện tại)
 
-| Rủi ro | Cách giảm |
+| Rủi ro | Cách giảm thực tế |
 |---|---|
-| AI bịa số liệu | Số do backend tính, bảng số từ dữ liệu thật, kiểm tra số trong lời văn khớp dữ liệu |
-| AI lộ thông tin nhạy cảm | Không có tool đọc dữ liệu nhạy cảm, lọc đầu ra, bộ câu hỏi tấn công |
-| Backend kho chưa xong | Dùng adapter giả; đổi sang adapter thật không sửa phần AI |
-| Chi phí và giới hạn của Gemini | Giới hạn mỗi người, trần ngày, báo lỗi rõ khi hết hạn mức |
-| VPS 2 GB RAM | Không thêm dịch vụ, tìm kiếm tri thức trong bộ nhớ, giới hạn kích thước kho tri thức |
-| Tri thức lỗi thời | Mỗi tệp có người sở hữu và ngày cập nhật, nhắc rà soát định kỳ |
-| Người dùng tin tuyệt đối vào AI | Lời nhắc đối chiếu số liệu, hiện nguồn, chỉ đọc |
+| AI bịa số liệu | Số do backend tính, bảng số dựng từ dữ liệu tool (không từ văn bản AI), giới hạn 3 tool/lượt chat và 100 nhóm/kỳ báo cáo |
+| AI lộ thông tin nhạy cảm | Không có tool đọc người dùng/cấu hình/môi trường; `scrubOutput` che email/Bearer/khóa API/chuỗi kết nối/đường dẫn; prompt dặn dữ liệu không phải mệnh lệnh |
+| Backend kho chưa xong | **Đã xong**: `PrismaInventoryAdapter` đọc thật `inventory` / `inventory_transactions` / `stock_take_details`; `MockInventoryAdapter` chỉ là dự phòng khi khởi tạo lỗi |
+| Chi phí và giới hạn của Gemini | Giới hạn mỗi người/ngày + trần token/ngày toàn hệ thống, retry 3 lần cho 429/500/503, lỗi tiếng Việt rõ ràng; `qa/ai/gemini-smoke.mjs` kiểm tra khóa thật ngoài CI |
+| VPS 2 GB RAM | Không thêm dịch vụ, BM25 trong RAM, đoạn tối đa 4000 ký tự, chat tối đa 20 dòng/bảng, báo cáo tối đa 100 nhóm |
+| Tri thức lỗi thời | Mỗi tệp có `owner` + `updated`, nút “Nạp lại tri thức” trong `/ai-settings`, chú thích ngay dưới nút gạt giải thích khi nào cần nạp lại |
+| Người dùng tin tuyệt đối vào AI | Lời nhắc cố định “Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình”; ẩn khối Nguồn ở chat nhưng backend vẫn trả `sources[]` để kiểm toán |

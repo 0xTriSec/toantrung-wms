@@ -3,23 +3,23 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-02 |
-| Phiên bản | 0.1 |
-| Ngày | 10/11/2026 |
-| Trạng thái | Bản nháp, chờ nhóm duyệt |
+| Phiên bản | 0.2 |
+| Ngày | 11/11/2026 |
+| Trạng thái | Đã triển khai, khớp `ai-config-permission.ts` và `seed.ts` hiện tại |
 
-## 1. Ba lớp kiểm soát (đều ở backend)
+## 1. Ba lớp kiểm soát (đều ở backend, khớp `permission-gate.ts` + `ai-config-permission.ts`)
 
-| Lớp | Cách kiểm tra |
+| Lớp | Cách kiểm tra thực tế |
 |---|---|
-| 1. Cửa vào | Mọi endpoint AI khai báo `@RequirePermissions('ai:use')`. Endpoint cấu hình dùng quyền riêng ở mục 4 |
-| 2. Quyền dữ liệu theo tool | Mỗi tool đòi đúng quyền của API tương ứng (`stock:view`, `outbound:view`, `journal:view`, `stocktake:manage`). Kiểm tra trong một nơi duy nhất, không để mô hình tự quyết |
-| 3. Công tắc | AI đang tắt thì mọi endpoint trả `AI_DISABLED` |
+| 1. Cửa vào | Mọi endpoint AI khai báo `@RequirePermissions(...)`: `chat/status/reports` cần `ai:use`; `settings/reindex` cần `user:manage` (hằng số `AI_CONFIG_PERMISSION`); `usage` cần `history:view` |
+| 2. Quyền dữ liệu theo tool | `AI_TOOL_PERMISSIONS` trong `permission-gate.ts`: `search_knowledge` cần `ai:use`; `get_stock_balance/card` cần `stock:view`; `get_issued_by_project` cần `outbound:view`; `list_recent_transactions` cần `journal:view`; `list_stocktake_differences` cần `stocktake:manage`; `get_period_summary` cần đồng thời `stock:view` + `outbound:view`. Kiểm tra trước khi đọc DB, không để mô hình tự quyết |
+| 3. Công tắc | `AiSettingsService.get()` trả `enabled = AI_ENABLED && ai_settings.enabled`. Tắt ở bất kỳ tầng nào thì `chat/report` ném `403 AI_DISABLED`, `reindex/settings` vẫn cần quyền cấu hình |
 
-Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền người hỏi.** Ai xem được màn hình nào thì Trợ lý chỉ nói được dữ liệu của màn hình đó.
+Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền người hỏi.** Ai xem được màn hình nào thì Trợ lý chỉ nói được dữ liệu của màn hình đó. Kế hoạch tool do quy tắc `tool-planner.ts` lập (ưu tiên thẻ kho > tồn kho > xuất theo công trình > nhật ký > chênh lệch > báo cáo kỳ), mô hình không được tự chọn tool.
 
-## 2. Quyền hiện có trong bảng phân quyền chuẩn
+## 2. Quyền hiện có trong `backend/prisma/seed.ts` (MATRIX thực tế)
 
-| Quyền | Kế toán kho | Kế toán tổng hợp | Giám đốc | Kinh doanh | Nhà cung cấp |
+| Quyền | Kế toán kho (`WAREHOUSE_ACCOUNTANT`) | Kế toán tổng hợp (`GENERAL_ACCOUNTANT`) | Giám đốc (`DIRECTOR`) | Kinh doanh (`SALES`) | Nhà cung cấp (`SUPPLIER`) |
 |---|---|---|---|---|---|
 | `ai:use` | Có | Có | **Không** | Không | Không |
 | `stock:view` | Có | Có | Có | Không | Không |
@@ -29,6 +29,8 @@ Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền ngư�
 | `report:export` | Có | Có | Có | Không | Không |
 | `history:view` | Không | Có | Không | Không | Không |
 | `user:manage` | Không | Có | Không | Không | Không |
+
+Nguồn đối chiếu: `backend/prisma/seed.ts` (`PERMISSIONS` có `ai:use`; `MATRIX` như trên). Giám đốc có `outbound:approve` nhưng không có `ai:use` nên hiện chưa mở được Trợ lý AI.
 
 ## 3. Ma trận tính năng AI theo vai trò
 
@@ -43,29 +45,31 @@ Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền ngư�
 | Bật tắt và cấu hình AI | `user:manage` (tạm) | – | Có | – | – | – |
 | Xem thống kê sử dụng AI | `history:view` | – | Có | – | – | – |
 
-(*) Bảng phân quyền chuẩn hiện **chưa** cho Giám đốc quyền `ai:use`. Để Giám đốc đọc báo cáo bằng AI, nhóm cần thống nhất sửa `authorization-matrix.md` và `MATRIX` trong `backend/prisma/seed.ts` trong một thay đổi riêng. Giám đốc không có `journal:view` và `stocktake:manage` nên Trợ lý không đọc nhật ký hay kiểm kê cho Giám đốc, kể cả khi đã bật.
+(*) Giám đốc hiện **chưa** có quyền `ai:use` trong `seed.ts` (MATRIX của `DIRECTOR` chỉ có `outbound:view`, `outbound:approve`, `stock:view`, `report:export`). Muốn Giám đốc đọc báo cáo bằng AI thì phải sửa `authorization-matrix.md` và `MATRIX` trong `backend/prisma/seed.ts` trong một thay đổi riêng. Kể cả khi được cấp `ai:use`, Giám đốc vẫn không có `journal:view` và `stocktake:manage` nên Trợ lý không đọc nhật ký hay kiểm kê cho Giám đốc.
 
-## 4. Bật tắt chế độ AI
+Lưu ý trang Báo cáo AI (`/ai-report`, route `ROUTES.aiReport`): route này hiện khai báo `RequirePermission code="stock:view"` trong `AppRoutes.tsx` (không đòi `ai:use` ở tầng route), nhưng API `POST /ai/reports` ở backend vẫn đòi `ai:use`. Thực tế người không có `ai:use` vẫn mở được trang nhưng gọi API sẽ bị `403`.
 
-| Tầng | Điều khiển | Ai chỉnh | Tác dụng |
+## 4. Bật tắt chế độ AI (khớp `AiSettingsService` + `configuration.ts`)
+
+| Tầng | Điều khiển | Ai chỉnh | Tác dụng thực tế |
 |---|---|---|---|
-| 1. Triển khai | Biến `AI_ENABLED` | Người quản trị máy chủ | Tắt cứng; khi `false` không gọi Gemini và không cần khóa API |
-| 2. Cài đặt hệ thống | Thiết lập, mục Trợ lý AI, công tắc Bật/Tắt | Người có quyền cấu hình (tạm là `user:manage`) | Bật hoặc tắt cho toàn công ty, có hiệu lực ngay |
-| 3. Quyền theo vai trò | `ai:use` trong bảng phân quyền | Nhóm duyệt thay đổi bảng | Ai được dùng |
+| 1. Triển khai | Biến `AI_ENABLED` | Người quản trị máy chủ | Tắt cứng; khi `false` thì `effective.enabled=false` dù DB đang bật, orchestrator ném `403 AI_DISABLED` trước khi gọi Gemini hay tool |
+| 2. Cài đặt hệ thống | Trang Thiết lập → Trợ lý AI, công tắc gạt `role="switch"` | Người có `user:manage` (hằng số duy nhất `AI_CONFIG_PERMISSION` trong `ai-config-permission.ts`) | Bật/tắt toàn công ty, hiệu lực ngay; `GET/PATCH /ai/settings` đều đòi `user:manage` |
+| 3. Quyền theo vai trò | `ai:use` trong `seed.ts` | Nhóm duyệt thay đổi bảng | Ai không có `ai:use` thì không qua được cửa vào |
 
-**Khi AI tắt:** giao diện ẩn nút và khung chat; mọi endpoint AI trả `403 AI_DISABLED`; không gọi Gemini; nghiệp vụ kho không đổi. **Mặc định là tắt.**
+**Khi AI tắt:** nút Trợ lý AI trên thanh trên cùng ẩn (`Header.tsx` chỉ hiện khi `canUseAi && aiReady`); `POST /ai/chat` và `POST /ai/reports` trả `403 AI_DISABLED`; không gọi Gemini; nghiệp vụ kho không đổi. **Mặc định là tắt** (`AI_ENABLED=false` trong `.env.example`, `ai_settings.enabled=false`).
 
-| Cài đặt (bảng `AiSetting`) | Ý nghĩa | Mặc định |
+| Cài đặt (bảng `ai_settings`, id `singleton`) | Ý nghĩa | Mặc định thực tế |
 |---|---|---|
-| `enabled` | Công tắc chung | Tắt |
-| `docsOnlyMode` | Chỉ trả lời từ tài liệu, tắt các tool dữ liệu | Tắt |
-| `dailyLimitPerUser` | Số câu hỏi tối đa mỗi người mỗi ngày | 50 |
-| `dailyTokenBudget` | Trần token mỗi ngày của toàn hệ thống | Theo ngân sách |
-| `model` | Tên model Gemini, cấu hình không viết cứng trong mã | Theo biến môi trường |
+| `enabled` | Công tắc chung (AND với `AI_ENABLED`) | `false` |
+| `docsOnlyMode` | Chỉ trả lời từ tài liệu, bỏ qua `planDataTools` (không gọi tool dữ liệu) | `false` |
+| `dailyLimitPerUser` | Số lượt (chat + report) tối đa mỗi người mỗi ngày (`AI_DAILY_LIMIT_PER_USER`) | `50` |
+| `dailyTokenBudget` | Trần token vào+ra mỗi ngày toàn hệ thống (`AI_DAILY_TOKEN_BUDGET`) | `500000` |
+| `model` | Tên model Gemini (`GEMINI_MODEL`), mặc định `gemini-3.6-flash` | `gemini-3.6-flash` |
 
-Mọi thay đổi cài đặt đều ghi nhật ký kiểm toán (ai, khi nào, giá trị trước và sau).
+Mọi thay đổi cài đặt đều ghi một dòng `ai_setting_audits` (`actorId`, `before`, `after` — bảng `AiSettingAudit`).
 
-## 5. Việc cần nhóm quyết
+## 5. Quyết định đã chốt (ngày 11/11/2026)
 
-1. Có cấp `ai:use` cho Giám đốc không (đề xuất: có).
-2. Ai được bật tắt AI: dùng `user:manage` hay thêm quyền riêng `ai:manage` (đề xuất: bắt đầu bằng `user:manage`, đặt trong một hằng số để dễ đổi).
+1. Giám đốc chưa được cấp `ai:use` (giữ nguyên `seed.ts` hiện tại; muốn cấp thì làm thay đổi riêng).
+2. Bật/tắt AI dùng `user:manage` (hằng số `AI_CONFIG_PERMISSION`), chưa tạo quyền riêng `ai:manage`.

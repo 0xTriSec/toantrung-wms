@@ -50,6 +50,7 @@ Phạm vi bám theo tài liệu yêu cầu doanh nghiệp và sơ đồ BPMN AS-
 | `stocktake` | Ghi nhận kiểm kê thực tế, đối chiếu và hiển thị chênh lệch | Đã ghi nhận |
 | `stocktake` | Kế toán kho hoặc Kế toán tổng hợp xác nhận chênh lệch, Kế toán kho gửi yêu cầu Kế toán tổng hợp duyệt | Đã ghi nhận |
 | `audit-log` | Lưu vết người thực hiện, xử lý sửa hoặc hủy giao dịch | Đã ghi nhận |
+| `ai-assistant` | Trợ lý AI hỏi đáp tài liệu + số liệu kho thật + báo cáo nhập–xuất–tồn (nhánh `feature/ai-assistant`; GĐ1–GĐ2 đã commit, GĐ3 đã code xong chưa commit) | Đang triển khai |
 
 Doanh nghiệp đã có công cụ tính giá (Fast). Cách hệ thống phối hợp với Fast (nhập giá hay tự tính giá xuất) chờ xác nhận, nên phần giá chưa nằm trong phạm vi triển khai đầu tiên.
 
@@ -113,6 +114,10 @@ Chi tiết sơ đồ ERD và đặc tả API đặt tại `docs/02-design/`.
 
 ```
 toantrung-wms/
+├── ai/
+│   ├── knowledge/   # tri thức Trợ lý AI (.md theo chủ đề)
+│   ├── prompts/     # prompt hệ thống (system.vi.md)
+│   └── eval/        # bộ câu hỏi chuẩn (golden-set.json)
 ├── .github/
 │   ├── workflows/
 │   ├── ISSUE_TEMPLATE/
@@ -122,6 +127,7 @@ toantrung-wms/
 ├── docs/
 │   ├── 01-business/
 │   ├── 02-design/
+│   │   ├── ai/          # tài liệu Trợ lý AI (AI-00 đến AI-05, bản 0.2 ngày 11/11/2026)
 │   │   ├── erd/
 │   │   ├── api-spec/
 │   │   └── wireframes/
@@ -187,6 +193,12 @@ Hướng dẫn chi tiết (phiên bản công cụ, lệnh chạy) sẽ bổ sun
 | Sơ đồ BPMN bản gốc trên Drive | [Mở trên Google Drive](https://drive.google.com/file/d/1pXtCYsvHknKTlwvvfdyUg79PO0ahzynN/view?usp=sharing) |
 | Quy tắc nghiệp vụ đã xác nhận | [confirmed-business-rules.md](docs/01-business/confirmed-business-rules.md) |
 | Tài liệu BA (Google Docs) | [Mở tài liệu](https://docs.google.com/document/d/1-RlvbpUIdjlYWH6zTyZa-HpIxOToZ5ksbL4vJoAse7s/edit?tab=t.242tq6ghi5en) |
+| Thiết kế Trợ lý AI (AI-00 tổng quan) | [README.md](docs/02-design/ai/README.md) |
+| Chính sách trả lời AI (AI-01) | [01-tong-quan-va-pham-vi.md](docs/02-design/ai/01-tong-quan-va-pham-vi.md) |
+| Phân quyền và bật/tắt AI (AI-02) | [02-phan-quyen-va-bat-tat.md](docs/02-design/ai/02-phan-quyen-va-bat-tat.md) |
+| Kiến trúc, API, dữ liệu AI (AI-03) | [03-kien-truc-va-du-lieu.md](docs/02-design/ai/03-kien-truc-va-du-lieu.md) |
+| Tri thức nội bộ AI (AI-04) | [04-tri-thuc-noi-bo.md](docs/02-design/ai/04-tri-thuc-noi-bo.md) |
+| Đánh giá, lộ trình, rủi ro AI (AI-05) | [05-danh-gia-lo-trinh-quyet-dinh.md](docs/02-design/ai/05-danh-gia-lo-trinh-quyet-dinh.md) |
 
 ## 8. Quản lý công việc
 
