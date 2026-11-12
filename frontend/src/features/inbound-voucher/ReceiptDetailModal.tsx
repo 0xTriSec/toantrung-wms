@@ -32,6 +32,7 @@ export default function ReceiptDetailModal({
       onCancel={onClose}
       footer={null}
       width={900}
+      className="receipt-detail-modal"
       centered
       styles={{
         body: {
@@ -40,6 +41,22 @@ export default function ReceiptDetailModal({
         },
       }}
     >
+      <style>{`
+        .receipt-detail-modal .ant-descriptions-view > table {
+          width: 100%;
+          table-layout: fixed;
+        }
+        .receipt-detail-modal .ant-descriptions-item-label,
+        .receipt-detail-modal .ant-descriptions-item-content {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        .receipt-detail-modal .ant-table-thead > tr > th { font-size: 12px; }
+        .receipt-detail-modal .ant-table-tbody > tr > td {
+          font-size: 13px;
+          overflow-wrap: anywhere;
+        }
+      `}</style>
       {!receipt ? (
         <Empty
           description="Không tìm thấy thông tin chi tiết phiếu nhập"
@@ -62,7 +79,7 @@ export default function ReceiptDetailModal({
           <Descriptions
             bordered
             size="small"
-            column={{ xs: 1, sm: 2 }}
+            column={{ xs: 1, sm: 1, md: 2 }}
             style={{ marginTop: 16 }}
           >
             <Descriptions.Item label="Số chứng từ">
@@ -75,7 +92,7 @@ export default function ReceiptDetailModal({
                 : '—'}
             </Descriptions.Item>
 
-            <Descriptions.Item label="Nhà cung cấp">
+            <Descriptions.Item label="Nhà cung cấp" span={{ xs: 1, sm: 1, md: 2 }}>
               {receipt.inboundParty || '—'}
             </Descriptions.Item>
 
@@ -99,7 +116,7 @@ export default function ReceiptDetailModal({
               {receipt.conditionNote || '—'}
             </Descriptions.Item>
 
-            <Descriptions.Item label="Diễn giải" span={{ xs: 1, sm: 2 }}>
+            <Descriptions.Item label="Diễn giải" span={{ xs: 1, sm: 1, md: 2 }}>
               {receipt.description || '—'}
             </Descriptions.Item>
           </Descriptions>
@@ -119,7 +136,7 @@ export default function ReceiptDetailModal({
               __rowKey: `${receipt.id}-${index}`,
             }))}
             pagination={false}
-            scroll={{ x: 760 }}
+            scroll={{ x: 1240 }}
             columns={[
               {
                 title: 'Mã vật tư',
