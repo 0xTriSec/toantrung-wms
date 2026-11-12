@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-00 |
-| Phiên bản | 0.1 |
-| Ngày | 10/11/2026 |
-| Trạng thái | Bản nháp, chờ nhóm duyệt |
+| Phiên bản | 0.2 |
+| Ngày | 11/11/2026 |
+| Trạng thái | GĐ1–GĐ3 đã triển khai trên nhánh `feature/ai-assistant` (GĐ1, GĐ2 đã commit; GĐ3 + polish UI tiếng Việt đang ở working tree, chưa commit) |
 
 Trợ lý AI giúp nhân viên kho và kế toán hỏi đáp tài liệu nghiệp vụ, hỏi nhanh số liệu kho theo đúng quyền của mình và soạn báo cáo định kỳ. Trợ lý dùng Gemini API của Google, **chỉ đọc dữ liệu**, và có thể tắt hoàn toàn trong phần Thiết lập mà không ảnh hưởng nghiệp vụ kho.
 
@@ -13,10 +13,10 @@ Trợ lý AI giúp nhân viên kho và kế toán hỏi đáp tài liệu nghi�
 
 | Mã | Tệp | Nội dung | Người đọc chính |
 |---|---|---|---|
-| AI-01 | `01-tong-quan-va-pham-vi.md` | Trợ lý làm gì, không làm gì, chính sách trả lời | Cả nhóm, BA |
-| AI-02 | `02-phan-quyen-va-bat-tat.md` | Ai được dùng, dữ liệu nào, bật tắt thế nào | Cả nhóm, người phụ trách phân quyền |
-| AI-03 | `03-kien-truc-va-du-lieu.md` | Kiến trúc, cấu trúc thư mục, API, bảng dữ liệu, bảo mật | Lập trình viên |
-| AI-04 | `04-tri-thuc-noi-bo.md` | Cách tổ chức, viết và cập nhật tài liệu tri thức | Người phụ trách tri thức |
+| AI-01 | `01-tong-quan-va-pham-vi.md` | Trợ lý làm gì, không làm gì, chính sách trả lời (đã khớp code GĐ1–GĐ3) | Cả nhóm, BA |
+| AI-02 | `02-phan-quyen-va-bat-tat.md` | Ai được dùng, dữ liệu nào, bật tắt thế nào (khớp `ai-config-permission.ts` + `seed.ts`) | Cả nhóm, người phụ trách phân quyền |
+| AI-03 | `03-kien-truc-va-du-lieu.md` | Kiến trúc, cấu trúc thư mục, API, bảng dữ liệu, bảo mật (khớp code hiện tại) | Lập trình viên |
+| AI-04 | `04-tri-thuc-noi-bo.md` | Cách tổ chức, viết và cập nhật tài liệu tri thức (14 tệp, BM25 trong RAM) | Người phụ trách tri thức |
 | AI-05 | `05-danh-gia-lo-trinh-quyet-dinh.md` | Đánh giá chất lượng, lộ trình, quyết định cần duyệt, rủi ro | Cả nhóm |
 
 Nguồn tri thức nằm ở `ai/knowledge/` (xem `ai/README.md`).

@@ -86,6 +86,23 @@ npm install
 npm run dev         # http://localhost:5173 (nếu 5173 bị container frontend chiếm, Vite tự nhảy sang http://localhost:5174 — xem mục 1, phải thêm origin vào FRONTEND_URL rồi restart backend)
 ```
 
+## 4b. Bật Trợ lý AI khi chạy dev (nhánh `feature/ai-assistant`)
+
+Mặc định AI **tắt** (`AI_ENABLED=false`, `AI_PROVIDER=mock`, `ai_settings.enabled=false`). Muốn thử chat/báo cáo AI:
+
+```env
+AI_ENABLED=true
+AI_PROVIDER=mock        # thử logic không tốn tiền; đổi sang gemini khi có khóa thật
+GEMINI_API_KEY=replace-with-your-gemini-api-key
+GEMINI_MODEL=gemini-3.6-flash
+```
+
+1. Backend đọc tri thức từ `ai/knowledge` cạnh repo (không cần mount như Docker). Docker thì `docker-compose.yml` đã mount `./ai:/app/ai:ro`.
+2. Migration AI chỉ thêm 3 bảng (`ai_settings`, `ai_usage_logs`, `ai_setting_audits`), chạy cùng `prisma migrate deploy`/`dev`.
+3. Đăng nhập bằng tài khoản có `ai:use` (ví dụ `ketoankho01`, `ketoantonghop01` từ seed). Giám đốc (`giamdoc01`) chưa có `ai:use` nên không mở được AI.
+4. Vào Thiết lập → Trợ lý AI (`/ai-settings`, cần `user:manage`, ví dụ `ketoantonghop01`), gạt công tắc sang Bật, bấm “Nạp lại tri thức” sau khi sửa file trong `ai/knowledge`.
+5. Kiểm tra khóa thật (không chạy trong CI): `$env:GEMINI_API_KEY="khoa-that"; node qa/ai/gemini-smoke.mjs`.
+
 ## 5. Lỗi thường gặp
 
 | Hiện tượng | Nguyên nhân đúng | Cách sửa |

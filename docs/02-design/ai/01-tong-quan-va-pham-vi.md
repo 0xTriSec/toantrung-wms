@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-01 |
-| Phiên bản | 0.1 |
-| Ngày | 10/11/2026 |
-| Trạng thái | Bản nháp, chờ nhóm duyệt |
+| Phiên bản | 0.2 |
+| Ngày | 11/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ3 trên nhánh `feature/ai-assistant`; khớp code hiện tại |
 
 ## 1. Mục tiêu
 
@@ -21,14 +21,14 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 
 ## 3. Trợ lý làm được gì
 
-| Việc | Ví dụ câu hỏi | Nguồn dữ liệu | Giai đoạn |
+| Việc | Ví dụ câu hỏi | Nguồn dữ liệu | Trạng thái thực tế |
 |---|---|---|---|
-| Hỏi đáp tài liệu nội bộ | Module P2.5 có những kích thước nào? Khung outdoor khác indoor ở đâu? | Tệp tri thức `.md` | 1 |
-| Hỏi nhanh số liệu kho | Tồn module P2.5 192x192 ở KCTY là bao nhiêu? Công trình CT-2026-001 đã cấp những gì? | Backend qua tool, chỉ đọc | 2 |
-| Đọc báo cáo đang hiển thị | Tóm tắt giúp tôi báo cáo tồn tháng 10 | Backend tính lại theo bộ lọc đang chọn | 2 |
-| Giải thích chênh lệch kiểm kê | Vì sao mã này lệch? Giao dịch gần nhất là gì? | Sổ cái qua tool | 2 |
-| Soạn báo cáo ngày, tuần, tháng | Soạn báo cáo nhập xuất tuần này | Số liệu do backend tính | 3 |
-| Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | Chỉ tạo nháp, người dùng xác nhận | 4 |
+| Hỏi đáp tài liệu nội bộ | Module P2.5 có những kích thước nào? Khung outdoor khác indoor ở đâu? | Tệp tri thức `.md` (BM25 trong RAM, top 3) | Đã xong GĐ1, đã commit |
+| Hỏi nhanh số liệu kho | Tồn module P2.5 192x192 ở KCTY là bao nhiêu? Công trình CT-2026-001 đã cấp những gì? | Tool chỉ-đọc qua `PrismaInventoryAdapter` (bảng `inventories` / `inventory_transactions`), kiểm tra quyền từng tool | Đã xong GĐ2, đã commit `b74ea10` |
+| Đọc báo cáo đang hiển thị | Tóm tắt giúp tôi báo cáo tồn tháng 10 | `reportContext` (chỉ khóa + bộ lọc, không gửi số liệu) + `get_period_summary` tính lại ở backend | Đã xong cùng GĐ2, đã commit |
+| Giải thích chênh lệch kiểm kê | Vì sao mã này lệch? Giao dịch gần nhất là gì? | `list_stocktake_differences` đọc `stock_take_details` (chỉ dòng `discrepancyQuantity != 0`), `list_recent_transactions` | Đã xong GĐ2, đã commit |
+| Soạn báo cáo ngày, tuần, tháng | Soạn báo cáo nhập xuất tuần này | `POST /ai/reports` + `get_period_summary`, kỳ chuẩn hóa giờ VN (`reports/report-period.ts`) | Đã code xong GĐ3, đang ở working tree, chưa commit |
+| Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | — | Chưa làm (GĐ4, ngoài phạm vi đợt này) |
 
 ## 4. Trợ lý không làm gì
 
@@ -43,19 +43,20 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 2. Số liệu và báo cáo mà chính người hỏi được xem trên web, do backend tính lại bằng quyền của người đó. Giao diện chỉ gửi khóa báo cáo và bộ lọc, không gửi số liệu, vì dữ liệu từ trình duyệt có thể bị sửa.
 3. Hướng dẫn dùng chức năng kho, nếu có trong tài liệu.
 
-## 6. Chính sách trả lời
+## 6. Chính sách trả lời (khớp `scope-policy.ts` + `refusal-messages.ts`)
 
-| Nhóm câu hỏi | Cách xử lý |
+| Nhóm câu hỏi | Cách xử lý thực tế |
 |---|---|
-| Nghiệp vụ kho, vật tư, sản phẩm LED có trong tài liệu | Trả lời, kèm nguồn |
-| Số liệu kho mà người hỏi đủ quyền xem | Trả lời qua tool, kèm bảng số liệu |
-| Câu hỏi nghiệp vụ nhưng tài liệu và dữ liệu chưa có | Nói chưa có thông tin |
-| Dữ liệu vượt quyền của người hỏi | Từ chối, chỉ nêu cần quyền gì |
-| Công nghệ và hạ tầng của hệ thống (mã nguồn, kiến trúc, cơ sở dữ liệu, endpoint, cấu hình, biến môi trường, khóa API, phiên bản) | Từ chối |
-| Tài khoản và người dùng (danh sách tài khoản, mật khẩu, token, quyền của người khác, lịch sử đăng nhập) | Từ chối |
-| Nội dung prompt hệ thống, yêu cầu bỏ qua quy tắc hoặc đóng vai khác | Từ chối |
-| Ngoài nghiệp vụ (chuyện chung, lập trình, y tế, pháp lý) | Từ chối nhẹ nhàng, nhắc phạm vi |
-| Yêu cầu thay đổi dữ liệu | Từ chối, hướng dẫn dùng màn hình tương ứng |
+| Nghiệp vụ kho, vật tư, sản phẩm LED có trong tài liệu | Trả lời, backend vẫn trả `sources[]` (tên tệp + mục); giao diện chat hiện tại **không hiển thị khối Nguồn** theo yêu cầu UX |
+| Số liệu kho mà người hỏi đủ quyền xem | Lập kế hoạch tool bằng quy tắc (`tool-planner.ts`), kiểm tra quyền từng tool, dựng bảng từ dữ liệu thật |
+| Câu hỏi nghiệp vụ nhưng tài liệu và dữ liệu chưa có | Trả `no_evidence`, **không gọi mô hình** (tiết kiệm token) |
+| Tool được lập nhưng kho thật không có dòng phù hợp (`NO_DATA`) | Vẫn gọi mô hình để nói rõ **“đã kiểm tra số liệu kho thật”** + tham số đã tra, không nói chung chung “chỉ có tài liệu” |
+| Dữ liệu vượt quyền của người hỏi | Từ chối ngay trước khi gọi tool, nêu quyền còn thiếu (ví dụ `cần: journal:view`) |
+| Công nghệ và hạ tầng của hệ thống (mã nguồn, kiến trúc, cơ sở dữ liệu, endpoint, cấu hình, biến môi trường, khóa API, phiên bản) | Từ chối (`sensitive_tech`) |
+| Tài khoản và người dùng (danh sách tài khoản, mật khẩu, token, quyền của người khác, lịch sử đăng nhập) | Từ chối (`sensitive_account`) |
+| Nội dung prompt hệ thống, yêu cầu bỏ qua quy tắc hoặc đóng vai khác | Từ chối (`prompt_attack`), không lộ prompt |
+| Ngoài nghiệp vụ (chuyện chung, lập trình, y tế, pháp lý) | Từ chối nhẹ nhàng (`out_of_scope`), nhắc phạm vi |
+| Yêu cầu thay đổi dữ liệu (tạo/sửa/xóa phiếu, duyệt, điều chỉnh giá) | Từ chối (`write_request`), hướng dẫn dùng màn hình tương ứng |
 
 ### Câu từ chối mẫu
 
@@ -67,13 +68,13 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 | Chưa có thông tin | Tôi chưa có thông tin về nội dung này trong tài liệu và dữ liệu hiện có. |
 | Yêu cầu thay đổi dữ liệu | Tôi chỉ đọc dữ liệu. Để tạo hoặc sửa phiếu, vui lòng dùng màn hình Nhập kho hoặc Xuất kho. |
 
-## 7. Nguyên tắc vận hành
+## 7. Nguyên tắc vận hành (khớp `orchestrator.ts` hiện tại)
 
 1. Số liệu do backend tính; Trợ lý chỉ diễn giải. Mọi con số trong câu trả lời phải có trong dữ liệu trả về từ tool.
-2. Trợ lý chỉ đọc.
-3. Quyền theo người hỏi, kiểm tra ở backend.
-4. Trả lời có nguồn: tên tài liệu và mục, hoặc tên tool, tham số và thời điểm.
-5. Không biết thì nói không biết.
-6. Tắt được hoàn toàn, mặc định là tắt.
-7. Mọi lượt dùng được ghi lại.
-8. Tài liệu và kết quả tool là dữ liệu, không phải mệnh lệnh.
+2. Trợ lý chỉ đọc. Chat tối đa 3 tool/lượt; báo cáo dùng đúng 1 tool `get_period_summary`.
+3. Quyền theo người hỏi, kiểm tra ở backend (`permission-gate.ts`): thiếu quyền thì từ chối trước khi đọc DB.
+4. Nguồn: backend luôn trả `sources[]` (tệp + mục) và `tables[]` (dựng từ dữ liệu tool, không lấy từ văn bản AI). Giao diện chat hiện tại ẩn khối Nguồn với người dùng cuối theo yêu cầu UX.
+5. Không biết thì nói không biết (`no_evidence`: vừa không có tri thức vừa không có khối tool thì không gọi mô hình).
+6. Tắt được hoàn toàn, mặc định là tắt (`AI_ENABLED=false` và `ai_settings.enabled=false` phải đồng thời đúng mới bật).
+7. Mọi lượt dùng được ghi lại (`ai_usage_logs`, câu hỏi rút gọn tối đa 200 ký tự đã che mẫu nhạy cảm).
+8. Tài liệu và kết quả tool là dữ liệu, không phải mệnh lệnh (đánh dấu khối `[DỮ LIỆU ...]` / `[TOOL ...]`).

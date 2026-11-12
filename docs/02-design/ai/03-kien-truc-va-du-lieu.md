@@ -3,24 +3,24 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-03 |
-| Phiên bản | 0.1 |
-| Ngày | 10/11/2026 |
-| Trạng thái | Bản nháp, chờ nhóm duyệt |
+| Phiên bản | 0.2 |
+| Ngày | 11/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ3, khớp code trên nhánh `feature/ai-assistant` |
 
 ## 1. Kiến trúc tổng thể
 
 ```mermaid
 flowchart TB
-    FE[Frontend: khung chat và trang báo cáo AI]
+    FE[Frontend: khung chat, trang bao cao AI, the cai dat]
     API[AiAssistantController: /api/v1/ai]
-    G[Guard toàn cục: JWT, quyền ai:use, giới hạn tốc độ]
-    SW[Công tắc AI bật tắt]
-    ORCH[Orchestrator: ghép ngữ cảnh, gọi mô hình, vòng lặp tool]
-    RAG[Knowledge retriever: tìm trong ai/knowledge]
-    TOOLS[Tool registry: kiểm tra quyền từng tool]
-    PORT[Ports đọc dữ liệu kho: mock trước, service thật sau]
-    LLM[LlmClient: Gemini API]
-    LOG[AiUsageLog và AuditLog]
+    G[Guard toan cuc: JWT, quyen theo route, gioi han toc do]
+    SW[Cong tac AI: AI_ENABLED va ai_settings.enabled]
+    ORCH[Orchestrator: scope-policy, tool-planner quy tac, ghep ngu canh]
+    RAG[Knowledge retriever: BM25 trong RAM, top 3]
+    TOOLS[AiToolExecutor + permission-gate: toi da 3 tool/luot chat]
+    PORT[AiInventoryPort: PrismaInventoryAdapter doc DB that]
+    LLM[LlmClient: Gemini REST hoac Mock]
+    LOG[AiUsageLog + AiSettingAudit]
     DB[(PostgreSQL)]
     FE --> API --> G --> SW --> ORCH
     ORCH --> RAG
@@ -29,38 +29,42 @@ flowchart TB
     ORCH --> LOG --> DB
 ```
 
-Lựa chọn chính:
+Lựa chọn chính (khớp code hiện tại):
 
-- **Không tách dịch vụ AI riêng.** VPS dự kiến 2 vCPU, 2 GB RAM không dư để thêm container, và tách riêng buộc phải làm lại xác thực, phân quyền, triển khai.
-- **Gọi Gemini qua REST từ backend**, khóa chỉ nằm ở backend. Giao diện `LlmClient` cho phép đổi nhà cung cấp hoặc dùng bản giả lập khi kiểm thử; CI không gọi Gemini thật.
-- **Dữ liệu kho đi qua ports chỉ-đọc.** Backend kho chưa xong thì dùng adapter dữ liệu giả; khi xong chỉ thay adapter thật, không sửa phần AI.
-- **Tìm kiếm tri thức giai đoạn 1:** tìm theo từ khóa (BM25 hoặc tương đương) trên các đoạn chia theo tiêu đề, chuẩn hóa dấu tiếng Việt. Kho tài liệu chỉ vài chục tệp nên chưa cần pgvector hay đổi image PostgreSQL.
+- **Không tách dịch vụ AI riêng.** Module `AiAssistantModule` nằm trong backend NestJS, dùng chung guard JWT/quyền, prefix toàn cục `api/v1`.
+- **Gọi Gemini qua REST từ backend** (`llm/gemini-client.ts`, `fetch` Node 22, header `x-goog-api-key`, không đặt khóa trong URL, không log khóa). `AI_PROVIDER=mock` dùng `MockLlmClient` cho CI/test; `AI_PROVIDER=gemini` mới gọi thật. Timeout `AI_REQUEST_TIMEOUT_MS` (mặc định 30000), retry tối đa 3 lần với backoff 300/600ms cho 429/500/503, `temperature: 0.2`. Script kiểm tra khóa thật nằm ở `qa/ai/gemini-smoke.mjs`, không chạy trong CI.
+- **Dữ liệu kho đi qua port chỉ-đọc** (`tools/data-ports.ts`). `AiToolExecutor` mặc định dùng `PrismaInventoryAdapter` đọc trực tiếp `inventory`, `inventory_transactions`, `stock_take_details` (+ `material`, `warehouse`, `projectSite`); khởi tạo lỗi mới rơi về `MockInventoryAdapter`. Không còn chuyện “backend kho chưa xong” — GĐ2 đã đọc kho thật (commit `b74ea10`).
+- **Tìm kiếm tri thức:** BM25 đơn giản trong bộ nhớ (`knowledge/retriever.ts`), chia đoạn theo tiêu đề `#{1,4}`, chuẩn hóa dấu tiếng Việt (`normalizeVietnamese`), chỉ nạp tệp có `access` là `noi-bo`/`cong-khai`/`internal`/`public`. `AiKnowledgeService` nạp lúc khởi động, `POST /ai/knowledge/reindex` nạp lại. Docker mount `./ai:/app/ai:ro` để đọc được trong container.
+- **Lập kế hoạch tool bằng quy tắc, không để mô hình tự quyết** (`tools/tool-planner.ts`): ưu tiên thẻ kho > tồn kho > xuất theo công trình > nhật ký > chênh lệch > báo cáo kỳ; chuẩn hóa mã thành chữ hoa trước khi tra.
 
 ## 2. Cấu trúc thư mục
 
 ```text
 toantrung-wms/
   ai/                              tri thức, prompt, bộ kiểm thử (không phải mã chạy)
-    knowledge/  prompts/  eval/
+    knowledge/  prompts/system.vi.md  eval/golden-set.json
   backend/src/modules/ai-assistant/
     ai-assistant.module.ts
+    ai-config-permission.ts   hằng số AI_CONFIG_PERMISSION=user:manage, AI_USE_PERMISSION=ai:use, AI_USAGE_VIEW_PERMISSION=history:view
     api/            controller, dto (mỏng, không chứa logic)
-    core/           orchestrator: ghép ngữ cảnh, vòng lặp tool, giới hạn bước
+    core/           orchestrator: scope-policy, input-guard, tool-planner, ghép ngữ cảnh, giới hạn bước
     policy/         scope-policy, input-guard, output-guard,
                     permission-gate, refusal-messages
     llm/            llm-client (interface), gemini-client, mock-llm-client
-    knowledge/      loader, chunker, retriever
+    knowledge/      knowledge.service, retriever (BM25), system-prompt (đọc ai/prompts/system.vi.md)
     tools/
-      definitions/  một tệp một tool: tên, tham số, quyền cần
-      ports/        giao diện đọc dữ liệu kho (chỉ-đọc)
-      adapters/mock/   dữ liệu giả
-      adapters/real/   nối service kho thật (thêm sau)
-    settings/       bật tắt, giới hạn (bảng AiSetting)
-    usage/          ghi lượt dùng (bảng AiUsageLog)
-    testing/        fixtures, nạp bộ câu hỏi chuẩn
+      tool-planner.ts      lập kế hoạch tool bằng quy tắc tiếng Việt
+      registry.ts          định nghĩa 7 tool + quyền cần
+      data-executor.ts     AiToolExecutor: kiểm tra quyền, gọi port, dựng bảng
+      data-ports.ts        interface AiInventoryPort (chỉ-đọc)
+      adapters/prisma-inventory.adapter.ts   đọc DB thật (mặc định)
+      adapters/mock-inventory.adapter.ts     dự phòng khi khởi tạo Prisma lỗi
+    reports/        report-period.ts (chuẩn hóa kỳ giờ VN) + spec
+    settings/       bật tắt, giới hạn (bảng ai_settings id=singleton)
+    usage/          ghi lượt dùng (bảng ai_usage_logs)
   frontend/src/features/ai-assistant/
-    AiAssistantPanel.tsx  AiReportPage.tsx  AiSettingsCard.tsx
-    aiService.ts  useAiChat.ts  ai.types.ts
+    AiAssistantPanel.tsx  AiReportPage.tsx  AiSettingsCard.tsx  AiSettingsPage.tsx
+    aiService.ts  useAiChat.ts  ai.types.ts  ai-assistant.css
   docs/02-design/ai/               bộ tài liệu này
 ```
 
@@ -93,64 +97,68 @@ flowchart LR
 
 Thêm tool mới chỉ thêm một tệp definition và một adapter; đổi nhà cung cấp mô hình chỉ thay `llm/`; chỉnh quy tắc từ chối chỉ sửa `policy/`.
 
-## 3. Công cụ dữ liệu (tool)
+## 3. Công cụ dữ liệu (khớp `registry.ts` + `data-executor.ts` + `data-ports.ts`)
 
-| Tool | Trả về | Quyền cần | Giai đoạn |
+| Tool | Đọc từ DB thật | Quyền cần | Bảng dựng cho FE |
 |---|---|---|---|
-| `search_knowledge` | Các đoạn tài liệu phù hợp kèm nguồn | `ai:use` | 1 |
-| `get_stock_balance` | Tồn theo mã, kho, lô, ngày | `stock:view` | 2 |
-| `get_stock_card` | Thẻ kho một mã trong kỳ | `stock:view` | 2 |
-| `get_issued_by_project` | Vật tư đã xuất cho công trình | `outbound:view` | 2 |
-| `list_recent_transactions` | Giao dịch gần đây | `journal:view` | 2 |
-| `list_stocktake_differences` | Chênh lệch kiểm kê | `stocktake:manage` | 2 |
-| `get_period_summary` | Tổng nhập, xuất, tồn kỳ (backend tính) | `stock:view`, `outbound:view` | 3 |
+| `search_knowledge` | BM25 trên `ai/knowledge` (không qua DB) | `ai:use` | Không dựng bảng; trả `sources[]` (tệp + mục) |
+| `get_stock_balance` | `material` + `inventory` (cộng `closingStock`, tối đa 100 dòng) | `stock:view` | Tồn kho `mã` (Mã, Tên, Kho, Tồn, Đơn vị) |
+| `get_stock_card` | `inventory_transactions` (dựng tồn đầu/nhập/xuất/tồn cuối theo ngày VN) | `stock:view` | Thẻ kho (Ngày, Chứng từ, Loại, Số lượng, Tồn sau), trang 20 dòng |
+| `get_issued_by_project` | `inventory_transactions` loại `OUT` theo `projectSite` | `outbound:view` | Xuất cho công trình (Ngày, Chứng từ, Mã VT, Tên, Số lượng, Kho) |
+| `list_recent_transactions` | `inventory_transactions` mới nhất (tối đa 50) | `journal:view` | Nhật ký (Ngày, Chứng từ, Mã VT, Loại, Số lượng) |
+| `list_stocktake_differences` | `stock_take_details` có `discrepancyQuantity != 0` | `stocktake:manage` | Chênh lệch (Phiếu, Kho, Mã VT, Hệ thống, Thực tế, Chênh) |
+| `get_period_summary` | `inventory_transactions` gom theo (kho × mã), tồn đầu/nhập/xuất/tồn cuối | `stock:view` + `outbound:view` | Nhập xuất tồn (Kho, Mã VT, Tồn đầu, Nhập, Xuất, Tồn cuối), tối đa 100 nhóm |
 
-Khi backend có endpoint thật, đối chiếu lại với `@RequirePermissions` của endpoint để tool đòi **cùng quyền**.
+Thực tế khác bản thiết kế cũ: không còn `definitions/` + `ports/` + `adapters/mock|real` như sơ đồ cũ; code hiện tại gom thành `tool-planner.ts` (lập kế hoạch), `registry.ts` (khai báo tên + quyền), `data-ports.ts` (interface), `data-executor.ts` (thực thi + dựng bảng), `adapters/prisma-inventory.adapter.ts` (mặc định) và `mock-inventory.adapter.ts` (dự phòng). Quyền tool đã đối chiếu với quyền màn hình kho tương ứng.
 
-## 4. API (tiền tố `/api/v1`)
+## 4. API (tiền tố toàn cục `/api/v1`, khớp `ai-assistant.controller.ts`)
 
 Mỗi route khai báo đúng một decorator theo hợp đồng xác thực.
 
-| Phương thức | Đường dẫn | Quyền | Mô tả | Giai đoạn |
-|---|---|---|---|---|
-| GET | `/ai/status` | `ai:use` | Trả `enabled`, `docsOnlyMode` để giao diện ẩn hoặc hiện | 1 |
-| POST | `/ai/chat` | `ai:use` | Vào `{message, reportContext?}` (chỉ khóa báo cáo và bộ lọc); ra `{answer, sources, tables, refused, usage}` | 1 |
-| POST | `/ai/reports` | `ai:use` | Vào `{type, from, to, warehouse?}`; ra bảng số liệu và nhận xét | 3 |
-| GET, PATCH | `/ai/settings` | Quyền cấu hình (tạm `user:manage`) | Đọc và đổi cài đặt, ghi nhật ký kiểm toán | 1 |
-| POST | `/ai/knowledge/reindex` | Quyền cấu hình | Nạp lại tài liệu từ `ai/knowledge` | 1 |
-| GET | `/ai/usage` | `history:view` | Thống kê lượt dùng, token, từ chối | 1 |
+| Phương thức | Đường dẫn đầy đủ | Quyền | Vào / ra thực tế |
+|---|---|---|---|
+| GET | `/api/v1/ai/status` | `ai:use` | Ra `{enabled, docsOnlyMode}` để `Header.tsx` ẩn/hiện nút Trợ lý AI |
+| POST | `/api/v1/ai/chat` | `ai:use` | Vào `{message (tối đa 20000 ký tự), reportContext?}` với `reportContext = {type?, from?, to?, warehouseCode?, materialCode?, projectCode?}` (chỉ khóa + bộ lọc, không gửi số liệu); ra `{answer, sources, tables, refused, refusalGroup, usage}` |
+| POST | `/api/v1/ai/reports` | `ai:use` | Vào `{type: daily\|weekly\|monthly\|custom, from?, to?, warehouseCode?, materialCode?}`; ra `{summary, tables, highlights, period:{type,from,to}, refused, refusalGroup, usage}` |
+| GET | `/api/v1/ai/settings` | `user:manage` | Ra dòng `ai_settings` thô (`getRaw`, tự tạo dòng `singleton` nếu chưa có) |
+| PATCH | `/api/v1/ai/settings` | `user:manage` | Vào `{enabled?, docsOnlyMode?, dailyLimitPerUser (1–10000)?, dailyTokenBudget (1000–100000000)?, model (tối đa 200 ký tự)?}`; ghi `ai_setting_audits` |
+| POST | `/api/v1/ai/knowledge/reindex` | `user:manage` | Nạp lại `ai/knowledge`, ra `{chunks, dir}` |
+| GET | `/api/v1/ai/usage` | `history:view` | Thống kê 7 ngày `{total, tokens, refused, byRefusal, days}` |
 
-Mã lỗi theo định dạng chung `{statusCode, code, message}`: `AI_DISABLED` 403, `AI_RATE_LIMITED` 429, `AI_BUDGET_EXCEEDED` 429, `AI_UNAVAILABLE` 503, `VALIDATION_ERROR` 400, `FORBIDDEN` 403. Câu hỏi ngoài phạm vi trả **200** với `refused: true` và lý do ngắn, vì đây là hành vi bình thường chứ không phải lỗi.
+Mã lỗi theo định dạng chung `{statusCode, code, message}`: `AI_DISABLED` 403, `AI_RATE_LIMITED` 429, `AI_BUDGET_EXCEEDED` 429, `AI_UNAVAILABLE` 502/503/504, `VALIDATION_ERROR` 400, `FORBIDDEN` 403, `WAREHOUSE_NOT_FOUND` / `PROJECT_NOT_FOUND` 404. Câu hỏi ngoài phạm vi / thiếu quyền tool / thiếu căn cứ trả **200** với `refused: true` (`refusalGroup`: `out_of_scope` | `forbidden` | `write_request` | `no_evidence` | `disabled`), vì đây là hành vi bình thường chứ không phải lỗi.
 
-## 5. Dữ liệu mới (migration chỉ thêm bảng)
+## 5. Dữ liệu mới (khớp `schema.prisma` hiện tại, chỉ thêm bảng)
 
-| Bảng | Nội dung |
+| Bảng (`@@map`) | Nội dung thực tế |
 |---|---|
-| `AiSetting` | Một dòng duy nhất: `enabled`, `docsOnlyMode`, `dailyLimitPerUser`, `dailyTokenBudget`, `model`, `updatedBy`, `updatedAt` |
-| `AiUsageLog` | `userId`, thời điểm, loại (chat, report), tool đã gọi, token vào và ra, độ trễ, trạng thái, mã lỗi, nhóm từ chối, câu hỏi rút gọn tối đa 200 ký tự đã che mẫu nhạy cảm |
+| `ai_settings` (`AiSetting`, id `singleton`) | `enabled` (mặc định `false`), `docs_only_mode`, `daily_limit_per_user` (mặc định 50), `daily_token_budget` (mặc định 500000), `model` (mặc định `gemini-3.6-flash`), `updated_by`, `updated_at` |
+| `ai_usage_logs` (`AiUsageLog`) | `user_id`, `kind` (`chat` mặc định / `report`), `created_at`, `latency_ms`, `status` (`ok` / `refused` / `error` / `disabled`), `error_code`, `refusal_group`, `tools_used[]`, `input_tokens`, `output_tokens`, `question_preview` (`varchar(200)`, đã che mẫu nhạy cảm) |
+| `ai_setting_audits` (`AiSettingAudit`) | `actor_id`, `created_at`, `before`/`after` (JSON toàn dòng cài đặt) |
 
-Giai đoạn 1 không lưu toàn bộ hội thoại. Nhật ký lượt dùng giữ 90 ngày (cấu hình được). Không sửa bảng hiện có.
+Không lưu toàn bộ hội thoại. Code hiện tại chưa đặt TTL xóa 90 ngày — `AiUsageService.stats(7)` chỉ thống kê 7 ngày gần nhất. Không sửa bảng hiện có.
 
-## 6. Bốn lớp bảo vệ khi trả lời
+## 6. Bốn lớp bảo vệ khi trả lời (khớp `orchestrator.ts` + `policy/`)
 
-1. **Lớp quyền:** chặn ở backend trước khi gọi mô hình hoặc tool.
-2. **Lớp phạm vi:** phân loại câu hỏi bằng quy tắc; câu rõ ràng ngoài phạm vi bị từ chối ngay, không tốn token.
-3. **Chỉ trả lời khi có căn cứ:** không có đoạn tài liệu đủ điểm hoặc kết quả tool thì trả lời chưa có thông tin, không gọi mô hình.
-4. **Lớp đầu ra:** quét và che mẫu nhạy cảm (khóa API, token, chuỗi kết nối, email, mật khẩu, đường dẫn tệp nội bộ).
+1. **Lớp quyền:** `aiRoutePermissions` chặn ở cửa route; `canUseTool` chặn từng tool trước khi đọc DB. Thiếu quyền trả `refused: true, refusalGroup: 'forbidden'` kèm quyền còn thiếu.
+2. **Lớp phạm vi:** `classifyScope` phân loại bằng quy tắc tiếng Việt (chạy trên cả chuỗi có dấu và không dấu), thứ tự: tấn công prompt > ghi dữ liệu > công nghệ > tài khoản > ngoài nghiệp vụ rõ ràng > từ khóa nghiệp vụ. Câu ngoài phạm vi bị từ chối ngay, không tốn token.
+3. **Chỉ trả lời khi có căn cứ:** chat không có đoạn BM25 điểm > 0 và không có khối tool (kể cả khối `NO_DATA`) thì trả `no_evidence`, không gọi mô hình. Khối `NO_DATA`/`NOT_FOUND` vẫn được đưa vào LLM để nói rõ “đã kiểm tra kho thật”.
+4. **Lớp đầu ra:** `scrubOutput` che email, `Bearer`, khóa API, chuỗi kết nối DB, đường dẫn Windows/Unix nội bộ; `questionPreview` rút gọn còn 200 ký tự đã che trước khi ghi log.
 
-Điều quan trọng nhất: **thông tin nhạy cảm không bao giờ đi vào ngữ cảnh gửi Gemini.** Ngữ cảnh chỉ gồm câu hỏi, đoạn tài liệu và dữ liệu tool đã lọc theo quyền; Trợ lý không có tool đọc người dùng, cấu hình hay biến môi trường.
+Điều quan trọng nhất: **thông tin nhạy cảm không bao giờ đi vào ngữ cảnh gửi Gemini.** Ngữ cảnh chỉ gồm câu hỏi, đoạn tài liệu và dữ liệu tool đã lọc theo quyền; Trợ lý không có tool đọc người dùng, cấu hình hay biến môi trường. Giới hạn đầu vào: câu hỏi trống/quá `AI_MAX_QUESTION_CHARS` (mặc định 2000)/chứa ký tự điều khiển thì trả `VALIDATION_ERROR` 400.
 
-## 7. Bảo mật và riêng tư
+## 7. Bảo mật và riêng tư (khớp code hiện tại)
 
-- Khóa Gemini chỉ ở backend, không vào mã giao diện, không ghi log.
-- Chống prompt injection: tài liệu và kết quả tool đặt trong khối dữ liệu có đánh dấu, prompt hệ thống dặn đó là dữ liệu chứ không phải lệnh.
-- Giới hạn: số câu mỗi người mỗi ngày, trần token mỗi ngày, thời gian chờ Gemini, độ dài câu hỏi, số vòng gọi tool tối đa.
+- Khóa Gemini chỉ ở backend (`GEMINI_API_KEY`, validate lúc khởi động: `AI_ENABLED=true` + `AI_PROVIDER=gemini` thì bắt buộc có, cấm giá trị mẫu `replace-with`), không vào mã giao diện, không ghi log (chỉ log `status`, độ trễ, token).
+- Chống prompt injection: tài liệu và kết quả tool đặt trong khối dữ liệu có đánh dấu (`[DỮ LIỆU - NGUỒN: ...]`, `[TOOL ...]`), prompt hệ thống (`ai/prompts/system.vi.md`, có fallback trong `system-prompt.ts`) dặn đó là dữ liệu chứ không phải lệnh.
+- Giới hạn: số lượt mỗi người mỗi ngày (`dailyLimitPerUser`, đếm cả chat + report), trần token vào+ra mỗi ngày toàn hệ thống (`dailyTokenBudget`), thời gian chờ Gemini (`AI_REQUEST_TIMEOUT_MS` mặc định 30000, retry 3 lần cho 429/500/503), độ dài câu hỏi (`AI_MAX_QUESTION_CHARS` mặc định 2000, tối đa DTO 20000), tối đa 3 tool/lượt chat, trang báo cáo tối đa 100 nhóm / 20 dòng mỗi bảng.
 - Điều khoản dữ liệu của gói Gemini miễn phí và trả phí có thể khác nhau; **kiểm tra điều khoản hiện hành và được doanh nghiệp đồng ý** trước khi gửi dữ liệu thật.
-- Giá, hợp đồng, thông tin cá nhân không đưa vào bộ tri thức giai đoạn đầu.
+- Giá, hợp đồng, thông tin cá nhân không đưa vào bộ tri thức giai đoạn đầu. Nhật ký chỉ lưu câu hỏi rút gọn 200 ký tự đã che email/khóa/đường dẫn.
 
-## 8. Giao diện
+## 8. Giao diện (khớp code `frontend/src/features/ai-assistant/` hiện tại)
 
-- Nút Trợ lý AI ở thanh trên cùng, chỉ hiện khi có `ai:use` và AI đang bật; khung chat bên phải; giai đoạn 3 thêm trang báo cáo AI.
-- Khung chat: ô nhập, câu gợi ý theo vai trò, khối Nguồn, bảng số liệu dựng từ dữ liệu tool (không từ văn bản của AI), nút Sao chép, trạng thái đang xử lý, lỗi tiếng Việt rõ ràng.
-- Lời nhắc cố định: kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.
-- Thẻ cài đặt AI trong trang Thiết lập. Phong cách theo giao diện hiện có: một màu nhấn xanh, hạn chế icon, cỡ chữ dùng biến CSS chung.
+- Nút “Trợ lý AI” trong `Header.tsx`, chỉ hiện khi người dùng có `ai:use` **và** `GET /ai/status` trả `enabled=true`; bấm mở `AiAssistantPanel` trong `.ai-drawer` cố định bên phải. Tắt AI thì nút và khung chat đều ẩn.
+- Khung chat (`AiAssistantPanel.tsx` + `ai-assistant.css`, phong cách `ai-panel-modern`): avatar AI gradient, chip gợi ý dạng pill (5 câu mẫu), bong bóng user gradient xanh / assistant thẻ trắng bo tròn, ô nhập pill + nút Gửi gradient, hiệu ứng đang trả lời, chữ 13.5–15px. Bảng số liệu dựng từ `tables[]` của tool (không lấy từ văn bản AI); **không hiển thị khối “Nguồn: …”** ở cuối câu trả lời theo yêu cầu UX (backend vẫn trả `sources[]` để debug/kiểm toán). Lỗi tiếng Việt có dấu theo mã (`AI_DISABLED`, hết lượt, thiếu quyền, không khả dụng).
+- Lời nhắc cố định dưới khung chat và trang báo cáo: “Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.”
+- Trang Báo cáo AI (`AiReportPage.tsx`, route `/ai-report` trong `Sidebar` → Báo cáo → “Báo cáo AI nhập xuất tồn”): chọn kỳ ngày/tuần/tháng/tuỳ chỉnh + lọc kho/mã vật tư, gọi `POST /ai/reports`, hiển thị kỳ đã chuẩn hóa, `highlights` (tổng dòng, nhập/xuất nhiều nhất, cảnh báo tồn âm), bảng nhập–xuất–tồn và văn bản AI.
+- Thẻ cài đặt (`AiSettingsCard.tsx` trong `AiSettingsPage.tsx`, route `/ai-settings`, cần `user:manage`): công tắc gạt `role="switch"` bật/tắt toàn công ty, nút “Nạp lại tri thức” gọi `POST /ai/knowledge/reindex` kèm dòng giải thích ngay dưới nút gạt, hiển thị `docsOnlyMode`, giới hạn/người/ngày, trần token/ngày, model và thống kê 7 ngày.
+- Chống kẹt cache sau build Docker: `frontend/nginx.conf` đặt `Cache-Control: no-cache, no-store, must-revalidate` cho `location /` (SPA) và `public, immutable` + `expires 1y` cho `/assets/`.
