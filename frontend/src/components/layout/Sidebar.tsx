@@ -83,7 +83,7 @@ export default function Sidebar() {
     { label: 'Danh sách công trình', to: ROUTES.projects, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [
     { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true, permission: 'stock:view' },
-    { label: 'Báo cáo AI nhập xuất tồn', to: ROUTES.aiReport, permission: 'stock:view' },
+    { label: 'Báo cáo Mela AI beta nhập xuất tồn', to: ROUTES.aiReport, permission: 'stock:view' },
   ] : stocktakeActive ? [
     { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true, permission: 'stocktake:manage' },
     { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia, permission: 'stocktake:manage' },
@@ -98,7 +98,7 @@ export default function Sidebar() {
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
-    { label: 'Trợ lý AI', to: ROUTES.aiSettings, permission: 'user:manage' },
+    { label: 'Mela AI beta', to: ROUTES.aiSettings, permission: 'user:manage' },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];

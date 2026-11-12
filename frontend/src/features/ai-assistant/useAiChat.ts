@@ -31,13 +31,13 @@ export function useAiChat() {
       const status = e?.response?.status;
       const code = e?.response?.data?.code;
       if (status === 403 && code === 'AI_DISABLED') {
-        setError('Trợ lý AI đang tắt. Vui lòng liên hệ quản trị viên để bật.');
+        setError('Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.');
       } else if (status === 429) {
         setError('Bạn đã dùng hết lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.');
       } else if (status === 403) {
         setError(e?.response?.data?.message ?? 'Bạn không có quyền xem dữ liệu này.');
       } else {
-        setError(e?.response?.data?.message ?? 'Trợ lý AI tạm thời không khả dụng. Vui lòng thử lại sau.');
+        setError(e?.response?.data?.message ?? 'Mela AI beta tạm thời không khả dụng. Vui lòng thử lại sau.');
       }
     } finally {
       setLoading(false);
