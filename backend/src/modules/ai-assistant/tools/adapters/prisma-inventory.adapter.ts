@@ -54,7 +54,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       where: { OR: [{ id: warehouseCode }, { warehouseCode }] },
       select: { id: true },
     });
-    if (!w) throw Object.assign(new Error(`Khong tim thay kho ${warehouseCode}`), { status: 404, code: 'WAREHOUSE_NOT_FOUND' });
+    if (!w) throw Object.assign(new Error(`Không tìm thấy kho ${warehouseCode}`), { status: 404, code: 'WAREHOUSE_NOT_FOUND' });
     return w.id as string;
   }
 
@@ -64,7 +64,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       where: { OR: [{ id: projectCode }, { code: projectCode }] },
       select: { id: true },
     });
-    if (!p) throw Object.assign(new Error(`Khong tim thay cong trinh ${projectCode}`), { status: 404, code: 'PROJECT_NOT_FOUND' });
+    if (!p) throw Object.assign(new Error(`Không tìm thấy công trình ${projectCode}`), { status: 404, code: 'PROJECT_NOT_FOUND' });
     return p.id as string;
   }
 

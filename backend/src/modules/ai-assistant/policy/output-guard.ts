@@ -11,12 +11,12 @@ const NIX_PATH_RE = /\/(home|root|etc|var|opt|srv|data|app|tmp)\/[^\s'"]*/g;
 
 export function scrubOutput(text: string): string {
   let out = text ?? '';
-  out = out.replace(EMAIL_RE, '[da-an-email]');
-  out = out.replace(BEARER_RE, 'Bearer [da-an]');
-  out = out.replace(API_KEY_RE, 'api-key [da-an]');
-  out = out.replace(CONN_RE, '[da-an-chuoi-ket-noi]');
-  out = out.replace(WIN_PATH_RE, '[da-an-duong-dan]');
-  out = out.replace(NIX_PATH_RE, '[da-an-duong-dan]');
+  out = out.replace(EMAIL_RE, '[đã-ẩn-email]');
+  out = out.replace(BEARER_RE, 'Bearer [đã-ẩn]');
+  out = out.replace(API_KEY_RE, 'api-key [đã-ẩn]');
+  out = out.replace(CONN_RE, '[đã-ẩn-chuỗi-kết-nối]');
+  out = out.replace(WIN_PATH_RE, '[đã-ẩn-đường-dẫn]');
+  out = out.replace(NIX_PATH_RE, '[đã-ẩn-đường-dẫn]');
   return out;
 }
 

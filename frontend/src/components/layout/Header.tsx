@@ -78,10 +78,10 @@ export default function Header() {
           <button
             type="button"
             className="btn btn-primary ai-toggle"
-            aria-label="Tro ly AI"
+            aria-label="Trợ lý AI"
             onClick={() => setAiOpen((v) => !v)}
           >
-            Tro ly AI
+            Trợ lý AI
           </button>
         )}
         <button className="notification" type="button" aria-label="Thông báo"><AppIcon name="bell"/><i /></button>
@@ -120,7 +120,7 @@ export default function Header() {
         </div>
       </div>
       {aiOpen && canUseAi && aiReady && (
-        <div className="ai-drawer" role="dialog" aria-label="Tro ly AI">
+        <div className="ai-drawer" role="dialog" aria-label="Trợ lý AI">
           <AiAssistantPanel onClose={() => setAiOpen(false)} />
         </div>
       )}

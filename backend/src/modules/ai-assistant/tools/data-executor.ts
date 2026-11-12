@@ -13,9 +13,9 @@ export interface ExecutedTool {
   denied?: boolean;
   missingPermission?: string[];
   errorCode?: string;
-  /** Khoi du lieu danh dau de dua vao LLM. */
+  /** Khối dữ liệu đánh dấu để đưa vào LLM. */
   block?: string;
-  /** Bang so lieu dung de hien thi (khong lay tu van ban AI). */
+  /** Bảng số liệu dùng để hiển thị (không lấy từ văn bản AI). */
   table?: { columns: string[]; rows: string[][]; title: string };
   raw?: unknown;
 }
@@ -25,7 +25,7 @@ function fmt(v: unknown): string {
   return String(v);
 }
 
-/** Thuc thi tool du lieu: kiem tra quyen truoc, goi adapter, dung bang tu du lieu that. */
+/** Thực thi tool dữ liệu: kiểm tra quyền trước, gọi adapter, dựng bảng từ dữ liệu thật. */
 @Injectable()
 export class AiToolExecutor {
   private readonly port: AiInventoryPort;
@@ -63,7 +63,7 @@ export class AiToolExecutor {
         executed.push({
           tool: p.tool, args: p.args, ok: false,
           errorCode: e?.code ?? 'TOOL_ERROR',
-          block: `[TOOL ${p.tool} loi: ${e?.message ?? 'khong doc duoc du lieu'}]`,
+          block: `[TOOL ${p.tool} lỗi: ${e?.message ?? 'không đọc được dữ liệu'}]`,
         });
       }
     }
@@ -81,12 +81,12 @@ export class AiToolExecutor {
           asOf: a.asOf ? String(a.asOf) : undefined,
         });
         if (!r) {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_stock_balance] khong co so lieu cho ma ${fmt(a.materialCode)}` };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_stock_balance] không có số liệu cho mã ${fmt(a.materialCode)}` };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_stock_balance | tham so: ma=${r.materialCode}, kho=${r.warehouseCode ?? 'tong'}, lo=${r.lotCode ?? 'tong'} | thoi diem: ${r.asOf}]\nTon: ${r.closing} ${r.materialName ? `(${r.materialName}, don vi ${r.unit})` : ''}`,
-          table: { title: `Ton kho ${r.materialCode}`, columns: ['Ma', 'Ten', 'Kho', 'Ton', 'Don vi'], rows: [[r.materialCode, r.materialName, r.warehouseCode ?? 'Tong', r.closing, r.unit]] },
+          block: `[TOOL get_stock_balance | tham số: mã=${r.materialCode}, kho=${r.warehouseCode ?? 'tổng'}, lô=${r.lotCode ?? 'tổng'} | thời điểm: ${r.asOf}]\nTồn: ${r.closing} ${r.materialName ? `(${r.materialName}, đơn vị ${r.unit})` : ''}`,
+          table: { title: `Tồn kho ${r.materialCode}`, columns: ['Mã', 'Tên', 'Kho', 'Tồn', 'Đơn vị'], rows: [[r.materialCode, r.materialName, r.warehouseCode ?? 'Tổng', r.closing, r.unit]] },
         };
       }
       case 'get_stock_card': {
@@ -100,14 +100,14 @@ export class AiToolExecutor {
           pageSize: typeof a.pageSize === 'number' ? a.pageSize : 20,
         });
         if (!r.rows.length && r.opening === '0' && r.inbound === '0' && r.outbound === '0') {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_stock_card] khong co bien dong cho ma ${fmt(a.materialCode)}` };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_stock_card] không có biến động cho mã ${fmt(a.materialCode)}` };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_stock_card | ma=${r.materialCode} | ky: ${r.from ?? 'dau'}..${r.to} | ton dau=${r.opening} | nhap=${r.inbound} | xuat=${r.outbound} | ton cuoi=${r.closing} | asOf=${r.asOf}]\n${r.rows.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.direction} ${x.quantity} (ton ${x.balance})`).join('\n')}`,
+          block: `[TOOL get_stock_card | mã=${r.materialCode} | kỳ: ${r.from ?? 'đầu'}..${r.to} | tồn đầu=${r.opening} | nhập=${r.inbound} | xuất=${r.outbound} | tồn cuối=${r.closing} | asOf=${r.asOf}]\n${r.rows.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.direction} ${x.quantity} (tồn ${x.balance})`).join('\n')}`,
           table: {
-            title: `The kho ${r.materialCode}`,
-            columns: ['Ngay', 'Chung tu', 'Loai', 'So luong', 'Ton sau'],
+            title: `Thẻ kho ${r.materialCode}`,
+            columns: ['Ngày', 'Chứng từ', 'Loại', 'Số lượng', 'Tồn sau'],
             rows: r.rows.slice(0, 20).map((x) => [x.documentDate, x.documentNumber, x.operationType, x.quantity, x.balance]),
           },
         };
@@ -121,14 +121,14 @@ export class AiToolExecutor {
           page: 1, pageSize: typeof a.pageSize === 'number' ? a.pageSize : 20,
         });
         if (!r.items.length) {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_issued_by_project] cong trinh ${fmt(a.projectCode)} chua co xuat kho` };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_issued_by_project] cong trinh ${fmt(a.projectCode)} chưa có xuất kho` };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_issued_by_project | cong trinh=${r.projectCode} | tong dong=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.materialCode} ${x.quantity}`).join('\n')}`,
+          block: `[TOOL get_issued_by_project | công trình=${r.projectCode} | tổng dòng=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.materialCode} ${x.quantity}`).join('\n')}`,
           table: {
-            title: `Xuat cho ${r.projectCode}`,
-            columns: ['Ngay', 'Chung tu', 'Ma VT', 'Ten', 'So luong', 'Kho'],
+            title: `Xuất cho ${r.projectCode}`,
+            columns: ['Ngày', 'Chứng từ', 'Mã VT', 'Tên', 'Số lượng', 'Kho'],
             rows: r.items.slice(0, 20).map((x) => [x.documentDate, x.documentNumber, x.materialCode, x.materialName, x.quantity, x.warehouseCode]),
           },
         };
@@ -141,14 +141,14 @@ export class AiToolExecutor {
           limit: typeof a.limit === 'number' ? a.limit : 20,
         });
         if (!r.items.length) {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL list_recent_transactions] khong co giao dich phu hop' };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL list_recent_transactions] không có giao dịch phù hợp' };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL list_recent_transactions | tong=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.operationType} ${x.direction} ${x.materialCode} ${x.quantity}`).join('\n')}`,
+          block: `[TOOL list_recent_transactions | tổng=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.operationType} ${x.direction} ${x.materialCode} ${x.quantity}`).join('\n')}`,
           table: {
-            title: 'Nhat ky giao dich',
-            columns: ['Ngay', 'Chung tu', 'Ma VT', 'Loai', 'So luong'],
+            title: 'Nhật ký giao dịch',
+            columns: ['Ngày', 'Chứng từ', 'Mã VT', 'Loại', 'Số lượng'],
             rows: r.items.slice(0, 20).map((x) => [x.documentDate, x.documentNumber, x.materialCode, x.operationType, x.quantity]),
           },
         };
@@ -160,14 +160,14 @@ export class AiToolExecutor {
           limit: typeof a.limit === 'number' ? a.limit : 20,
         });
         if (!r.items.length) {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL list_stocktake_differences] khong co chenh lech' };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL list_stocktake_differences] không có chênh lệch' };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL list_stocktake_differences | tong=${r.total}]\n${r.items.slice(0, 10).map((x) => `${x.stockTakeNumber} ${x.materialCode} he thong ${x.systemQuantity} thuc te ${x.actualQuantity} chenh ${x.discrepancyQuantity}`).join('\n')}`,
+          block: `[TOOL list_stocktake_differences | tổng=${r.total}]\n${r.items.slice(0, 10).map((x) => `${x.stockTakeNumber} ${x.materialCode} hệ thống ${x.systemQuantity} thực tế ${x.actualQuantity} chênh ${x.discrepancyQuantity}`).join('\n')}`,
           table: {
-            title: 'Chenh lech kiem ke',
-            columns: ['Phieu', 'Kho', 'Ma VT', 'He thong', 'Thuc te', 'Chenh'],
+            title: 'Chênh lệch kiểm kê',
+            columns: ['Phiếu', 'Kho', 'Mã VT', 'Hệ thống', 'Thực tế', 'Chênh'],
             rows: r.items.slice(0, 20).map((x) => [x.stockTakeNumber, x.warehouseCode, x.materialCode, x.systemQuantity, x.actualQuantity, x.discrepancyQuantity]),
           },
         };
@@ -180,14 +180,14 @@ export class AiToolExecutor {
           materialCode: a.materialCode ? String(a.materialCode) : undefined,
         });
         if (!r.groups.length) {
-          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL get_period_summary] khong co so lieu ky nay' };
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL get_period_summary] không có số liệu kỳ này' };
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_period_summary | ky: ${r.from ?? 'dau'}..${r.to} | asOf=${r.asOf}]\n${r.groups.slice(0, 10).map((g) => `${g.warehouseCode} ${g.materialCode} dau ${g.opening} nhap ${g.inbound} xuat ${g.outbound} cuoi ${g.closing}`).join('\n')}`,
+          block: `[TOOL get_period_summary | kỳ: ${r.from ?? 'đầu'}..${r.to} | asOf=${r.asOf}]\n${r.groups.slice(0, 10).map((g) => `${g.warehouseCode} ${g.materialCode} đầu ${g.opening} nhập ${g.inbound} xuất ${g.outbound} cuối ${g.closing}`).join('\n')}`,
           table: {
-            title: `Nhap xuat ton ${r.from ?? ''}..${r.to}`,
-            columns: ['Kho', 'Ma VT', 'Ton dau', 'Nhap', 'Xuat', 'Ton cuoi'],
+            title: `Nhập xuất tồn ${r.from ?? ''}..${r.to}`,
+            columns: ['Kho', 'Mã VT', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối'],
             rows: r.groups.slice(0, 20).map((g) => [g.warehouseCode, g.materialCode, g.opening, g.inbound, g.outbound, g.closing]),
           },
         };
