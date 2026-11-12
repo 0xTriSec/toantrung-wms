@@ -9,14 +9,12 @@ import {
   Form,
   Grid,
   Result,
-  Space,
   Typography,
   message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef } from 'react';
 import {
-  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -417,9 +415,8 @@ export default function InboundVoucherFormPage() {
       }
 
       // ======================================
-      // TẠO MÃ LÔ TẠM THỜI
+      // KIỂM TRA MÃ LÔ ĐÃ NHẬP
       // ======================================
-      // Backend sẽ xử lý khi tích hợp API.
 
       const confirmedLot = assignConfirmedLot(materials);
 
@@ -708,15 +705,8 @@ export default function InboundVoucherFormPage() {
 
           {/* DANH SÁCH VẬT TƯ */}
           <Card title="Tiếp nhận hàng — danh sách vật tư">
-            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý; mã lô WMS chỉ sinh sau khi xác nhận nhập kho.</p>
+            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý. Kế toán kho nhập mã lô trước khi xác nhận nhập kho.</p>
             <ReceiptMaterialList readOnly={sourceReceipt?.status === 'recorded'} />
-            {sourceReceipt?.status !== 'recorded' && (
-                <Space wrap style={{ marginTop: 12 }}>
-                  <Link to="/quality-inspection">Kiểm tra chất lượng</Link>
-                  <Link to="/goods-receipt/receiving">Tiếp nhận và kiểm đếm</Link>
-                  <Link to="/supplier-return">Trả hàng và theo dõi giao bù</Link>
-                </Space>
-            )}
           </Card>
 
           {/* FOOTER */}
