@@ -15,6 +15,8 @@ export const ROUTES = {
   stocktakeDiscrepancies: '/stocktake/discrepancies',
   auditLog: '/audit-log',
   userPermissions: '/audit-log/permissions',
+  aiSettings: '/ai-settings',
+  aiReport: '/ai-report',
   inventory: '/inventory',
   inventoryLots: '/inventory/lots',
   inventoryFinished: '/inventory/finished',

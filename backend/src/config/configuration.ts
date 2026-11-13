@@ -17,6 +17,11 @@ export function getJwtSecret(config: { get<T>(key: string): T | undefined }): st
 
 const INTEGER_SETTINGS: Record<string, { min: number; max: number }> = {
   PORT: { min: 1, max: 65535 },
+  AI_REQUEST_TIMEOUT_MS: { min: 1000, max: 120000 },
+  AI_MAX_QUESTION_CHARS: { min: 100, max: 20000 },
+  AI_MAX_OUTPUT_TOKENS: { min: 64, max: 8192 },
+  AI_DAILY_LIMIT_PER_USER: { min: 1, max: 10000 },
+  AI_DAILY_TOKEN_BUDGET: { min: 1000, max: 100000000 },
   ACCESS_TOKEN_TTL_SECONDS: { min: 1, max: 86400 },
   SESSION_TTL_HOURS: { min: 1, max: 720 },
   SESSION_CLEANUP_RETENTION_DAYS: { min: 1, max: 3650 },
@@ -34,7 +39,7 @@ const INTEGER_SETTINGS: Record<string, { min: number; max: number }> = {
   TRUST_PROXY_HOPS: { min: 0, max: 10 },
 };
 
-const BOOLEAN_SETTINGS = ['COOKIE_SECURE', 'SWAGGER_ENABLED', 'SEED_DEV_ACCOUNTS'] as const;
+const BOOLEAN_SETTINGS = ['COOKIE_SECURE', 'SWAGGER_ENABLED', 'SEED_DEV_ACCOUNTS', 'AI_ENABLED'] as const;
 
 /** Validate the raw environment before ConfigService exposes parsed settings. */
 export function validateEnvironment<T extends Record<string, unknown>>(env: T): T {
@@ -144,6 +149,30 @@ export function validateEnvironment<T extends Record<string, unknown>>(env: T): 
     errors.push('SEED_ADMIN_PASSWORD is too weak or uses a sample value');
   }
 
+  // AI assistant (GĐ1): nguyên tắc validate theo mẫu hiện có.
+  // AI_PROVIDER chỉ nhận gemini hoặc mock; GEMINI_API_KEY bắt buộc chỉ khi
+  // AI_ENABLED=true và AI_PROVIDER=gemini; thiếu thì báo lỗi rõ ràng lúc khởi động.
+  const aiProvider = String(env.AI_PROVIDER ?? 'mock').trim();
+  if (!['gemini', 'mock'].includes(aiProvider)) {
+    errors.push('AI_PROVIDER must be gemini or mock');
+  }
+  const aiEnabledRaw = String(env.AI_ENABLED ?? 'false').trim();
+  const geminiKey = String(env.GEMINI_API_KEY ?? '').trim();
+  const aiModel = String(env.GEMINI_MODEL ?? '').trim();
+  if (aiEnabledRaw === 'true' && aiProvider === 'gemini' && !geminiKey) {
+    errors.push('GEMINI_API_KEY is required when AI_ENABLED=true and AI_PROVIDER=gemini');
+  }
+  if (env.GEMINI_MODEL !== undefined && !aiModel) {
+    errors.push('GEMINI_MODEL must not be empty when provided');
+  }
+  if (aiModel.length > 200) errors.push('GEMINI_MODEL must be at most 200 characters');
+  const knowledgeDir = String(env.AI_KNOWLEDGE_DIR ?? '').trim();
+  if (knowledgeDir.length > 500) errors.push('AI_KNOWLEDGE_DIR must be at most 500 characters');
+  // Cấm tuyệt đối giá trị mẫu cho khóa thật; chỉ kiểm tra tiền tố, không in khóa ra log.
+  if (geminiKey && geminiKey.startsWith('replace-with')) {
+    errors.push('GEMINI_API_KEY must not use a sample value');
+  }
+
   const frontendUrl = String(env.FRONTEND_URL ?? 'http://localhost:5173');
   for (const origin of frontendUrl.split(',').map((value) => value.trim()).filter(Boolean)) {
     try {
@@ -194,4 +223,15 @@ export default () => ({
     .map((origin) => new URL(origin).origin).join(','),
   seedAdminUsername: process.env.SEED_ADMIN_USERNAME ?? '',
   seedAdminPassword: process.env.SEED_ADMIN_PASSWORD ?? '',
+  // AI assistant: giá trị mặc định mở tắt, không cần khóa khi AI_ENABLED=false.
+  aiEnabled: process.env.AI_ENABLED === 'true',
+  aiProvider: process.env.AI_PROVIDER ?? 'mock',
+  geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
+  aiRequestTimeoutMs: parseInt(process.env.AI_REQUEST_TIMEOUT_MS ?? '30000', 10),
+  aiMaxQuestionChars: parseInt(process.env.AI_MAX_QUESTION_CHARS ?? '2000', 10),
+  aiMaxOutputTokens: parseInt(process.env.AI_MAX_OUTPUT_TOKENS ?? '1024', 10),
+  aiDailyLimitPerUser: parseInt(process.env.AI_DAILY_LIMIT_PER_USER ?? '50', 10),
+  aiDailyTokenBudget: parseInt(process.env.AI_DAILY_TOKEN_BUDGET ?? '500000', 10),
+  aiKnowledgeDir: process.env.AI_KNOWLEDGE_DIR ?? '',
 });

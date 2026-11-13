@@ -4,6 +4,8 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { roleLabel } from '../../features/user-role/roleLabels';
 import { ROUTES } from '../../routes/paths';
 import { AppIcon } from './AppIcon';
+import AiAssistantPanel from '../../features/ai-assistant/AiAssistantPanel';
+import { getAiStatus } from '../../features/ai-assistant/aiService';
 
 export function getInitials(fullName?: string | null): string {
   const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -16,9 +18,30 @@ export default function Header() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const canManageUser = !!user?.permissions.includes('user:manage');
+  const canUseAi = !!user?.permissions.includes('ai:use');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!canUseAi) {
+      setAiReady(false);
+      return;
+    }
+    getAiStatus()
+      .then((s) => {
+        if (!cancelled) setAiReady(!!s.enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setAiReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canUseAi]);
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +74,16 @@ export default function Header() {
           <input aria-label="Tìm kiếm" placeholder="Tìm vật tư, chứng từ, mã lô..." />
           <kbd>Ctrl K</kbd>
         </div>
+        {canUseAi && aiReady && (
+          <button
+            type="button"
+            className="btn btn-primary ai-toggle"
+            aria-label="Mela AI beta"
+            onClick={() => setAiOpen((v) => !v)}
+          >
+            Mela AI beta
+          </button>
+        )}
         <button className="notification" type="button" aria-label="Thông báo"><AppIcon name="bell"/><i /></button>
         <div className="user-menu-wrap" ref={wrapRef}>
           <button
@@ -86,6 +119,11 @@ export default function Header() {
           )}
         </div>
       </div>
+      {aiOpen && canUseAi && aiReady && (
+        <div className="ai-drawer" role="dialog" aria-label="Mela AI beta">
+          <AiAssistantPanel onClose={() => setAiOpen(false)} />
+        </div>
+      )}
     </header>
   );
 }

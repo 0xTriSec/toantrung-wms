@@ -59,10 +59,11 @@ export default function Sidebar() {
     ROUTES.inboundSupplierReturns,
   ].some((path) => pathname === path);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
-  const reportsActive = pathname.startsWith(ROUTES.reports);
+  const projectsActive = pathname.startsWith(ROUTES.projects);
+  const reportsActive = pathname.startsWith(ROUTES.reports) || pathname.startsWith(ROUTES.aiReport);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
-  const settingsActive = pathname.startsWith(ROUTES.auditLog);
+  const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
   const rawMenuItems: MenuItem[] = inventoryActive ? [
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
@@ -79,6 +80,7 @@ export default function Sidebar() {
     { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [
     { label: 'Báo cáo nhập – xuất – tồn', to: ROUTES.reports, end: true, permission: 'stock:view' },
+    { label: 'Báo cáo Mela AI beta nhập xuất tồn', to: ROUTES.aiReport, permission: 'stock:view' },
   ] : stocktakeActive ? [
     { label: 'Đợt kiểm kê', to: ROUTES.stocktake, end: true, permission: 'stocktake:manage' },
     { label: 'Đối chiếu file Asia', to: ROUTES.stocktakeAsia, permission: 'stocktake:manage' },
@@ -91,6 +93,7 @@ export default function Sidebar() {
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
+    { label: 'Mela AI beta', to: ROUTES.aiSettings, permission: 'user:manage' },
   ] : [
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
@@ -115,6 +118,8 @@ export default function Sidebar() {
     if (to === ROUTES.inventory) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;
+    if (to === ROUTES.reports) return reportsActive;
+    if (to === ROUTES.auditLog) return settingsActive;
     return false;
   }
 
