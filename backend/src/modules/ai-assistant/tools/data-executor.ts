@@ -192,6 +192,65 @@ export class AiToolExecutor {
           },
         };
       }
+      case 'get_low_stock_alerts': {
+        const r = await this.port.getLowStockAlerts({
+          from: a.from ? String(a.from) : undefined,
+          to: a.to ? String(a.to) : undefined,
+          warehouseCode: a.warehouseCode ? String(a.warehouseCode) : undefined,
+          materialCode: a.materialCode ? String(a.materialCode) : undefined,
+        });
+        if (!r.items.length) {
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL get_low_stock_alerts] kỳ này không có dòng tồn cần cảnh báo' };
+        }
+        return {
+          tool: p.tool, args: p.args, ok: true, raw: r,
+          block: `[TOOL get_low_stock_alerts | kỳ: ${r.from ?? 'đầu'}..${r.to} | số tháng quan sát=${r.monthsObserved} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.warehouseCode} ${x.materialCode} tồn ${x.closing} TB xuất/tháng ${x.avgOutboundPerMonth} nhóm ${x.groupCode} ngưỡng ${x.threshold} thiếu ${x.shortage} (${x.status})`).join('\n')}`,
+          table: {
+            title: `Cảnh báo tồn thấp ${r.from ?? ''}..${r.to}`,
+            columns: ['Kho', 'Mã VT', 'Tồn', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng'],
+            rows: r.items.slice(0, 20).map((x) => [x.warehouseCode, x.materialCode, x.closing, x.avgOutboundPerMonth, x.groupCode, x.threshold, x.shortage, x.status]),
+          },
+        };
+      }
+      case 'list_reusable_recovered': {
+        const r = await this.port.listReusableRecovered({
+          warehouseCode: a.warehouseCode ? String(a.warehouseCode) : undefined,
+          materialCode: a.materialCode ? String(a.materialCode) : undefined,
+          limit: typeof a.limit === 'number' ? a.limit : 50,
+        });
+        if (!r.items.length) {
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL list_reusable_recovered] không có vật tư thu hồi đủ điều kiện tái sử dụng' };
+        }
+        return {
+          tool: p.tool, args: p.args, ok: true, raw: r,
+          block: `[TOOL list_reusable_recovered | tổng=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.warehouseCode} ${x.materialCode} SL ${x.quantity} (${x.condition})`).join('\n')}`,
+          table: {
+            title: 'Thu hồi tái sử dụng',
+            columns: ['Kho', 'Mã VT', 'Tên', 'SL', 'Tình trạng', 'Ghi chú'],
+            rows: r.items.slice(0, 20).map((x) => [x.warehouseCode, x.materialCode, x.materialName, x.quantity, x.condition, x.note]),
+          },
+        };
+      }
+      case 'search_audit': {
+        const r = await this.port.searchAudit({
+          action: a.action ? String(a.action) : undefined,
+          entity: a.entity ? String(a.entity) : undefined,
+          entityId: a.entityId ? String(a.entityId) : undefined,
+          limit: typeof a.limit === 'number' ? a.limit : 20,
+        });
+        if (!r.items.length) {
+          return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: '[TOOL search_audit] chưa có nhật ký hoạt động phù hợp' };
+        }
+        return {
+          tool: p.tool, args: p.args, ok: true, raw: r,
+          block: `[TOOL search_audit | tổng=${r.total} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.createdAt} ${x.action} ${x.entity ?? ''} ${x.entityId ?? ''}`).join('\n')}`,
+          table: {
+            title: 'Nhật ký hoạt động',
+            columns: ['Thời gian', 'Hành động', 'Đối tượng', 'Mã'],
+            rows: r.items.slice(0, 20).map((x) => [x.createdAt, x.action, x.entity ?? '', x.entityId ?? '']),
+          },
+        };
+      }
       default:
         return { tool: p.tool, args: p.args, ok: false, errorCode: 'UNKNOWN_TOOL' };
     }

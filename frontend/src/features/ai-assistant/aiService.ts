@@ -1,9 +1,15 @@
 import { api } from '../../services/api';
 import type {
+  AiAuditSearchInput,
+  AiAuditSearchResponse,
   AiChatResponse,
+  AiLowStockInput,
+  AiLowStockResponse,
   AiReportContext,
   AiReportInput,
   AiReportResponse,
+  AiReusableInput,
+  AiReusableResponse,
   AiSettings,
   AiStatus,
   AiUsageStats,
@@ -22,6 +28,21 @@ export async function postAiChat(message: string, reportContext?: AiReportContex
 export async function postAiReport(input: AiReportInput): Promise<AiReportResponse> {
   const res = await api.post('/ai/reports', input);
   return res.data as AiReportResponse;
+}
+
+export async function postAiLowStock(input: AiLowStockInput): Promise<AiLowStockResponse> {
+  const res = await api.post('/ai/reports/low-stock', input);
+  return res.data as AiLowStockResponse;
+}
+
+export async function postAiReusable(input: AiReusableInput): Promise<AiReusableResponse> {
+  const res = await api.post('/ai/reports/reusable', input);
+  return res.data as AiReusableResponse;
+}
+
+export async function postAiAuditSearch(input: AiAuditSearchInput): Promise<AiAuditSearchResponse> {
+  const res = await api.post('/ai/audit/search', input);
+  return res.data as AiAuditSearchResponse;
 }
 
 export async function getAiSettings(): Promise<AiSettings> {

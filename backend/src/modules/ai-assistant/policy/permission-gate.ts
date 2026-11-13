@@ -1,6 +1,6 @@
 import { AI_CONFIG_PERMISSION, AI_USE_PERMISSION, AI_USAGE_VIEW_PERMISSION } from '../ai-config-permission';
 
-/** Bang tool GĐ1: chi co search_knowledge; GĐ2 mo rong theo AI-03 muc 3. */
+/** Bang tool GĐ1: chi co search_knowledge; GĐ2 mo rong theo AI-03 muc 3; GĐ4 them canh bao nguong. */
 export const AI_TOOL_PERMISSIONS: Record<string, string[]> = {
   search_knowledge: [AI_USE_PERMISSION],
   get_stock_balance: ['stock:view'],
@@ -9,6 +9,9 @@ export const AI_TOOL_PERMISSIONS: Record<string, string[]> = {
   list_recent_transactions: ['journal:view'],
   list_stocktake_differences: ['stocktake:manage'],
   get_period_summary: ['stock:view', 'outbound:view'],
+  get_low_stock_alerts: ['stock:view'],
+  list_reusable_recovered: ['stock:view'],
+  search_audit: ['history:view'],
 };
 
 export function aiRoutePermissions(kind: 'chat' | 'settings' | 'usage'): string[] {

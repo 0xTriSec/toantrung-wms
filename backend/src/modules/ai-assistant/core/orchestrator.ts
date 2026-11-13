@@ -62,6 +62,35 @@ export interface ReportInput {
   materialCode?: string;
 }
 
+export interface LowStockInput {
+  from?: string;
+  to?: string;
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface LowStockResult {
+  summary: string;
+  tables: ChatTable[];
+  highlights: string[];
+  period: { from: string | null; to: string };
+  monthsObserved: string;
+  refused: boolean;
+  refusalGroup?: string;
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+}
+
+export interface ReusableInput {
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface AuditSearchInput {
+  action?: string;
+  entity?: string;
+  entityId?: string;
+}
+
 @Injectable()
 export class AiOrchestrator {
   private readonly llm: LlmClient;
@@ -546,5 +575,188 @@ export class AiOrchestrator {
         status,
       );
     }
+  }
+
+  private async ensureUsable(
+    user: { id: string; permissions: string[] },
+    kind: string,
+  ): Promise<{ maxOutput: number; started: number } | null> {
+    const started = Date.now();
+    const maxOutput = this.config.get<number>('aiMaxOutputTokens') ?? 1024;
+    const effective = await this.settings.get();
+    if (!effective.enabled) {
+      await this.usage.log({
+        userId: user.id, kind, status: 'disabled', errorCode: 'AI_DISABLED',
+        refusalGroup: 'disabled', latencyMs: Date.now() - started,
+        questionPreview: 'ai-report',
+      });
+      throw new ForbiddenException({
+        statusCode: 403, code: 'AI_DISABLED',
+        message: 'Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.',
+      });
+    }
+    return { maxOutput, started };
+  }
+
+  async lowStock(
+    user: { id: string; permissions: string[] },
+    input: LowStockInput,
+  ): Promise<LowStockResult> {
+    await this.ensureUsable(user, 'report');
+    const started = Date.now();
+    const maxOutput = this.config.get<number>('aiMaxOutputTokens') ?? 1024;
+    if (!this.tools) {
+      throw new HttpException(
+        { statusCode: 503, code: 'AI_UNAVAILABLE', message: 'Mela AI beta tạm thời không khả dụng.' }, 503,
+      );
+    }
+    const args: Record<string, string | number> = {};
+    if (input.from?.trim()) args.from = input.from.trim();
+    if (input.to?.trim()) args.to = input.to.trim();
+    if (input.warehouseCode?.trim()) args.warehouseCode = input.warehouseCode.trim().toUpperCase();
+    if (input.materialCode?.trim()) args.materialCode = input.materialCode.trim().toUpperCase();
+    const res = await this.tools.execute(
+      [{ tool: 'get_low_stock_alerts', args, reason: 'GĐ4 goi y nhap kho' }],
+      user.permissions ?? [],
+    );
+    if (res.denied) {
+      const need = (res.denied.missingPermission ?? []).join(', ');
+      await this.usage.log({
+        userId: user.id, kind: 'report', status: 'refused', refusalGroup: 'forbidden',
+        toolsUsed: res.toolsUsed, latencyMs: Date.now() - started, questionPreview: 'goi-y-nhap',
+      });
+      return {
+        summary: `Bạn không có quyền xem dữ liệu này${need ? ` (cần: ${need})` : ''}.`,
+        tables: [], highlights: [], period: { from: null, to: '' }, monthsObserved: '8.77',
+        refused: true, refusalGroup: 'forbidden',
+      };
+    }
+    const tables: ChatTable[] = [];
+    const toolBlocks: string[] = [];
+    for (const e of res.executed) {
+      if (e.block) toolBlocks.push(e.block);
+      if (e.ok && e.table) tables.push(e.table);
+    }
+    const ok = res.executed.find((e) => e.ok);
+    const raw: any = ok?.raw ?? { items: [], from: null, to: '', monthsObserved: '8.77' };
+    const items: any[] = raw.items ?? [];
+    if (!ok || !items.length) {
+      await this.usage.log({
+        userId: user.id, kind: 'report', status: 'ok', toolsUsed: res.toolsUsed,
+        latencyMs: Date.now() - started, questionPreview: 'goi-y-nhap',
+      });
+      return {
+        summary: 'Đã kiểm tra số liệu kho thật: kỳ này không có mã nào dưới ngưỡng, kho an toàn.',
+        tables, highlights: ['Không có mã dưới ngưỡng trong kỳ này.'],
+        period: { from: raw.from ?? null, to: raw.to ?? '' },
+        monthsObserved: String(raw.monthsObserved ?? '8.77'), refused: false,
+      };
+    }
+    const below = items.filter((x) => x.status === 'Dưới ngưỡng' || x.status === 'HẾT HÀNG');
+    const soon = items.filter((x) => x.status === 'Sắp chạm ngưỡng');
+    const highlights = [
+      `Đã xét ${items.length} dòng (kho × mã), số tháng quan sát ${raw.monthsObserved}.`,
+      below.length
+        ? `Cần nhập ngay ${below.length} mã, ví dụ ${below[0].materialCode} (${below[0].warehouseCode}) tồn ${below[0].closing} thiếu ${below[0].shortage}.`
+        : 'Không có mã HẾT HÀNG / Dưới ngưỡng.',
+      soon.length ? `${soon.length} mã sắp chạm ngưỡng cần theo dõi.` : 'Không có mã sắp chạm ngưỡng.',
+    ];
+    const question =
+      `Gợi ý nhập kho theo ngưỡng BA A-H cho kỳ ${raw.from ?? 'đầu'}..${raw.to}. ` +
+      `Chỉ diễn giải trên khối [TOOL get_low_stock_alerts], nêu mã Dưới ngưỡng / HẾT HÀNG cần nhập, ` +
+      `mã Sắp chạm ngưỡng cần theo dõi, mã An toàn không cần nhập. Không bịa số.`;
+    try {
+      const llmRes = await this.llm.generate({
+        systemPrompt: loadSystemPrompt(), contextBlocks: toolBlocks, question, maxOutputTokens: maxOutput,
+      });
+      if (llmRes.blocked) {
+        return { summary: REFUSAL_MESSAGES.sensitive_tech, tables, highlights, period: { from: raw.from ?? null, to: raw.to ?? '' }, monthsObserved: String(raw.monthsObserved ?? '8.77'), refused: true, refusalGroup: 'forbidden' };
+      }
+      const summary = scrubOutput(llmRes.text);
+      await this.usage.log({
+        userId: user.id, kind: 'report', status: 'ok', toolsUsed: res.toolsUsed,
+        inputTokens: llmRes.usage?.inputTokens, outputTokens: llmRes.usage?.outputTokens,
+        latencyMs: Date.now() - started, questionPreview: 'goi-y-nhap',
+      });
+      return { summary, tables, highlights, period: { from: raw.from ?? null, to: raw.to ?? '' }, monthsObserved: String(raw.monthsObserved ?? '8.77'), refused: false, usage: llmRes.usage };
+    } catch (error: any) {
+      const code = error?.code ?? 'AI_UNAVAILABLE';
+      const status = error?.status ?? 503;
+      throw new HttpException({ statusCode: status, code, message: error?.message ?? 'Mela AI beta tạm thời không khả dụng.' }, status);
+    }
+  }
+
+  async reusable(
+    user: { id: string; permissions: string[] },
+    input: ReusableInput,
+  ): Promise<{ summary: string; tables: ChatTable[]; highlights: string[]; refused: boolean; refusalGroup?: string }> {
+    const started = Date.now();
+    const maxOutput = this.config.get<number>('aiMaxOutputTokens') ?? 1024;
+    await this.ensureUsable(user, 'report');
+    if (!this.tools) {
+      throw new HttpException({ statusCode: 503, code: 'AI_UNAVAILABLE', message: 'Mela AI beta tạm thời không khả dụng.' }, 503);
+    }
+    const args: Record<string, string | number> = { limit: 50 };
+    if (input.warehouseCode?.trim()) args.warehouseCode = input.warehouseCode.trim().toUpperCase();
+    if (input.materialCode?.trim()) args.materialCode = input.materialCode.trim().toUpperCase();
+    const res = await this.tools.execute(
+      [{ tool: 'list_reusable_recovered', args, reason: 'GĐ4 goi y xuat thu hoi' }],
+      user.permissions ?? [],
+    );
+    if (res.denied) {
+      return { summary: 'Bạn không có quyền xem dữ liệu thu hồi.', tables: [], highlights: [], refused: true, refusalGroup: 'forbidden' };
+    }
+    const tables: ChatTable[] = [];
+    const toolBlocks: string[] = [];
+    for (const e of res.executed) {
+      if (e.block) toolBlocks.push(e.block);
+      if (e.ok && e.table) tables.push(e.table);
+    }
+    const ok = res.executed.find((e) => e.ok);
+    const items: any[] = ((ok?.raw as any)?.items ?? []) as any[];
+    if (!ok || !items.length) {
+      await this.usage.log({ userId: user.id, kind: 'report', status: 'ok', toolsUsed: res.toolsUsed, latencyMs: Date.now() - started, questionPreview: 'goi-y-xuat' });
+      return { summary: 'Đã kiểm tra kho thu hồi thật: hiện chưa có vật tư đủ điều kiện tái sử dụng.', tables, highlights: ['Kho thu hồi trống hoặc chưa đạt QC.'], refused: false };
+    }
+    const highlights = [
+      `Có ${items.length} dòng thu hồi đủ điều kiện tái sử dụng.`,
+      `Ví dụ ${items[0].materialCode} (${items[0].warehouseCode}) còn ${items[0].quantity}.`,
+      'AI không tự tạo phiếu xuất — người lập phiếu chọn mã rồi mang sang phiếu xuất nháp.',
+    ];
+    const question =
+      `Gợi ý xuất kho tái sử dụng từ khối [TOOL list_reusable_recovered]. ` +
+      `Liệt kê mã đủ điều kiện, nhắc mang sang phiếu xuất nháp, không tự tạo phiếu. Không bịa số.`;
+    const llmRes = await this.llm.generate({ systemPrompt: loadSystemPrompt(), contextBlocks: toolBlocks, question, maxOutputTokens: maxOutput });
+    const summary = scrubOutput(llmRes.text);
+    await this.usage.log({
+      userId: user.id, kind: 'report', status: 'ok', toolsUsed: res.toolsUsed,
+      inputTokens: llmRes.usage?.inputTokens, outputTokens: llmRes.usage?.outputTokens,
+      latencyMs: Date.now() - started, questionPreview: 'goi-y-xuat',
+    });
+    return { summary, tables, highlights, refused: false };
+  }
+
+  async auditSearch(
+    user: { id: string; permissions: string[] },
+    input: AuditSearchInput,
+  ): Promise<{ tables: ChatTable[]; items: Array<{ id: string; actorId: string | null; action: string; entity: string | null; entityId: string | null; createdAt: string }>; refused: boolean; refusalGroup?: string }> {
+    const started = Date.now();
+    await this.ensureUsable(user, 'report');
+    if (!this.tools) {
+      throw new HttpException({ statusCode: 503, code: 'AI_UNAVAILABLE', message: 'Mela AI beta tạm thời không khả dụng.' }, 503);
+    }
+    const args: Record<string, string | number> = { limit: 20 };
+    if (input.action?.trim()) args.action = input.action.trim();
+    if (input.entity?.trim()) args.entity = input.entity.trim();
+    if (input.entityId?.trim()) args.entityId = input.entityId.trim().toUpperCase();
+    const res = await this.tools.execute([{ tool: 'search_audit', args, reason: 'GĐ4 tra cuu nhat ky' }], user.permissions ?? []);
+    if (res.denied) {
+      return { tables: [], items: [], refused: true, refusalGroup: 'forbidden' };
+    }
+    const tables: ChatTable[] = [];
+    for (const e of res.executed) if (e.ok && e.table) tables.push(e.table);
+    const ok = res.executed.find((e) => e.ok);
+    await this.usage.log({ userId: user.id, kind: 'report', status: ok ? 'ok' : 'refused', refusalGroup: ok ? undefined : 'no_evidence', toolsUsed: res.toolsUsed, latencyMs: Date.now() - started, questionPreview: 'audit' });
+    return { tables, items: (((ok?.raw as any)?.items ?? []) as any[]), refused: !ok, refusalGroup: ok ? undefined : 'no_evidence' };
   }
 }

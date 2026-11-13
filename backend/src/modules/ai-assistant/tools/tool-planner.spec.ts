@@ -39,4 +39,19 @@ describe('tool-planner GĐ2 (quy tac, khong de mo hinh tu quyet)', () => {
     const plans = planDataTools('Module P2.5 co nhung kich thuoc nao?');
     expect(plans).toHaveLength(0);
   });
+
+  it('goi y nhap kho duoi nguong', () => {
+    const plans = planDataTools('Ma nao duoi nguong can nhap them?');
+    expect(plans[0]?.tool).toBe('get_low_stock_alerts');
+  });
+
+  it('goi y xuat thu hoi tai su dung', () => {
+    const plans = planDataTools('Vat tu thu hoi nao tai su dung duoc?');
+    expect(plans[0]?.tool).toBe('list_reusable_recovered');
+  });
+
+  it('nhat ky hoat dong tao lenh', () => {
+    const plans = planDataTools('Nhat ky hoat dong da tao lenh nao?');
+    expect(plans[0]?.tool).toBe('search_audit');
+  });
 });

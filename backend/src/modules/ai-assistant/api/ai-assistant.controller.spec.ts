@@ -31,8 +31,14 @@ describe('AiAssistantController quyen theo AI-03 muc 4', () => {
     expect(AI_USAGE_VIEW_PERMISSION).toBe('history:view');
   });
 
+  it('3 route GĐ4 dung ai:use', () => {
+    expect(permsOf('lowStock')).toEqual([AI_USE_PERMISSION]);
+    expect(permsOf('reusable')).toEqual([AI_USE_PERMISSION]);
+    expect(permsOf('auditSearch')).toEqual([AI_USE_PERMISSION]);
+  });
+
   it('moi route co dung mot decorator quyen', () => {
-    for (const m of ['status', 'chat', 'createReport', 'getSettings', 'updateSettings', 'reindex', 'usageStats']) {
+    for (const m of ['status', 'chat', 'createReport', 'lowStock', 'reusable', 'auditSearch', 'getSettings', 'updateSettings', 'reindex', 'usageStats']) {
       expect(permsOf(m).length).toBeGreaterThan(0);
     }
   });
