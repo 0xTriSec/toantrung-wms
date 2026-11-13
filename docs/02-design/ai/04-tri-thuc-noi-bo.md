@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-04 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | Đã triển khai: 14 tệp tri thức, BM25 trong RAM, reindex qua UI |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | Đã triển khai: 15 tệp tri thức, BM25 trong RAM, reindex qua UI |
 
 ## 1. Nguyên tắc (khớp `knowledge/retriever.ts` + `knowledge.service.ts`)
 
@@ -45,7 +45,7 @@ status: ban-nhap-can-ra-soat   (hoặc da-duyet)
 4. Đổi `status` sang `da-duyet`, hợp nhất, rồi bấm nạp lại tri thức trong trang Thiết lập AI.
 5. Chạy lại bộ câu hỏi chuẩn nhóm tài liệu để chắc chắn không làm xấu kết quả.
 
-## 5. Danh sách tệp hiện có (đối chiếu đĩa ngày 11/11/2026: 14 tệp, toàn bộ `owner` vẫn là `[điền người phụ trách]`)
+## 5. Danh sách tệp hiện có (đối chiếu đĩa ngày 13/11/2026: 15 tệp, toàn bộ `owner` vẫn là `[điền người phụ trách]` trừ sơ đồ kho đã có owner BA)
 
 | Tệp | Nguồn | Trạng thái thực tế |
 |---|---|---|
@@ -62,6 +62,7 @@ status: ban-nhap-can-ra-soat   (hoặc da-duyet)
 | `products/man-hinh-led-nang-luong-mat-troi.md` | Hồ sơ năng lực, tr. 43-44 | `ban-nhap-can-ra-soat` |
 | `products/phan-mem-toantrungcloud.md` | Hồ sơ năng lực, tr. 45-46 | `ban-nhap-can-ra-soat` |
 | `processes/tong-quan-quan-ly-kho.md` | Tổng hợp yêu cầu nghiệp vụ của Kế toán kho | `ban-nhap-chua-chot`, chưa chốt với doanh nghiệp |
+| `processes/so-do-he-thong-kho.md` | Context + DFD mức 0 + State (nhập/xuất/vật tư/công trình), nguồn BA + sơ đồ doanh nghiệp | `da-duyet` dùng cho Mela trích dẫn, cập nhật 13/11/2026 |
 | `glossary.md` | Các nguồn trên và giao diện Tổng quan kho | `ban-nhap-can-ra-soat`; thuật ngữ kho cần xác nhận |
 
 ## 6. Còn thiếu

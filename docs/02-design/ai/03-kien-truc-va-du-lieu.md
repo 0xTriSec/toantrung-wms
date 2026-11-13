@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-03 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ3, khớp code trên nhánh `feature/ai-assistant` |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4, khớp code commit `ee7f358` trên nhánh `feature/ai-assistant` |
 
 ## 1. Kiến trúc tổng thể
 
@@ -108,6 +108,9 @@ Thêm tool mới chỉ thêm một tệp definition và một adapter; đổi nh
 | `list_recent_transactions` | `inventory_transactions` mới nhất (tối đa 50) | `journal:view` | Nhật ký (Ngày, Chứng từ, Mã VT, Loại, Số lượng) |
 | `list_stocktake_differences` | `stock_take_details` có `discrepancyQuantity != 0` | `stocktake:manage` | Chênh lệch (Phiếu, Kho, Mã VT, Hệ thống, Thực tế, Chênh) |
 | `get_period_summary` | `inventory_transactions` gom theo (kho × mã), tồn đầu/nhập/xuất/tồn cuối | `stock:view` + `outbound:view` | Nhập xuất tồn (Kho, Mã VT, Tồn đầu, Nhập, Xuất, Tồn cuối), tối đa 100 nhóm |
+| `get_low_stock_alerts` (GĐ4) | Tái dùng `getPeriodSummary` + `material_thresholds` + `materials.unit` + `warehouses.warehouseType`; công thức BA A–H | `stock:view` | Cảnh báo tồn thấp (Kho, Mã VT, Tồn, TB xuất/tháng, Nhóm, Ngưỡng, Thiếu, Tình trạng), tối đa 100 dòng |
+| `list_reusable_recovered` (GĐ4) | `inventories.closingStock > 0` lọc kho thu hồi + `materialReturnDetails.materialCondition` | `stock:view` | Thu hồi tái sử dụng (Kho, Mã VT, Tên, SL, Tình trạng, Ghi chú), tối đa 50 dòng |
+| `search_audit` (GĐ4) | `audit_logs` thật (thay mock `AuditLog.tsx`) | `history:view` | Nhật ký hoạt động (Thời gian, Hành động, Đối tượng, Mã), tối đa 20 dòng |
 
 Thực tế khác bản thiết kế cũ: không còn `definitions/` + `ports/` + `adapters/mock|real` như sơ đồ cũ; code hiện tại gom thành `tool-planner.ts` (lập kế hoạch), `registry.ts` (khai báo tên + quyền), `data-ports.ts` (interface), `data-executor.ts` (thực thi + dựng bảng), `adapters/prisma-inventory.adapter.ts` (mặc định) và `mock-inventory.adapter.ts` (dự phòng). Quyền tool đã đối chiếu với quyền màn hình kho tương ứng.
 
@@ -120,6 +123,9 @@ Mỗi route khai báo đúng một decorator theo hợp đồng xác thực.
 | GET | `/api/v1/ai/status` | `ai:use` | Ra `{enabled, docsOnlyMode}` để `Header.tsx` ẩn/hiện nút Trợ lý AI |
 | POST | `/api/v1/ai/chat` | `ai:use` | Vào `{message (tối đa 20000 ký tự), reportContext?}` với `reportContext = {type?, from?, to?, warehouseCode?, materialCode?, projectCode?}` (chỉ khóa + bộ lọc, không gửi số liệu); ra `{answer, sources, tables, refused, refusalGroup, usage}` |
 | POST | `/api/v1/ai/reports` | `ai:use` | Vào `{type: daily\|weekly\|monthly\|custom, from?, to?, warehouseCode?, materialCode?}`; ra `{summary, tables, highlights, period:{type,from,to}, refused, refusalGroup, usage}` |
+| POST | `/api/v1/ai/reports/low-stock` (GĐ4) | `ai:use` | Vào `{from?, to?, warehouseCode?, materialCode?}` (tool `get_low_stock_alerts`); ra `{summary, tables, highlights, period:{from,to}, monthsObserved, refused, refusalGroup}` |
+| POST | `/api/v1/ai/reports/reusable` (GĐ4) | `ai:use` | Vào `{warehouseCode?, materialCode?}` (tool `list_reusable_recovered`); ra `{summary, tables, highlights, refused, refusalGroup}` |
+| POST | `/api/v1/ai/audit/search` (GĐ4) | `ai:use` | Vào `{action?, entity?, entityId?}` (tool `search_audit`, kiểm tra `history:view` ở tầng tool); ra `{tables, items, refused, refusalGroup}` |
 | GET | `/api/v1/ai/settings` | `user:manage` | Ra dòng `ai_settings` thô (`getRaw`, tự tạo dòng `singleton` nếu chưa có) |
 | PATCH | `/api/v1/ai/settings` | `user:manage` | Vào `{enabled?, docsOnlyMode?, dailyLimitPerUser (1–10000)?, dailyTokenBudget (1000–100000000)?, model (tối đa 200 ký tự)?}`; ghi `ai_setting_audits` |
 | POST | `/api/v1/ai/knowledge/reindex` | `user:manage` | Nạp lại `ai/knowledge`, ra `{chunks, dir}` |
@@ -132,8 +138,10 @@ Mã lỗi theo định dạng chung `{statusCode, code, message}`: `AI_DISABLED`
 | Bảng (`@@map`) | Nội dung thực tế |
 |---|---|
 | `ai_settings` (`AiSetting`, id `singleton`) | `enabled` (mặc định `false`), `docs_only_mode`, `daily_limit_per_user` (mặc định 50), `daily_token_budget` (mặc định 500000), `model` (mặc định `gemini-3.6-flash`), `updated_by`, `updated_at` |
-| `ai_usage_logs` (`AiUsageLog`) | `user_id`, `kind` (`chat` mặc định / `report`), `created_at`, `latency_ms`, `status` (`ok` / `refused` / `error` / `disabled`), `error_code`, `refusal_group`, `tools_used[]`, `input_tokens`, `output_tokens`, `question_preview` (`varchar(200)`, đã che mẫu nhạy cảm) |
+| `ai_usage_logs` (`AiUsageLog`) | `user_id`, `kind` (`chat` / `report`), `created_at`, `latency_ms`, `status` (`ok` / `refused` / `error` / `disabled`), `error_code`, `refusal_group`, `tools_used[]`, `input_tokens`, `output_tokens`, `question_preview` (`varchar(200)`, đã che mẫu nhạy cảm) |
 | `ai_setting_audits` (`AiSettingAudit`) | `actor_id`, `created_at`, `before`/`after` (JSON toàn dòng cài đặt) |
+| `material_thresholds` (GĐ4, `MaterialThreshold`) | `material_code` PK, `group_code` A–H, `safety_months`, `manual_threshold` (đè tay), `updated_by`, `updated_at`; migration `20261113000000_ai_threshold_audit` |
+| `audit_logs` (GĐ4, `AuditLog`) | `id`, `actor_id`, `action` (`ai:use` / `inbound:create` / ...), `entity`, `entity_id`, `detail` JSON, `created_at`; thay mock `AuditLog.tsx` |
 
 Không lưu toàn bộ hội thoại. Code hiện tại chưa đặt TTL xóa 90 ngày — `AiUsageService.stats(7)` chỉ thống kê 7 ngày gần nhất. Không sửa bảng hiện có.
 

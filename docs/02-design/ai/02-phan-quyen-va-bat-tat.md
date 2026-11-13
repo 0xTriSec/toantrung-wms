@@ -3,16 +3,16 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-02 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | Đã triển khai, khớp `ai-config-permission.ts` và `seed.ts` hiện tại |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4, khớp `ai-config-permission.ts`, `permission-gate.ts` và `seed.ts` hiện tại |
 
 ## 1. Ba lớp kiểm soát (đều ở backend, khớp `permission-gate.ts` + `ai-config-permission.ts`)
 
 | Lớp | Cách kiểm tra thực tế |
 |---|---|
 | 1. Cửa vào | Mọi endpoint AI khai báo `@RequirePermissions(...)`: `chat/status/reports` cần `ai:use`; `settings/reindex` cần `user:manage` (hằng số `AI_CONFIG_PERMISSION`); `usage` cần `history:view` |
-| 2. Quyền dữ liệu theo tool | `AI_TOOL_PERMISSIONS` trong `permission-gate.ts`: `search_knowledge` cần `ai:use`; `get_stock_balance/card` cần `stock:view`; `get_issued_by_project` cần `outbound:view`; `list_recent_transactions` cần `journal:view`; `list_stocktake_differences` cần `stocktake:manage`; `get_period_summary` cần đồng thời `stock:view` + `outbound:view`. Kiểm tra trước khi đọc DB, không để mô hình tự quyết |
+| 2. Quyền dữ liệu theo tool | `AI_TOOL_PERMISSIONS` trong `permission-gate.ts`: `search_knowledge` cần `ai:use`; `get_stock_balance/card` cần `stock:view`; `get_issued_by_project` cần `outbound:view`; `list_recent_transactions` cần `journal:view`; `list_stocktake_differences` cần `stocktake:manage`; `get_period_summary` cần đồng thời `stock:view` + `outbound:view`; `get_low_stock_alerts` cần `stock:view`; `list_reusable_recovered` cần `stock:view`; `search_audit` cần `history:view`. Kiểm tra trước khi đọc DB, không để mô hình tự quyết |
 | 3. Công tắc | `AiSettingsService.get()` trả `enabled = AI_ENABLED && ai_settings.enabled`. Tắt ở bất kỳ tầng nào thì `chat/report` ném `403 AI_DISABLED`, `reindex/settings` vẫn cần quyền cấu hình |
 
 Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền người hỏi.** Ai xem được màn hình nào thì Trợ lý chỉ nói được dữ liệu của màn hình đó. Kế hoạch tool do quy tắc `tool-planner.ts` lập (ưu tiên thẻ kho > tồn kho > xuất theo công trình > nhật ký > chênh lệch > báo cáo kỳ), mô hình không được tự chọn tool.
@@ -42,6 +42,9 @@ Nguồn đối chiếu: `backend/prisma/seed.ts` (`PERMISSIONS` có `ai:use`; `M
 | Nhật ký giao dịch | `ai:use`, `journal:view` | Có | Có | – | – | – |
 | Chênh lệch kiểm kê | `ai:use`, `stocktake:manage` | Có | Có | – | – | – |
 | Tóm tắt và soạn báo cáo kỳ | `ai:use`, `stock:view`, `outbound:view` | Có | Có | Có (*) | – | – |
+| Gợi ý nhập kho dưới ngưỡng BA | `ai:use`, `stock:view` | Có | Có | Có (*) | – | – |
+| Gợi ý xuất kho thu hồi tái sử dụng | `ai:use`, `stock:view` | Có | Có | Có (*) | – | – |
+| Tra cứu nhật ký hoạt động tạo lệnh | `ai:use`, `history:view` | – | Có | – | – | – |
 | Bật tắt và cấu hình AI | `user:manage` (tạm) | – | Có | – | – | – |
 | Xem thống kê sử dụng AI | `history:view` | – | Có | – | – | – |
 

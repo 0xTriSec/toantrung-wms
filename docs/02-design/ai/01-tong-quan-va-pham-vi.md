@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-01 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ3 trên nhánh `feature/ai-assistant`; khớp code hiện tại |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4 trên nhánh `feature/ai-assistant`; khớp code commit `ee7f358` |
 
 ## 1. Mục tiêu
 
@@ -27,8 +27,11 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 | Hỏi nhanh số liệu kho | Tồn module P2.5 192x192 ở KCTY là bao nhiêu? Công trình CT-2026-001 đã cấp những gì? | Tool chỉ-đọc qua `PrismaInventoryAdapter` (bảng `inventories` / `inventory_transactions`), kiểm tra quyền từng tool | Đã xong GĐ2, đã commit `b74ea10` |
 | Đọc báo cáo đang hiển thị | Tóm tắt giúp tôi báo cáo tồn tháng 10 | `reportContext` (chỉ khóa + bộ lọc, không gửi số liệu) + `get_period_summary` tính lại ở backend | Đã xong cùng GĐ2, đã commit |
 | Giải thích chênh lệch kiểm kê | Vì sao mã này lệch? Giao dịch gần nhất là gì? | `list_stocktake_differences` đọc `stock_take_details` (chỉ dòng `discrepancyQuantity != 0`), `list_recent_transactions` | Đã xong GĐ2, đã commit |
-| Soạn báo cáo ngày, tuần, tháng | Soạn báo cáo nhập xuất tuần này | `POST /ai/reports` + `get_period_summary`, kỳ chuẩn hóa giờ VN (`reports/report-period.ts`) | Đã code xong GĐ3, đang ở working tree, chưa commit |
-| Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | — | Chưa làm (GĐ4, ngoài phạm vi đợt này) |
+| Soạn báo cáo ngày, tuần, tháng | Soạn báo cáo nhập xuất tuần này | `POST /ai/reports` + `get_period_summary`, kỳ chuẩn hóa giờ VN (`reports/report-period.ts`) | Đã xong GĐ3, đã commit |
+| Gợi ý nhập kho theo ngưỡng BA | Mã nào dưới ngưỡng cần nhập thêm? | `POST /ai/reports/low-stock` + `get_low_stock_alerts` (công thức A–H, `material_thresholds`) | Đã xong GĐ4, đã commit `ee7f358` |
+| Gợi ý xuất kho thu hồi tái sử dụng | Vật tư thu hồi nào dùng lại được? | `POST /ai/reports/reusable` + `list_reusable_recovered` (kho thu hồi còn tồn > 0, ưu tiên đạt QC) | Đã xong GĐ4, đã commit `ee7f358` |
+| Tra cứu nhật ký hoạt động tạo lệnh | Đã tạo lệnh nào gần đây? | `POST /ai/audit/search` + `search_audit` (bảng `audit_logs` thật) | Đã xong GĐ4, đã commit `ee7f358` |
+| Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | — | Chưa làm (ngoài phạm vi đợt này, AI không tự tạo phiếu) |
 
 ## 4. Trợ lý không làm gì
 

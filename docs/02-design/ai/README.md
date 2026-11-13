@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-00 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | GĐ1–GĐ3 đã triển khai trên nhánh `feature/ai-assistant` (GĐ1, GĐ2 đã commit; GĐ3 + polish UI tiếng Việt đang ở working tree, chưa commit) |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | GĐ1–GĐ4 đã triển khai trên nhánh `feature/ai-assistant` (commit `ee7f358`, đã push Docker backend nhận đủ route) |
 
 Trợ lý AI giúp nhân viên kho và kế toán hỏi đáp tài liệu nghiệp vụ, hỏi nhanh số liệu kho theo đúng quyền của mình và soạn báo cáo định kỳ. Trợ lý dùng Gemini API của Google, **chỉ đọc dữ liệu**, và có thể tắt hoàn toàn trong phần Thiết lập mà không ảnh hưởng nghiệp vụ kho.
 
@@ -16,8 +16,9 @@ Trợ lý AI giúp nhân viên kho và kế toán hỏi đáp tài liệu nghi�
 | AI-01 | `01-tong-quan-va-pham-vi.md` | Trợ lý làm gì, không làm gì, chính sách trả lời (đã khớp code GĐ1–GĐ3) | Cả nhóm, BA |
 | AI-02 | `02-phan-quyen-va-bat-tat.md` | Ai được dùng, dữ liệu nào, bật tắt thế nào (khớp `ai-config-permission.ts` + `seed.ts`) | Cả nhóm, người phụ trách phân quyền |
 | AI-03 | `03-kien-truc-va-du-lieu.md` | Kiến trúc, cấu trúc thư mục, API, bảng dữ liệu, bảo mật (khớp code hiện tại) | Lập trình viên |
-| AI-04 | `04-tri-thuc-noi-bo.md` | Cách tổ chức, viết và cập nhật tài liệu tri thức (14 tệp, BM25 trong RAM) | Người phụ trách tri thức |
+| AI-04 | `04-tri-thuc-noi-bo.md` | Cách tổ chức, viết và cập nhật tài liệu tri thức (15 tệp, BM25 trong RAM) | Người phụ trách tri thức |
 | AI-05 | `05-danh-gia-lo-trinh-quyet-dinh.md` | Đánh giá chất lượng, lộ trình, quyết định cần duyệt, rủi ro | Cả nhóm |
+| AI-06 | `06-nguong-canh-bao-va-goi-y-ai.md` | Ngưỡng cảnh báo nhập kho A–H của BA, gợi ý thu hồi tái sử dụng, audit-log thật, UI 3 tab (khớp GĐ4) | Cả nhóm, BA, kế toán kho |
 
 Nguồn tri thức nằm ở `ai/knowledge/` (xem `ai/README.md`).
 
