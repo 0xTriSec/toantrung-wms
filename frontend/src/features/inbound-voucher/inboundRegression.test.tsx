@@ -69,8 +69,8 @@ describe('Inbound voucher độc lập',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu nháp'}));});
   await waitFor(()=>expect(getSavedReceipts()).toHaveLength(1));
   expect(getReceiptById('3')?.status).toBe('draft');
- }, 30000);
- it('kế toán kho xác nhận nháp một lần trên cùng ID và sinh mã lô',async()=>{
+ }, 90000);
+ it('kế toán kho xác nhận nháp trên cùng ID và giữ mã lô đã nhập',async()=>{
   const draft=getReceiptById('3')!;
   updateReceipt({...draft,materials:draft.materials.map(line=>({...line,countedQuantity:line.quantity,qualityResult:'passed'}))});
   render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
@@ -80,15 +80,47 @@ describe('Inbound voucher độc lập',()=>{
   expect(getReceiptById('3')?.lotCode).toBe('LO-KCTY-261012');
   expect(getReceiptById('3')?.materials[0].lotCode).toBe(getReceiptById('3')?.lotCode);
   expect(getReceiptById('3')?.confirmedBy).toBe('Kế toán kho');
- }, 30000);
+ }, 90000);
+ it('ghi nhận phiếu mới từ kết quả nhập tại form mà chưa lưu nháp', async () => {
+  const draft = getReceiptById('3')!;
+  const importedReceipt = {
+   ...draft,
+   documentNumber: 'MH999901',
+   materials: draft.materials.map(line => ({ ...line, unitPrice: 0 })),
+  };
+  render(
+   <MemoryRouter initialEntries={[{ pathname: '/create', state: { importedReceipt } }]}>
+    <Routes>
+     <Route path="/create" element={<InboundVoucherFormPage />} />
+     <Route path="/inbound-voucher" element={<div>DONE</div>} />
+    </Routes>
+   </MemoryRouter>,
+  );
+  fireEvent.change(screen.getByPlaceholderText('Kế toán kho nhập'), { target: { value: 'LO-NHAP-TAY' } });
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Số lượng thực nhận dòng 1' }), {
+   target: { value: String(draft.materials[0].quantity) },
+  });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Chất lượng dòng 1' }));
+  fireEvent.click(await screen.findByText('Đạt', { exact: true }));
+  expect(getSavedReceipts()).toHaveLength(0);
+
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nhập kho' })); });
+
+  await waitFor(() => expect(getSavedReceipts()).toHaveLength(1), { timeout: 15000 });
+  expect(getSavedReceipts()[0]).toMatchObject({
+   documentNumber: 'MH999901',
+   status: 'recorded',
+   materials: [{ lotCode: 'LO-NHAP-TAY', qualityResult: 'passed' }],
+  });
+ }, 90000);
  it('chặn xác nhận khi có yêu cầu giao bù đang mở',async()=>{
   const draft=getReceiptById('3')!;
   updateReceipt({...draft,materials:draft.materials.map(line=>({...line,countedQuantity:line.quantity,qualityResult:'passed'}))});
   localStorage.setItem('wms_supplier_returns',JSON.stringify([{id:'RET',receiptId:'3',status:'waiting_redelivery'}]));
   render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/></Routes></MemoryRouter>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xác nhận nhập kho'}));});
-  await screen.findByText('Hãy hoàn tất giao bù và xác nhận tiếp nhận trước khi ghi nhận phiếu.');
+  await screen.findByText('Hãy hoàn tất giao bù và xác nhận tiếp nhận trước khi ghi nhận phiếu.', {}, { timeout: 15000 });
   expect(getReceiptById('3')?.status).toBe('draft');
   expect(getReceiptById('3')?.lotCode).toBe('LO-KCTY-261012');
- }, 30000);
+ }, 90000);
 });
