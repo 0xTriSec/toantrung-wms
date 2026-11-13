@@ -106,7 +106,14 @@ function ActionBadge({ action }: { action: AuditAction }) {
 // ====================================================
 
 function PermissionMatrix({ data }: AuditPageProps) {
-  const [activeTab, setActiveTab] = useState("users");
+  const location = useLocation();
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  const initialTab = tabParam === 'reset-requests' ? 'reset-requests' : 'users';
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (tabParam === 'reset-requests') setActiveTab('reset-requests');
+  }, [tabParam]);
 
   const columns: TableColumnsType<PermissionRow> = [
     {
