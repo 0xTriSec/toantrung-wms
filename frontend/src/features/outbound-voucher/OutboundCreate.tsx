@@ -8,6 +8,7 @@ import type {
   OutboundType,
 } from "./OutboundList";
 import { isOverAvailable, isPositiveQuantity } from "./outboundDomain";
+import { getEntities } from "../material-catalog/materialStorage";
 
 // Kiểu dữ liệu công trình sử dụng riêng cho module Xuất kho.
 // Khi tích hợp backend, có thể truyền danh sách thật qua props projects.
@@ -16,6 +17,7 @@ type ProjectSite = {
   code: string;
   name: string;
   customer: string;
+  recipient?: string;
   address: string;
   status: "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 };
@@ -259,6 +261,16 @@ export default function OutboundCreate({
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const receiverOptions = useMemo(() => {
+    try {
+      const partners = getEntities("suppliers").filter(
+        (item) => item.isActive && (item.partnerType === "CUSTOMER" || item.partnerType === "TEAM")
+      );
+      return partners.map((item) => `${item.code} · ${item.name}`);
+    } catch {
+      return [];
+    }
+  }, []);
 
   // Chỉ hiển thị công trình đang lập kế hoạch hoặc đang triển khai.
   const availableProjects = useMemo(
@@ -428,7 +440,7 @@ export default function OutboundCreate({
     );
 
     if (project) {
-      setReceiver(project.name);
+      setReceiver(project.recipient || `${project.code} · ${project.name}`);
     } else {
       setReceiver("");
     }
@@ -743,6 +755,7 @@ export default function OutboundCreate({
 
             <input
               type="text"
+              list={type === "PROJECT" ? undefined : "outbound-receiver-options"}
               value={receiver}
               onChange={(e) =>
                 setReceiver(e.target.value)
@@ -757,6 +770,7 @@ export default function OutboundCreate({
                     : "#fff",
               }}
             />
+            {type !== "PROJECT" && <datalist id="outbound-receiver-options">{receiverOptions.map((option) => <option key={option} value={option} />)}</datalist>}
           </div>
         </div>
 
