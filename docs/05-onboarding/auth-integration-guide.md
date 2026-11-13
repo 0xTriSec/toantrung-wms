@@ -68,7 +68,8 @@ Backend đứng sau 1 tầng nginx nên `main.ts` cấu hình `trust proxy` đú
 ### Quy trình duyệt cấp lại mật khẩu
 
 1. Người quên mật khẩu gửi `POST /auth/forgot-password` (luôn trả 202 cùng nội dung để chống dò tài khoản).
-2. Kế toán tổng hợp mở danh sách `GET /users/password-reset-requests?status=PENDING`.
+2. Kế toán tổng hợp thấy chuông đỏ ở header mà không cần F5: `NotificationBell` chỉ render khi có `user:manage`, poll `GET /users/password-reset-requests?status=PENDING` mỗi 10 giây và refetch khi `window focus` / tab `visible` trở lại.
+3. Mở dropdown chuông tự đánh dấu đã xem (lưu `wms_seen_reset_<username>` trong `localStorage`, tối đa 200 id) để tắt badge; bấm vào từng dòng hoặc nút "Xem và duyệt yêu cầu" sang `${ROUTES.userPermissions}?tab=reset-requests` để duyệt.
 3. Kế toán tổng hợp **xác minh danh tính người yêu cầu** (gọi điện / gặp trực tiếp theo quy trình nội bộ) trước khi chuyển mật khẩu tạm — mật khẩu tạm chỉ hiển thị một lần trong response duyệt (`Cache-Control: no-store`), không lưu dạng đọc được, không ghi vào log.
 4. Duyệt (`approve`) sinh mật khẩu tạm có hạn dùng (`TEMP_PASSWORD_TTL_HOURS`, mặc định 24 giờ), bắt buộc đổi ở lần đăng nhập sau; quá hạn thì đăng nhập trả `403 PASSWORD_EXPIRED` và phải gửi yêu cầu mới. Từ chối (`reject`) có thể kèm lý do. Yêu cầu đã xử lý mà duyệt/từ chối tiếp thì trả `409 REQUEST_ALREADY_DECIDED`.
 

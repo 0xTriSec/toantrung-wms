@@ -6,6 +6,7 @@ import { ROUTES } from '../../routes/paths';
 import { AppIcon } from './AppIcon';
 import AiAssistantPanel from '../../features/ai-assistant/AiAssistantPanel';
 import { getAiStatus } from '../../features/ai-assistant/aiService';
+import NotificationBell from '../../features/notifications/NotificationBell';
 
 export function getInitials(fullName?: string | null): string {
   const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -84,7 +85,7 @@ export default function Header() {
             Mela AI beta
           </button>
         )}
-        <button className="notification" type="button" aria-label="Thông báo"><AppIcon name="bell"/><i /></button>
+        <NotificationBell canManageUser={canManageUser} username={user?.username} />
         <div className="user-menu-wrap" ref={wrapRef}>
           <button
             type="button"
