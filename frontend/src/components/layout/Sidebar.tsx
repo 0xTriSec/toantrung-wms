@@ -61,7 +61,7 @@ export default function Sidebar() {
   ].some((path) => pathname === path);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
   const projectsActive = pathname.startsWith(ROUTES.projects);
-  const reportsActive = pathname.startsWith(ROUTES.reports);
+  const reportsActive = pathname.startsWith(ROUTES.reports) || pathname.startsWith(ROUTES.aiReport);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
@@ -125,6 +125,8 @@ export default function Sidebar() {
     if (to === ROUTES.inventory) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;
+    if (to === ROUTES.reports) return reportsActive;
+    if (to === ROUTES.auditLog) return settingsActive;
     return false;
   }
 

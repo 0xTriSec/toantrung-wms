@@ -48,4 +48,11 @@ describe('Sidebar lọc theo permissions', () => {
     expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Tồn kho theo mã/ })).not.toBeInTheDocument();
   });
+
+  it('ở trang Báo cáo Mela AI beta vẫn giữ nhóm Báo cáo và 2 mục con', () => {
+    const perms = ['stock:view', 'outbound:view'];
+    renderSidebar(perms, '/ai-report');
+    expect(screen.getByRole('link', { name: /Báo cáo nhập/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Báo cáo Mela AI beta/ })).toBeInTheDocument();
+  });
 });
