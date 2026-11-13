@@ -47,6 +47,58 @@ export interface AiReportResponse {
   usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null;
 }
 
+export interface AiLowStockInput {
+  from?: string;
+  to?: string;
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface AiLowStockResponse {
+  summary: string;
+  tables: AiChatTable[];
+  highlights: string[];
+  period: { from: string | null; to: string };
+  monthsObserved: string;
+  refused: boolean;
+  refusalGroup: string | null;
+}
+
+export interface AiReusableInput {
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface AiReusableResponse {
+  summary: string;
+  tables: AiChatTable[];
+  highlights: string[];
+  refused: boolean;
+  refusalGroup: string | null;
+}
+
+export interface AiAuditSearchInput {
+  action?: string;
+  entity?: string;
+  entityId?: string;
+}
+
+export interface AiAuditItem {
+  id: string;
+  actorId: string | null;
+  action: string;
+  entity: string | null;
+  entityId: string | null;
+  createdAt: string;
+}
+
+export interface AiAuditSearchResponse {
+  tables: AiChatTable[];
+  items: AiAuditItem[];
+  refused: boolean;
+  refusalGroup: string | null;
+}
+
 export interface AiStatus {
   enabled: boolean;
   docsOnlyMode: boolean;

@@ -136,6 +136,74 @@ export interface PeriodSummaryResult {
   }>;
 }
 
+export interface LowStockAlertParams {
+  from?: string;
+  to?: string;
+  warehouseCode?: string;
+  materialCode?: string;
+}
+
+export interface LowStockAlertItem {
+  materialCode: string;
+  materialName: string;
+  warehouseCode: string;
+  unit: string;
+  closing: string;
+  avgOutboundPerMonth: string;
+  groupCode: string;
+  safetyMonths: string;
+  threshold: string;
+  shortage: string;
+  status: string;
+}
+
+export interface LowStockAlertResult {
+  from: string | null;
+  to: string;
+  asOf: string;
+  monthsObserved: string;
+  items: LowStockAlertItem[];
+}
+
+export interface ReusableRecoveredParams {
+  warehouseCode?: string;
+  materialCode?: string;
+  limit?: number;
+}
+
+export interface ReusableRecoveredResult {
+  total: number;
+  asOf: string;
+  items: Array<{
+    materialCode: string;
+    materialName: string;
+    warehouseCode: string;
+    quantity: string;
+    condition: string;
+    note: string;
+  }>;
+}
+
+export interface AuditSearchParams {
+  action?: string;
+  entity?: string;
+  entityId?: string;
+  limit?: number;
+}
+
+export interface AuditSearchResult {
+  total: number;
+  asOf: string;
+  items: Array<{
+    id: string;
+    actorId: string | null;
+    action: string;
+    entity: string | null;
+    entityId: string | null;
+    createdAt: string;
+  }>;
+}
+
 export interface AiInventoryPort {
   getStockBalance(params: StockBalanceParams): Promise<StockBalanceResult | null>;
   getStockCard(params: StockCardParams): Promise<StockCardResult>;
@@ -143,4 +211,7 @@ export interface AiInventoryPort {
   listRecentTransactions(params: RecentTransactionsParams): Promise<RecentTransactionsResult>;
   listStocktakeDifferences(params: StocktakeDiffParams): Promise<StocktakeDiffResult>;
   getPeriodSummary(params: PeriodSummaryParams): Promise<PeriodSummaryResult>;
+  getLowStockAlerts(params: LowStockAlertParams): Promise<LowStockAlertResult>;
+  listReusableRecovered(params: ReusableRecoveredParams): Promise<ReusableRecoveredResult>;
+  searchAudit(params: AuditSearchParams): Promise<AuditSearchResult>;
 }

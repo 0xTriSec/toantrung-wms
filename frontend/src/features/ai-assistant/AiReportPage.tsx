@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '../../routes/paths';
-import { postAiReport } from './aiService';
-import type { AiReportInput, AiReportResponse, AiReportType } from './ai.types';
+import { postAiAuditSearch, postAiLowStock, postAiReport, postAiReusable } from './aiService';
+import type { AiAuditItem, AiLowStockResponse, AiReportInput, AiReportResponse, AiReportType, AiReusableResponse } from './ai.types';
 
 const TYPES: { value: AiReportType; label: string }[] = [
   { value: 'daily', label: 'Ngày' },
@@ -15,82 +15,21 @@ const BLUE = '#0756a6';
 const BORDER = '#dbe5ef';
 const MUTED = '#64748b';
 
-const boxStyle: React.CSSProperties = {
-  background: '#fff',
-  border: `1px solid ${BORDER}`,
-  borderRadius: 8,
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '10px 12px',
-  minHeight: 40,
-  border: `1px solid ${BORDER}`,
-  borderRadius: 6,
-  background: '#fff',
-  color: '#294869',
-  fontSize: 12,
-  boxSizing: 'border-box',
-};
-
-const buttonStyle: React.CSSProperties = {
-  padding: '10px 16px',
-  minHeight: 40,
-  border: `1px solid ${BORDER}`,
-  borderRadius: 6,
-  background: '#fff',
-  color: BLUE,
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: 'pointer',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: 11,
-  fontWeight: 600,
-  color: '#54718f',
-};
-
-const thStyle: React.CSSProperties = {
-  padding: '13px 11px',
-  background: '#f5f8fc',
-  borderBottom: `1px solid ${BORDER}`,
-  color: '#597895',
-  textAlign: 'left',
-  whiteSpace: 'nowrap',
-  fontSize: 11,
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: '12px 11px',
-  borderBottom: '1px solid #e9eef5',
-  color: '#355575',
-  fontSize: 12,
-};
+const boxStyle: React.CSSProperties = { background: '#fff', border: `1px solid ${BORDER}`, borderRadius: 8 };
+const inputStyle: React.CSSProperties = { width: '100%', padding: '10px 12px', minHeight: 40, border: `1px solid ${BORDER}`, borderRadius: 6, background: '#fff', color: '#294869', fontSize: 12, boxSizing: 'border-box' };
+const buttonStyle: React.CSSProperties = { padding: '10px 16px', minHeight: 40, border: `1px solid ${BORDER}`, borderRadius: 6, background: '#fff', color: BLUE, fontSize: 12, fontWeight: 600, cursor: 'pointer' };
+const labelStyle: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 600, color: '#54718f' };
 
 function toVnDate(d: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
-
-function todayVn(): string {
-  return toVnDate(new Date());
-}
-
+function todayVn(): string { return toVnDate(new Date()); }
 function weekRangeOf(anchor: string): { from: string; to: string } {
   const d = new Date(`${anchor}T00:00:00+07:00`);
-  const dow = (d.getUTCDay() + 1) % 7;
-  const back = (dow + 6) % 7;
-  const monday = new Date(d.getTime() - back * 86400000);
+  const monday = new Date(d.getTime() - (((d.getUTCDay() + 1) % 7 + 6) % 7) * 86400000);
   const sunday = new Date(monday.getTime() + 6 * 86400000);
   return { from: toVnDate(monday), to: toVnDate(sunday) };
 }
-
 function monthRangeOf(anchorMonth: string): { from: string; to: string } {
   const [y, m] = anchorMonth.split('-').map(Number);
   if (!y || !m) return { from: '', to: '' };
@@ -98,19 +37,17 @@ function monthRangeOf(anchorMonth: string): { from: string; to: string } {
   const pad = (n: number) => String(n).padStart(2, '0');
   return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(last)}` };
 }
+const num = (v: string): number => { const n = Number.parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const fmtN = (v: number) => v.toLocaleString('vi-VN');
 
-const num = (v: string): number => {
-  const n = Number.parseFloat(v);
-  return Number.isFinite(n) ? n : 0;
-};
-
-const formatNumber = (value: number) => value.toLocaleString('vi-VN');
+type MainTab = 'period' | 'lowstock' | 'reusable';
 
 export default function AiReportPage() {
   const today = useMemo(() => todayVn(), []);
   const defaultWeek = useMemo(() => weekRangeOf(today), [today]);
   const defaultMonth = useMemo(() => monthRangeOf(today.slice(0, 7)), [today]);
 
+  const [tab, setTab] = useState<MainTab>('period');
   const [type, setType] = useState<AiReportType>('weekly');
   const [from, setFrom] = useState(defaultWeek.from);
   const [to, setTo] = useState(defaultWeek.to);
@@ -120,477 +57,261 @@ export default function AiReportPage() {
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const [result, setResult] = useState<AiReportResponse | null>(null);
+  const [low, setLow] = useState<AiLowStockResponse | null>(null);
+  const [reuse, setReuse] = useState<AiReusableResponse | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [audits, setAudits] = useState<AiAuditItem[]>([]);
   const [appliedLabel, setAppliedLabel] = useState('');
 
   const switchType = (next: AiReportType) => {
-    setType(next);
-    setError(null);
-    if (next === 'daily') {
-      setFrom(today);
-      setTo(today);
-    } else if (next === 'weekly') {
-      setFrom(defaultWeek.from);
-      setTo(defaultWeek.to);
-    } else if (next === 'monthly') {
-      setFrom(defaultMonth.from);
-      setTo(defaultMonth.to);
-    } else {
-      setFrom('');
-      setTo('');
-    }
+    setType(next); setError(null);
+    if (next === 'daily') { setFrom(today); setTo(today); }
+    else if (next === 'weekly') { setFrom(defaultWeek.from); setTo(defaultWeek.to); }
+    else if (next === 'monthly') { setFrom(defaultMonth.from); setTo(defaultMonth.to); }
+    else { setFrom(''); setTo(''); }
   };
+  const invalidPeriod = type === 'custom' ? !from || !to || from > to : type === 'daily' ? !from : !from || !to || from > to;
 
-  const invalidPeriod =
-    type === 'custom'
-      ? !from || !to || from > to
-      : type === 'daily'
-        ? !from
-        : !from || !to || from > to;
-
-  const submit = async () => {
-    if (invalidPeriod) {
-      setError(
-        type === 'custom'
-          ? 'Báo cáo tuỳ chỉnh cần chọn đủ Từ ngày và Đến ngày (YYYY-MM-DD), Từ phải <= Đến.'
-          : 'Kỳ báo cáo chưa hợp lệ. Kiểm tra lại Từ ngày / Đến ngày.',
-      );
-      return;
-    }
-    setLoading(true);
-    setError(null);
+  const submitPeriod = async () => {
+    if (invalidPeriod) { setError('Kỳ báo cáo chưa hợp lệ. Với tuỳ chỉnh, Từ ngày phải có, Đến ngày phải có và Từ ≤ Đến.'); return; }
+    setLoading(true); setError(null);
     try {
       let input: AiReportInput;
-      if (type === 'daily') {
-        input = { type, from: from || today };
-      } else if (type === 'monthly' && month && (!from || !to)) {
-        const r = monthRangeOf(month);
-        input = { type, from: r.from, to: r.to };
-      } else {
-        input = {
-          type,
-          ...(from.trim() ? { from: from.trim() } : {}),
-          ...(to.trim() ? { to: to.trim() } : {}),
-        };
-      }
+      if (type === 'daily') input = { type, from: from || today };
+      else if (type === 'monthly' && month && (!from || !to)) { const r = monthRangeOf(month); input = { type, from: r.from, to: r.to }; }
+      else input = { type, ...(from.trim() ? { from: from.trim() } : {}), ...(to.trim() ? { to: to.trim() } : {}) };
       if (warehouseCode.trim()) input.warehouseCode = warehouseCode.trim().toUpperCase();
       if (materialCode.trim()) input.materialCode = materialCode.trim().toUpperCase();
       const res = await postAiReport(input);
-      setResult(res);
-      setKeyword('');
-      setAppliedLabel(
-        `${res.period.from} → ${res.period.to} · ${warehouseCode.trim() ? `Kho ${warehouseCode.trim().toUpperCase()}` : 'Tất cả kho'}${materialCode.trim() ? ` · Mã ${materialCode.trim().toUpperCase()}` : ''}`,
-      );
+      setResult(res); setKeyword('');
+      setAppliedLabel(`${res.period.from} → ${res.period.to}`);
     } catch (e: any) {
-      const status = e?.response?.status;
-      const code = e?.response?.data?.code;
-      if (status === 403 && code === 'AI_DISABLED') setError('Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.');
-      else if (status === 429) setError('Bạn đã dùng hết lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.');
-      else if (status === 403) setError(e?.response?.data?.message ?? 'Bạn không có quyền xem dữ liệu này (cần stock:view và outbound:view).');
-      else if (status === 400) setError(e?.response?.data?.message ?? 'Kỳ báo cáo không hợp lệ. Kiểm tra lại ngày.');
+      const s = e?.response?.status; const c = e?.response?.data?.code;
+      if (s === 403 && c === 'AI_DISABLED') setError('Mela AI beta đang tắt. Vui lòng liên hệ quản trị viên để bật.');
+      else if (s === 429) setError('Bạn đã dùng hết lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.');
+      else if (s === 403) setError(e?.response?.data?.message ?? 'Bạn không có quyền xem dữ liệu này (cần stock:view và outbound:view).');
+      else if (s === 400) setError(e?.response?.data?.message ?? 'Kỳ báo cáo không hợp lệ.');
       else setError(e?.response?.data?.message ?? 'Mela AI beta tạm thời không khả dụng. Vui lòng thử lại sau.');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
-  const table = result && !result.refused && result.tables.length > 0 ? result.tables[0] : null;
-  const colIndex = (name: string): number => {
-    if (!table) return -1;
-    const lower = table.columns.map((c) => c.toLowerCase());
-    if (name === 'warehouse') return lower.findIndex((c) => c.includes('kho'));
-    if (name === 'code') return lower.findIndex((c) => c.includes('mã'));
-    if (name === 'opening') return lower.findIndex((c) => c.includes('đầu'));
-    if (name === 'inbound') return lower.findIndex((c) => c.includes('nhập'));
-    if (name === 'outbound') return lower.findIndex((c) => c.includes('xuất'));
-    if (name === 'closing') return lower.findIndex((c) => c.includes('cuối'));
-    return -1;
+  const submitLow = async () => {
+    setLoading(true); setError(null);
+    try {
+      const res = await postAiLowStock({
+        ...(from.trim() ? { from: from.trim() } : {}),
+        ...(to.trim() ? { to: to.trim() } : {}),
+        ...(warehouseCode.trim() ? { warehouseCode: warehouseCode.trim().toUpperCase() } : {}),
+        ...(materialCode.trim() ? { materialCode: materialCode.trim().toUpperCase() } : {}),
+      });
+      setLow(res); setKeyword('');
+      setAppliedLabel(`Ngưỡng BA · ${res.period.from ?? 'đầu'} → ${res.period.to} · ${res.monthsObserved} tháng quan sát`);
+    } catch (e: any) { setError(e?.response?.data?.message ?? 'Không tổng hợp được gợi ý nhập kho.'); }
+    finally { setLoading(false); }
   };
-  const idx = {
-    warehouse: colIndex('warehouse'),
-    code: colIndex('code'),
-    opening: colIndex('opening'),
-    inbound: colIndex('inbound'),
-    outbound: colIndex('outbound'),
-    closing: colIndex('closing'),
+
+  const submitReuse = async () => {
+    setLoading(true); setError(null);
+    try {
+      const res = await postAiReusable({
+        ...(warehouseCode.trim() ? { warehouseCode: warehouseCode.trim().toUpperCase() } : {}),
+        ...(materialCode.trim() ? { materialCode: materialCode.trim().toUpperCase() } : {}),
+      });
+      setReuse(res); setKeyword('');
+      try {
+        const a = await postAiAuditSearch({ entity: 'goods_issue_note' });
+        setAudits(a.items ?? []);
+      } catch { setAudits([]); }
+    } catch (e: any) { setError(e?.response?.data?.message ?? 'Không tổng hợp được gợi ý xuất kho.'); }
+    finally { setLoading(false); }
   };
+
+  const submit = () => {
+    if (tab === 'period') void submitPeriod();
+    else if (tab === 'lowstock') void submitLow();
+    else void submitReuse();
+  };
+
+  const periodTable = result && !result.refused && result.tables.length > 0 ? result.tables[0] : null;
+  const lowTable = low && !low.refused && low.tables.length > 0 ? low.tables[0] : null;
+  const reuseTable = reuse && !reuse.refused && reuse.tables.length > 0 ? reuse.tables[0] : null;
+  const activeTable = tab === 'period' ? periodTable : tab === 'lowstock' ? lowTable : reuseTable;
 
   const filteredRows = useMemo(() => {
-    if (!table) return [];
+    if (!activeTable) return [];
     const q = keyword.trim().toLowerCase();
-    if (!q) return table.rows;
-    return table.rows.filter((r) => r.join(' ').toLowerCase().includes(q));
-  }, [table, keyword]);
+    if (!q) return activeTable.rows;
+    return activeTable.rows.filter((r) => r.join(' ').toLowerCase().includes(q));
+  }, [activeTable, keyword]);
 
-  const stats = useMemo(() => {
-    if (!table) return { lines: 0, inbound: 0, outbound: 0, negative: 0 };
-    let inbound = 0;
-    let outbound = 0;
-    let negative = 0;
-    for (const r of table.rows) {
-      if (idx.inbound >= 0) inbound += num(r[idx.inbound]);
-      if (idx.outbound >= 0) outbound += num(r[idx.outbound]);
-      if (idx.closing >= 0 && num(r[idx.closing]) < 0) negative += 1;
-    }
-    return { lines: table.rows.length, inbound, outbound, negative };
-  }, [table]);
-
-  const numberCell = (value: number): React.CSSProperties => ({
-    ...tdStyle,
-    textAlign: 'right',
-    fontVariantNumeric: 'tabular-nums',
-    color: value < 0 ? '#b91c1c' : '#355575',
-  });
+  const togglePick = (code: string) => {
+    setPicked((prev) => { const n = new Set(prev); if (n.has(code)) n.delete(code); else n.add(code); return n; });
+  };
 
   return (
-    <main
-      style={{
-        background: '#f3f7fb',
-        padding: '24px 20px',
-        minHeight: '100vh',
-        boxSizing: 'border-box',
-        fontFamily: 'Arial, sans-serif',
-        color: '#102c4a',
-      }}
-    >
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 14,
-          marginBottom: 18,
-        }}
-      >
+    <main style={{ background: '#f3f7fb', padding: '24px 20px', minHeight: '100vh', boxSizing: 'border-box', fontFamily: 'Arial, sans-serif', color: '#102c4a' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 18 }}>
         <div>
           <div style={{ fontSize: 12, color: MUTED }}>Báo cáo / Mela AI beta</div>
           <h1 style={{ fontSize: 24, margin: '4px 0 7px' }}>Báo cáo Mela AI beta nhập xuất tồn</h1>
-          <p style={{ color: MUTED, fontSize: 12, margin: 0 }}>
-            Số liệu do backend tính từ kho thật, AI chỉ diễn giải. Không bịa số. Tồn cuối = Tồn đầu + Nhập − Xuất.
-          </p>
+          <p style={{ color: MUTED, fontSize: 12, margin: 0 }}>Số liệu do backend tính từ kho thật, AI chỉ diễn giải. Không bịa số. Tồn cuối = Tồn đầu + Nhập − Xuất.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void submit()}
-          disabled={loading || invalidPeriod}
-          style={{
-            ...buttonStyle,
-            background: BLUE,
-            borderColor: BLUE,
-            color: '#fff',
-            opacity: loading || invalidPeriod ? 0.5 : 1,
-          }}
-        >
-          {loading ? 'Đang tổng hợp…' : 'Tổng hợp báo cáo'}
+        <button type="button" onClick={submit} disabled={loading || (tab === 'period' && invalidPeriod)}
+          style={{ ...buttonStyle, background: BLUE, borderColor: BLUE, color: '#fff', opacity: loading ? 0.5 : 1 }}>
+          {loading ? 'Đang tổng hợp…' : tab === 'period' ? 'Tổng hợp báo cáo' : tab === 'lowstock' ? 'Tổng hợp gợi ý nhập' : 'Tổng hợp gợi ý xuất'}
         </button>
       </header>
 
-      <nav
-        aria-label="Loại báo cáo"
-        style={{
-          ...boxStyle,
-          padding: '0 15px',
-          display: 'flex',
-          gap: 8,
-          flexWrap: 'wrap',
-          marginBottom: 12,
-        }}
-      >
-        <Link
-          to={ROUTES.reports}
-          style={{
-            padding: '14px 10px',
-            borderBottom: '3px solid transparent',
-            color: MUTED,
-            fontWeight: 500,
-            fontSize: 12,
-            textDecoration: 'none',
-          }}
-        >
-          Báo cáo nhập – xuất – tồn
-        </Link>
-        <span
-          aria-current="page"
-          style={{
-            padding: '14px 10px',
-            borderBottom: `3px solid ${BLUE}`,
-            color: BLUE,
-            fontWeight: 700,
-            fontSize: 12,
-          }}
-        >
-          Báo cáo Mela AI beta nhập xuất tồn
-        </span>
+      <nav aria-label="Loại báo cáo" style={{ ...boxStyle, padding: '0 15px', display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <Link to={ROUTES.reports} style={{ padding: '14px 10px', borderBottom: '3px solid transparent', color: MUTED, fontWeight: 500, fontSize: 12, textDecoration: 'none' }}>Báo cáo nhập – xuất – tồn</Link>
+        <span aria-current="page" style={{ padding: '14px 10px', borderBottom: `3px solid ${BLUE}`, color: BLUE, fontWeight: 700, fontSize: 12 }}>Báo cáo Mela AI beta nhập xuất tồn</span>
       </nav>
 
-      <section style={{ ...boxStyle, padding: 16, marginBottom: 12 }} aria-label="Bộ lọc báo cáo AI">
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-            gap: 12,
-            alignItems: 'end',
-          }}
-        >
-          <label style={labelStyle}>
-            Kỳ báo cáo
-            <select value={type} onChange={(e) => switchType(e.target.value as AiReportType)} style={{ ...inputStyle, marginTop: 6 }}>
-              {TYPES.map((t) => (
-                <option key={t.value} value={t.value}>{t.label}</option>
-              ))}
-            </select>
-          </label>
+      <div style={{ ...boxStyle, padding: '10px 12px', display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }} role="tablist" aria-label="Tab báo cáo AI">
+        {([{ v: 'period', l: '1. Nhập xuất tồn' }, { v: 'lowstock', l: '2. Gợi ý nhập kho (ngưỡng BA)' }, { v: 'reusable', l: '3. Gợi ý xuất kho (thu hồi)' }] as { v: MainTab; l: string }[]).map((t) => (
+          <button key={t.v} role="tab" aria-selected={tab === t.v} onClick={() => { setTab(t.v); setError(null); }}
+            style={{ ...buttonStyle, background: tab === t.v ? BLUE : '#fff', borderColor: tab === t.v ? BLUE : BORDER, color: tab === t.v ? '#fff' : BLUE }}>{t.l}</button>
+        ))}
+      </div>
 
-          {type === 'daily' && (
-            <label style={labelStyle}>
-              Ngày (YYYY-MM-DD)
-              <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setTo(e.target.value); }} style={{ ...inputStyle, marginTop: 6 }} />
+      <section style={{ ...boxStyle, padding: 16, marginBottom: 12 }} aria-label="Bộ lọc báo cáo AI">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, alignItems: 'end' }}>
+          {tab === 'period' && (
+            <label style={labelStyle}>Kỳ báo cáo
+              <select value={type} onChange={(e) => switchType(e.target.value as AiReportType)} style={{ ...inputStyle, marginTop: 6 }}>
+                {TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
+              </select>
             </label>
           )}
-
-          {type === 'weekly' && (
-            <>
-              <label style={labelStyle}>
-                Từ ngày
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-              <label style={labelStyle}>
-                Đến ngày
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-            </>
+          {tab === 'period' && type === 'monthly' && (
+            <label style={labelStyle}>Tháng
+              <input type="month" value={month} onChange={(e) => { setMonth(e.target.value); const r = monthRangeOf(e.target.value); if (r.from) { setFrom(r.from); setTo(r.to); } }} style={{ ...inputStyle, marginTop: 6 }} />
+            </label>
           )}
-
-          {type === 'monthly' && (
-            <>
-              <label style={labelStyle}>
-                Tháng
-                <input
-                  type="month"
-                  value={month}
-                  onChange={(e) => {
-                    setMonth(e.target.value);
-                    const r = monthRangeOf(e.target.value);
-                    if (r.from) { setFrom(r.from); setTo(r.to); }
-                  }}
-                  style={{ ...inputStyle, marginTop: 6 }}
-                />
-              </label>
-              <label style={labelStyle}>
-                Từ ngày
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-              <label style={labelStyle}>
-                Đến ngày
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-            </>
-          )}
-
-          {type === 'custom' && (
-            <>
-              <label style={labelStyle}>
-                Từ ngày (YYYY-MM-DD)
-                <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="2026-11-01" style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-              <label style={labelStyle}>
-                Đến ngày (YYYY-MM-DD)
-                <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="2026-11-30" style={{ ...inputStyle, marginTop: 6 }} />
-              </label>
-            </>
-          )}
-
-          <label style={labelStyle}>
-            Kho (ví dụ KCTY, để trống = tất cả)
+          <label style={labelStyle}>Từ ngày
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
+          </label>
+          <label style={labelStyle}>Đến ngày
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} />
+          </label>
+          <label style={labelStyle}>Kho (ví dụ KCTY)
             <input value={warehouseCode} onChange={(e) => setWarehouseCode(e.target.value)} placeholder="KCTY" style={{ ...inputStyle, marginTop: 6 }} />
           </label>
-          <label style={labelStyle}>
-            Mã vật tư (ví dụ LED-P3-01)
+          <label style={labelStyle}>Mã vật tư
             <input value={materialCode} onChange={(e) => setMaterialCode(e.target.value)} placeholder="LED-P3-01" style={{ ...inputStyle, marginTop: 6 }} />
           </label>
         </div>
-
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            marginTop: 15,
-            paddingTop: 12,
-            borderTop: `1px solid ${BORDER}`,
-          }}
-        >
-          <span style={{ color: MUTED, fontSize: 11 }}>
-            {result ? `Đang xem: ${appliedLabel} · Kỳ ${result.period.type}` : `Mặc định: ${defaultWeek.from} → ${defaultWeek.to} · Tất cả kho`}
-          </span>
-          <span style={{ color: MUTED, fontSize: 11 }}>
-            Cần quyền stock:view + outbound:view để đọc số liệu kỳ.
-          </span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 15, paddingTop: 12, borderTop: `1px solid ${BORDER}` }}>
+          <span style={{ color: MUTED, fontSize: 11 }}>{appliedLabel || `Mặc định: ${defaultWeek.from} → ${defaultWeek.to} · Tất cả kho`}</span>
+          <span style={{ color: MUTED, fontSize: 11 }}>{tab === 'lowstock' ? 'Công thức BA: Xuất TB/tháng = Tổng xuất / số tháng quan sát; Ngưỡng = MAX(1, CEIL(TB × tháng dự phòng)).' : 'Cần quyền stock:view + outbound:view để đọc số liệu kỳ.'}</span>
         </div>
-
-        {invalidPeriod && (
-          <p role="alert" style={{ color: '#b91c1c', fontSize: 12 }}>
-            Kỳ báo cáo chưa hợp lệ. Với tuỳ chỉnh, Từ ngày phải có, Đến ngày phải có và Từ ≤ Đến.
-          </p>
-        )}
+        {tab === 'period' && invalidPeriod && (<p role="alert" style={{ color: '#b91c1c', fontSize: 12 }}>Kỳ báo cáo chưa hợp lệ. Với tuỳ chỉnh, Từ ngày phải có, Đến ngày phải có và Từ ≤ Đến.</p>)}
       </section>
 
-      {error && (
-        <p role="alert" style={{ background: '#fff1f2', color: '#b91c1c', padding: 12, borderRadius: 7 }}>
-          {error}
-        </p>
-      )}
+      {error && (<p role="alert" style={{ background: '#fff1f2', color: '#b91c1c', padding: 12, borderRadius: 7 }}>{error}</p>)}
+      {loading && (<section role="status" style={{ ...boxStyle, padding: 28 }}>Đang tổng hợp số liệu kho thật và chờ Mela AI beta diễn giải…</section>)}
 
-      {loading && (
-        <section role="status" style={{ ...boxStyle, padding: 28 }}>
-          Đang tổng hợp số liệu kho thật và chờ Mela AI beta diễn giải…
-        </section>
-      )}
-
-      {!loading && result && result.refused && (
-        <section style={{ ...boxStyle, padding: 22 }}>
-          <strong>Diễn giải AI:</strong>
-          <p style={{ marginTop: 8 }}>{result.summary}</p>
-          <p className="ai-disclaimer" style={{ color: MUTED, fontSize: 12 }}>
-            Kỳ {result.period.from}..{result.period.to}. Không có bảng số liệu vì bị từ chối hoặc thiếu quyền.
-          </p>
-        </section>
-      )}
-
-      {!loading && result && !result.refused && (
+      {!loading && tab === 'period' && result && !result.refused && (
         <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: 12,
-              marginBottom: 12,
-            }}
-          >
-            {[
-              { label: 'Dòng (kho × mã)', value: stats.lines, color: BLUE },
-              { label: 'Tổng nhập kỳ', value: stats.inbound, color: '#d97706' },
-              { label: 'Tổng xuất kỳ', value: stats.outbound, color: '#15803d' },
-              { label: 'Dòng tồn cuối âm', value: stats.negative, color: stats.negative > 0 ? '#b91c1c' : '#64748b' },
-            ].map((item) => (
-              <div
-                key={item.label}
-                style={{
-                  ...boxStyle,
-                  padding: 16,
-                  borderLeft: `4px solid ${item.color}`,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
-              >
-                <span style={{ color: MUTED, fontSize: 12 }}>{item.label}</span>
-                <strong style={{ color: '#17385b', fontSize: 20 }}>{formatNumber(item.value)}</strong>
-              </div>
-            ))}
-          </div>
-
           <section style={{ ...boxStyle, padding: 16, marginBottom: 12 }} aria-label="Diễn giải AI">
             <strong style={{ fontSize: 14 }}>Diễn giải của Mela AI beta</strong>
             <p style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{result.summary}</p>
-            {result.highlights.length > 0 && (
-              <ul style={{ marginTop: 8, paddingLeft: 18 }}>
-                {result.highlights.map((h, i) => (
-                  <li key={i}>{h}</li>
-                ))}
-              </ul>
-            )}
-            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>
-              Kết quả do AI soạn, hãy đối chiếu số liệu bảng dưới. Kỳ {result.period.from}..{result.period.to} ({result.period.type}).
-            </p>
+            {result.highlights.length > 0 && (<ul style={{ marginTop: 8, paddingLeft: 18 }}>{result.highlights.map((h, i) => (<li key={i}>{h}</li>))}</ul>)}
+            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>Kết quả do AI soạn, hãy đối chiếu số liệu bảng dưới. Kỳ {result.period.from}..{result.period.to} ({result.period.type}).</p>
           </section>
-
           <section style={{ ...boxStyle, overflow: 'hidden' }} aria-label="Bảng số liệu AI">
-            <div
-              style={{
-                padding: '14px 15px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
-              <div>
-                <strong style={{ fontSize: 14 }}>
-                  {table ? table.title : 'Bảng nhập xuất tồn'}
-                </strong>
-                <div style={{ fontSize: 11, color: MUTED, marginTop: 5 }}>
-                  Tồn cuối = Tồn đầu + Nhập − Xuất · Lấy tối đa 20 dòng đầu từ backend
-                </div>
-              </div>
-              <input
-                type="search"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Tìm kho hoặc mã vật tư…"
-                aria-label="Tìm trong bảng AI"
-                style={{ ...inputStyle, maxWidth: 285 }}
-              />
+            <div style={{ padding: '14px 15px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div><strong style={{ fontSize: 14 }}>{periodTable ? periodTable.title : 'Bảng nhập xuất tồn'}</strong>
+                <div style={{ fontSize: 11, color: MUTED, marginTop: 5 }}>Tồn cuối = Tồn đầu + Nhập − Xuất · Tối đa 20 dòng đầu</div></div>
+              <input type="search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm kho hoặc mã vật tư…" aria-label="Tìm trong bảng AI" style={{ ...inputStyle, maxWidth: 285 }} />
             </div>
-
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    {(table ? table.columns : ['Kho', 'Mã VT', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối']).map((c) => (
-                      <th key={c} scope="col" style={thStyle}>{c.toUpperCase()}</th>
-                    ))}
-                  </tr>
-                </thead>
+                <thead><tr>{(periodTable ? periodTable.columns : ['Kho', 'Mã VT', 'Tồn đầu', 'Nhập', 'Xuất', 'Tồn cuối']).map((c) => (<th key={c} scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, color: '#597895', textAlign: 'left', fontSize: 11 }}>{c.toUpperCase()}</th>))}</tr></thead>
                 <tbody>
-                  {filteredRows.map((r, ri) => (
-                    <tr key={ri}>
-                      {r.map((cell, ci) => {
-                        const isNumCol = ci === idx.opening || ci === idx.inbound || ci === idx.outbound || ci === idx.closing;
-                        if (!isNumCol) return <td key={ci} style={ci === idx.code ? { ...tdStyle, fontWeight: 700 } : tdStyle}>{cell}</td>;
-                        const v = num(cell);
-                        return (
-                          <td
-                            key={ci}
-                            style={{
-                              ...numberCell(v),
-                              ...(ci === idx.closing ? { fontWeight: 700, color: v < 0 ? '#b91c1c' : BLUE } : {}),
-                            }}
-                          >
-                            {cell}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                  {(!table || filteredRows.length === 0) && (
-                    <tr>
-                      <td colSpan={6} style={{ padding: 35, textAlign: 'center', color: MUTED }}>
-                        Đã kiểm tra số liệu kho thật nhưng kỳ này chưa có số liệu phù hợp. Thử nới kỳ, bỏ lọc kho/mã.
-                      </td>
-                    </tr>
-                  )}
+                  {filteredRows.map((r, ri) => (<tr key={ri}>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: '#355575', fontSize: 12 }}>{cell}</td>))}</tr>))}
+                  {(!periodTable || filteredRows.length === 0) && (<tr><td colSpan={6} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra số liệu kho thật nhưng kỳ này chưa có số liệu phù hợp. Thử nới kỳ, bỏ lọc kho/mã.</td></tr>)}
                 </tbody>
               </table>
             </div>
-
-            <footer style={{ padding: '13px 15px', borderTop: `1px solid ${BORDER}`, color: MUTED, fontSize: 11 }}>
-              {filteredRows.length}/{table ? table.rows.length : 0} dòng hiển thị
-              {' · '}
-              Kỳ {result.period.from}..{result.period.to}
-            </footer>
+            <footer style={{ padding: '13px 15px', borderTop: `1px solid ${BORDER}`, color: MUTED, fontSize: 11 }}>{filteredRows.length}/{periodTable ? periodTable.rows.length : 0} dòng hiển thị · Kỳ {result.period.from}..{result.period.to}</footer>
           </section>
         </>
       )}
 
-      {!loading && !result && !error && (
+      {!loading && tab === 'lowstock' && low && !low.refused && (
+        <>
+          <section style={{ ...boxStyle, padding: 16, marginBottom: 12 }}>
+            <strong style={{ fontSize: 14 }}>Gợi ý nhập kho theo ngưỡng BA (A–H)</strong>
+            <p style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{low.summary}</p>
+            {low.highlights.length > 0 && (<ul style={{ marginTop: 8, paddingLeft: 18 }}>{low.highlights.map((h, i) => (<li key={i}>{h}</li>))}</ul>)}
+            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>Nguồn: backend tính từ inventories / inventory_transactions · {appliedLabel} · Tình trạng: HẾT HÀNG / Dưới ngưỡng / Sắp chạm ngưỡng / An toàn / F-Không xuất / H-Thu hồi.</p>
+          </section>
+          <section style={{ ...boxStyle, overflow: 'hidden' }}>
+            <div style={{ padding: '14px 15px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div><strong style={{ fontSize: 14 }}>{lowTable ? lowTable.title : 'Bảng cảnh báo tồn thấp'}</strong>
+                <div style={{ fontSize: 11, color: MUTED, marginTop: 5 }}>Đỏ = Dưới ngưỡng / HẾT HÀNG cần nhập · Vàng = Sắp chạm ngưỡng cần theo dõi</div></div>
+              <input type="search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm kho hoặc mã vật tư…" style={{ ...inputStyle, maxWidth: 285 }} />
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', minWidth: 1000, borderCollapse: 'collapse' }}>
+                <thead><tr>{(lowTable ? lowTable.columns : ['Kho', 'Mã VT', 'Tồn', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng']).map((c) => (<th key={c} scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, color: '#597895', textAlign: 'left', fontSize: 11 }}>{c.toUpperCase()}</th>))}</tr></thead>
+                <tbody>
+                  {filteredRows.map((r, ri) => {
+                    const st = r[r.length - 1] ?? '';
+                    const bg = st.includes('Dưới ngưỡng') || st.includes('HẾT') ? '#fef2f2' : st.includes('Sắp chạm') ? '#fffbeb' : undefined;
+                    return (<tr key={ri} style={bg ? { background: bg } : undefined}>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: ci === r.length - 1 && (st.includes('Dưới') || st.includes('HẾT')) ? '#b91c1c' : '#355575', fontSize: 12, fontWeight: ci === r.length - 1 ? 700 : 400 }}>{cell}</td>))}</tr>);
+                  })}
+                  {(!lowTable || filteredRows.length === 0) && (<tr><td colSpan={8} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra kho thật: không có mã dưới ngưỡng trong kỳ này.</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {!loading && tab === 'reusable' && reuse && !reuse.refused && (
+        <>
+          <section style={{ ...boxStyle, padding: 16, marginBottom: 12 }}>
+            <strong style={{ fontSize: 14 }}>Gợi ý xuất kho: vật tư thu hồi tái sử dụng</strong>
+            <p style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{reuse.summary}</p>
+            {reuse.highlights.length > 0 && (<ul style={{ marginTop: 8, paddingLeft: 18 }}>{reuse.highlights.map((h, i) => (<li key={i}>{h}</li>))}</ul>)}
+            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>AI không tự tạo phiếu xuất. Tick chọn mã rồi mang sang phiếu xuất nháp. Đã chọn {picked.size} mã{picked.size > 0 ? `: ${[...picked].join(', ')}` : ''}.</p>
+          </section>
+          <section style={{ ...boxStyle, overflow: 'hidden', marginBottom: 12 }}>
+            <div style={{ padding: '14px 15px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div><strong style={{ fontSize: 14 }}>{reuseTable ? reuseTable.title : 'Bảng thu hồi tái sử dụng'}</strong>
+                <div style={{ fontSize: 11, color: MUTED, marginTop: 5 }}>Chỉ hiện kho thu hồi còn tồn &gt; 0, ưu tiên đã đạt QC</div></div>
+              <input type="search" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm mã thu hồi…" style={{ ...inputStyle, maxWidth: 285 }} />
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse' }}>
+                <thead><tr><th scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, fontSize: 11 }}>CHỌN</th>{(reuseTable ? reuseTable.columns : ['Kho', 'Mã VT', 'Tên', 'SL', 'Tình trạng', 'Ghi chú']).map((c) => (<th key={c} scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, color: '#597895', textAlign: 'left', fontSize: 11 }}>{c.toUpperCase()}</th>))}</tr></thead>
+                <tbody>
+                  {filteredRows.map((r, ri) => {
+                    const code = r[1] ?? r[0] ?? String(ri);
+                    return (<tr key={ri}><td style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', textAlign: 'center' }}><input type="checkbox" checked={picked.has(code)} onChange={() => togglePick(code)} aria-label={`Chọn ${code}`} /></td>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: '#355575', fontSize: 12 }}>{cell}</td>))}</tr>);
+                  })}
+                  {(!reuseTable || filteredRows.length === 0) && (<tr><td colSpan={7} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra kho thu hồi thật: hiện chưa có vật tư đủ điều kiện tái sử dụng.</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section style={{ ...boxStyle, padding: 16 }}>
+            <strong style={{ fontSize: 14 }}>Nhật ký hoạt động tạo lệnh (audit-log thật)</strong>
+            <p style={{ color: MUTED, fontSize: 12 }}>Hiện {audits.length} dòng gần nhất từ bảng audit_logs (thay mock cũ). Nguồn: tool search_audit.</p>
+            {audits.length > 0 ? (
+              <ul style={{ paddingLeft: 18, fontSize: 12 }}>{audits.slice(0, 10).map((a) => (<li key={a.id}>{a.createdAt} · {a.action} · {a.entity ?? ''} {a.entityId ?? ''}</li>))}</ul>
+            ) : (<p style={{ color: MUTED, fontSize: 12 }}>Chưa có nhật ký. Khi phiếu nhập/xuất được duyệt, backend cần ghi vào audit_logs để Mela tra cứu được ai đã tạo lệnh nào.</p>)}
+          </section>
+        </>
+      )}
+
+      {!loading && !result && !low && !reuse && !error && (
         <section style={{ ...boxStyle, padding: 22, color: MUTED }}>
-          Chọn kỳ, kho, mã vật tư rồi bấm <b>Tổng hợp báo cáo</b>. Hệ thống sẽ đọc số liệu kho thật trước, sau đó Mela AI beta mới diễn giải.
+          Chọn tab, kỳ, kho, mã vật tư rồi bấm <b>Tổng hợp</b>. Hệ thống đọc số liệu kho thật trước, sau đó Mela AI beta mới diễn giải. Công thức ngưỡng giữ đúng file BA: {fmtN(8.77)} tháng quan sát.
         </section>
       )}
     </main>

@@ -7,7 +7,7 @@ import { AiSettingsService } from '../settings/ai-settings.service';
 import { AiUsageService } from '../usage/ai-usage.service';
 import { AiKnowledgeService } from '../knowledge/knowledge.service';
 import { AI_CONFIG_PERMISSION, AI_USAGE_VIEW_PERMISSION, AI_USE_PERMISSION } from '../ai-config-permission';
-import { ChatDto, CreateAiReportDto, UpdateSettingsDto } from './ai.dto';
+import { ChatDto, CreateAiReportDto, UpdateSettingsDto, AiLowStockDto, AiReusableDto, AiAuditSearchDto } from './ai.dto';
 
 @ApiTags('ai')
 @ApiBearerAuth()
@@ -69,6 +69,58 @@ export class AiAssistantController {
       refused: result.refused,
       refusalGroup: result.refusalGroup ?? null,
       usage: result.usage ?? null,
+    };
+  }
+
+  @Post('reports/low-stock')
+  @RequirePermissions(AI_USE_PERMISSION)
+  @ApiOperation({ summary: 'Gợi ý nhập kho: cảnh báo tồn thấp theo ngưỡng BA A-H (GĐ4)' })
+  async lowStock(@Body() dto: AiLowStockDto, @CurrentUser() user: AuthUser) {
+    const result = await this.orchestrator.lowStock(
+      { id: user.id, permissions: user.permissions ?? [] },
+      { from: dto.from, to: dto.to, warehouseCode: dto.warehouseCode, materialCode: dto.materialCode },
+    );
+    return {
+      summary: result.summary,
+      tables: result.tables ?? [],
+      highlights: result.highlights ?? [],
+      period: result.period,
+      monthsObserved: result.monthsObserved,
+      refused: result.refused,
+      refusalGroup: result.refusalGroup ?? null,
+    };
+  }
+
+  @Post('reports/reusable')
+  @RequirePermissions(AI_USE_PERMISSION)
+  @ApiOperation({ summary: 'Gợi ý xuất kho: vật tư thu hồi tái sử dụng (GĐ4)' })
+  async reusable(@Body() dto: AiReusableDto, @CurrentUser() user: AuthUser) {
+    const result = await this.orchestrator.reusable(
+      { id: user.id, permissions: user.permissions ?? [] },
+      { warehouseCode: dto.warehouseCode, materialCode: dto.materialCode },
+    );
+    return {
+      summary: result.summary,
+      tables: result.tables ?? [],
+      highlights: result.highlights ?? [],
+      refused: result.refused,
+      refusalGroup: result.refusalGroup ?? null,
+    };
+  }
+
+  @Post('audit/search')
+  @RequirePermissions(AI_USE_PERMISSION)
+  @ApiOperation({ summary: 'Tra cứu nhật ký hoạt động lệnh nhập/xuất (GĐ4)' })
+  async auditSearch(@Body() dto: AiAuditSearchDto, @CurrentUser() user: AuthUser) {
+    const result = await this.orchestrator.auditSearch(
+      { id: user.id, permissions: user.permissions ?? [] },
+      { action: dto.action, entity: dto.entity, entityId: dto.entityId },
+    );
+    return {
+      tables: result.tables ?? [],
+      items: result.items ?? [],
+      refused: result.refused,
+      refusalGroup: result.refusalGroup ?? null,
     };
   }
 

@@ -6,7 +6,10 @@ export type DataToolName =
   | 'get_issued_by_project'
   | 'list_recent_transactions'
   | 'list_stocktake_differences'
-  | 'get_period_summary';
+  | 'get_period_summary'
+  | 'get_low_stock_alerts'
+  | 'list_reusable_recovered'
+  | 'search_audit';
 
 export interface PlannedTool {
   tool: DataToolName;
@@ -77,6 +80,9 @@ export function planDataTools(
   const wantsProject = hasAny(normalized, ['cong trinh', 'du an', 'da cap', 'da xuat cho']);
   const wantsJournal = hasAny(normalized, ['nhat ky', 'giao dich gan day', 'giao dich moi', 'bien dong gan day']);
   const wantsDiff = hasAny(normalized, ['chenh lech', 'kiem ke', 'thua thieu']);
+  const wantsLowStock = hasAny(normalized, ['duoi nguong', 'sap cham nguong', 'het hang', 'can nhap', 'goi y nhap', 'canh bao ton', 'nguong canh bao']);
+  const wantsReusable = hasAny(normalized, ['thu hoi', 'tai su dung', 'goi y xuat', 'vat tu thu hoi']);
+  const wantsAudit = hasAny(normalized, ['nhat ky hoat dong', 'da tao lenh', 'lich su tao phieu', 'audit']);
   const wantsSummary = hasAny(normalized, ['bao cao', 'tong nhap', 'tong xuat', 'nhap xuat ton', 'tom tat bao cao', 'bao cao dang xem']);
 
   const firstCode = codes[0];
@@ -115,6 +121,17 @@ export function planDataTools(
       return plans;
     }
   }
+  if (wantsAudit) {
+    plans.push({
+      tool: 'search_audit',
+      args: {
+        ...(firstCode ? { entityId: firstCode.toUpperCase() } : {}),
+        limit: 20,
+      },
+      reason: 'Hoi nhat ky hoat dong tao lenh',
+    });
+    return plans;
+  }
   if (wantsJournal) {
     plans.push({
       tool: 'list_recent_transactions',
@@ -137,6 +154,42 @@ export function planDataTools(
         limit: 20,
       },
       reason: 'Hoi chenh lech kiem ke',
+    });
+    return plans;
+  }
+  if (wantsLowStock) {
+    plans.push({
+      tool: 'get_low_stock_alerts',
+      args: {
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+        ...(warehouseHint ? { warehouseCode: warehouseHint } : {}),
+        ...(materialHint ?? firstCode ? { materialCode: (materialHint ?? firstCode ?? '').toUpperCase() } : {}),
+      },
+      reason: 'Hoi goi y nhap kho duoi nguong BA',
+    });
+    return plans;
+  }
+  if (wantsReusable) {
+    plans.push({
+      tool: 'list_reusable_recovered',
+      args: {
+        ...(warehouseHint ? { warehouseCode: warehouseHint } : {}),
+        ...(materialHint ?? firstCode ? { materialCode: (materialHint ?? firstCode ?? '').toUpperCase() } : {}),
+        limit: 50,
+      },
+      reason: 'Hoi vat tu thu hoi tai su dung',
+    });
+    return plans;
+  }
+  if (wantsAudit) {
+    plans.push({
+      tool: 'search_audit',
+      args: {
+        ...(firstCode ? { entityId: firstCode.toUpperCase() } : {}),
+        limit: 20,
+      },
+      reason: 'Hoi nhat ky hoat dong tao lenh',
     });
     return plans;
   }

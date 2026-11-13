@@ -3,12 +3,18 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../common/prisma.service';
 import type {
   AiInventoryPort,
+  AuditSearchParams,
+  AuditSearchResult,
   IssuedByProjectParams,
   IssuedByProjectResult,
+  LowStockAlertParams,
+  LowStockAlertResult,
   PeriodSummaryParams,
   PeriodSummaryResult,
   RecentTransactionsParams,
   RecentTransactionsResult,
+  ReusableRecoveredParams,
+  ReusableRecoveredResult,
   StockBalanceParams,
   StockBalanceResult,
   StockCardParams,
@@ -343,7 +349,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       from: params.from ?? null,
       to,
       asOf: to,
-      groups: [...groups.values()].slice(0, 100).map((g) => ({
+      groups: [...groups.values()].slice(0, 100).map((g: { materialCode: string; materialName: string; warehouseCode: string; opening: Prisma.Decimal; inbound: Prisma.Decimal; outbound: Prisma.Decimal }) => ({
         materialCode: g.materialCode,
         materialName: g.materialName,
         warehouseCode: g.warehouseCode,
@@ -351,6 +357,158 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         inbound: g.inbound.toFixed(3),
         outbound: g.outbound.toFixed(3),
         closing: g.opening.plus(g.inbound).minus(g.outbound).toFixed(3),
+      })),
+    };
+  }
+
+  async getLowStockAlerts(params: LowStockAlertParams): Promise<LowStockAlertResult> {
+    const to = params.to ?? todayVn();
+    const summary = await this.getPeriodSummary({
+      from: params.from,
+      to,
+      warehouseCode: params.warehouseCode,
+      materialCode: params.materialCode,
+    });
+    let monthsObserved = 8.77;
+    if (summary.from && summary.to) {
+      const ms = new Date(`${summary.to}T00:00:00+07:00`).getTime() - new Date(`${summary.from}T00:00:00+07:00`).getTime();
+      if (Number.isFinite(ms) && ms > 0) monthsObserved = Math.max(1, ms / 86400000 / 30.44);
+    }
+    const codes = [...new Set(summary.groups.map((g) => g.materialCode))];
+    const [thresholds, materials, warehouses] = await Promise.all([
+      codes.length
+        ? (this.prisma as any).materialThreshold.findMany({ where: { materialCode: { in: codes } } }).catch(() => [])
+        : [],
+      codes.length
+        ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true } }).catch(() => [])
+        : [],
+      (this.prisma as any).warehouse.findMany({ select: { warehouseCode: true, warehouseType: true } }).catch(() => []),
+    ]);
+    const thMap = new Map((thresholds as any[]).map((t: any) => [t.materialCode ?? t.material_code, t]));
+    const unitMap = new Map((materials as any[]).map((m: any) => [m.code, m.unit ?? '']));
+    const typeMap = new Map((warehouses as any[]).map((w: any) => [w.warehouseCode ?? w.warehouse_code, w.warehouseType ?? w.warehouse_type ?? '']));
+    const items = summary.groups.slice(0, 100).map((g) => {
+      const outbound = Number.parseFloat(g.outbound) || 0;
+      const closing = Number.parseFloat(g.closing) || 0;
+      const avg = outbound / monthsObserved;
+      const wtype = String(typeMap.get(g.warehouseCode) ?? '').toUpperCase();
+      const isRecovered = wtype.includes('RETURN') || wtype.includes('THU') || wtype.includes('RECOV');
+      let groupCode = 'F';
+      let safety = 0;
+      if (isRecovered) { groupCode = 'H'; safety = 0; }
+      else if (!summary.from || !(outbound > 0) && outbound === 0) { groupCode = 'F'; safety = 0; }
+      else if (avg >= 500) { groupCode = 'A'; safety = 1; }
+      else if (avg >= 50) { groupCode = 'B'; safety = 1; }
+      else if (avg >= 5) { groupCode = 'C'; safety = 1.5; }
+      else if (avg >= 0.5) { groupCode = 'D'; safety = 2; }
+      else if (avg > 0) { groupCode = 'E'; safety = 3; }
+      const th = thMap.get(g.materialCode) as any;
+      const manualRaw = th?.manualThreshold ?? th?.manual_threshold;
+      if (th?.groupCode || th?.group_code) groupCode = String(th.groupCode ?? th.group_code);
+      if (th?.safetyMonths ?? th?.safety_months) safety = Number(th.safetyMonths ?? th.safety_months) || safety;
+      let threshold = groupCode === 'F' || groupCode === 'G' || groupCode === 'H' ? 0 : Math.max(1, Math.ceil(avg * safety));
+      if (manualRaw !== null && manualRaw !== undefined) threshold = Number(manualRaw) || 0;
+      const shortage = Math.max(0, threshold - closing);
+      let status = 'An toàn';
+      if (closing <= 0) status = 'HẾT HÀNG';
+      else if (groupCode === 'F') status = 'F-Không xuất';
+      else if (groupCode === 'G') status = 'G-Thiếu DL';
+      else if (groupCode === 'H') status = 'H-Thu hồi';
+      else if (closing < threshold) status = 'Dưới ngưỡng';
+      else if (closing < threshold * 1.5) status = 'Sắp chạm ngưỡng';
+      return {
+        materialCode: g.materialCode,
+        materialName: g.materialName,
+        warehouseCode: g.warehouseCode,
+        unit: unitMap.get(g.materialCode) ?? '',
+        closing: g.closing,
+        avgOutboundPerMonth: avg.toFixed(3),
+        groupCode,
+        safetyMonths: String(safety),
+        threshold: String(threshold),
+        shortage: String(shortage),
+        status,
+      };
+    });
+    return { from: summary.from, to, asOf: to, monthsObserved: String(Number(monthsObserved.toFixed(2))), items };
+  }
+
+  async listReusableRecovered(params: ReusableRecoveredParams): Promise<ReusableRecoveredResult> {
+    const limit = Math.min(100, Math.max(1, params.limit ?? 50));
+    const where: any = { closingStock: { gt: 0 } };
+    if (params.materialCode) where.materialCode = params.materialCode;
+    if (params.warehouseCode) {
+      const w = await (this.prisma as any).warehouse.findFirst({
+        where: { OR: [{ id: params.warehouseCode }, { warehouseCode: params.warehouseCode }] },
+        select: { id: true },
+      }).catch(() => null);
+      if (w) where.warehouseId = w.id;
+    }
+    const rows = await (this.prisma as any).inventory.findMany({
+      where,
+      take: limit * 2,
+      include: {
+        material: { select: { code: true, name: true } },
+        warehouse: { select: { warehouseCode: true, warehouseType: true } },
+      },
+      orderBy: { closingStock: 'desc' },
+    }).catch(() => []);
+    const filtered = (rows as any[]).filter((r: any) => {
+      const t = String(r.warehouse?.warehouseType ?? '').toUpperCase();
+      return t.includes('RETURN') || t.includes('THU') || t.includes('RECOV') || t.includes('RECOVER');
+    });
+    const useRows = (filtered.length ? filtered : (rows as any[]).filter((r: any) => !params.warehouseCode)).slice(0, limit);
+    const details = useRows.length
+      ? await (this.prisma as any).materialReturnDetail.findMany({
+        where: { materialCode: { in: [...new Set(useRows.map((r: any) => r.materialCode))] } },
+        select: { materialCode: true, materialCondition: true, note: true },
+        take: limit * 3,
+      }).catch(() => [])
+      : [];
+    const condMap = new Map<string, any>();
+    for (const d of details as any[]) {
+      const c = String(d.materialCondition ?? d.material_condition ?? '');
+      if (c === 'TOT' || c === 'TAI_SU_DUNG' || c === 'GOOD') condMap.set(d.materialCode ?? d.material_code, d);
+    }
+    return {
+      total: useRows.length,
+      asOf: todayVn(),
+      items: useRows.map((r: any) => {
+        const d = condMap.get(r.materialCode);
+        return {
+          materialCode: r.materialCode,
+          materialName: r.material?.name ?? r.materialCode,
+          warehouseCode: r.warehouse?.warehouseCode ?? '',
+          quantity: new Prisma.Decimal(r.closingStock ?? 0).toFixed(3),
+          condition: d ? String(d.materialCondition ?? d.material_condition) : 'CHUA_QC',
+          note: d ? String(d.note ?? '') : '',
+        };
+      }),
+    };
+  }
+
+  async searchAudit(params: AuditSearchParams): Promise<AuditSearchResult> {
+    const limit = Math.min(50, Math.max(1, params.limit ?? 20));
+    const where: any = {};
+    if (params.action) where.action = params.action;
+    if (params.entity) where.entity = params.entity;
+    if (params.entityId) where.entityId = params.entityId;
+    let rows: any[] = [];
+    try {
+      rows = await (this.prisma as any).auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit });
+    } catch {
+      rows = [];
+    }
+    return {
+      total: rows.length,
+      asOf: todayVn(),
+      items: rows.map((r: any) => ({
+        id: String(r.id),
+        actorId: r.actorId ?? r.actor_id ?? null,
+        action: String(r.action),
+        entity: r.entity ?? null,
+        entityId: r.entityId ?? r.entity_id ?? null,
+        createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? ''),
       })),
     };
   }

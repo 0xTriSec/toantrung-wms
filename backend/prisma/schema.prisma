@@ -529,3 +529,31 @@ model AiSettingAudit {
   @@index([createdAt], map: "idx_ai_setting_audits_created")
   @@map("ai_setting_audits")
 }
+
+// GĐ4: ngưỡng cảnh báo nhập kho theo BA (file Nguong_canh_bao_nhap_kho.xlsx).
+// Chỉ thêm bảng mới, không sửa bảng kho hiện có.
+model MaterialThreshold {
+  materialCode    String   @id @map("material_code") @db.VarChar(50)
+  groupCode       String?  @map("group_code") @db.VarChar(5)
+  safetyMonths    Decimal? @map("safety_months") @db.Decimal(18, 3)
+  manualThreshold Decimal? @map("manual_threshold") @db.Decimal(18, 3)
+  updatedBy       String?  @map("updated_by")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("material_thresholds")
+}
+
+// GĐ4: nhật ký hoạt động thật thay mock AuditLog.tsx (inbound/outbound/ai).
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?  @map("actor_id")
+  action    String   @db.VarChar(50)
+  entity    String?  @db.VarChar(50)
+  entityId  String?  @map("entity_id") @db.VarChar(100)
+  detail    Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([action, createdAt], map: "idx_audit_logs_action_created")
+  @@index([entity, entityId], map: "idx_audit_logs_entity")
+  @@map("audit_logs")
+}

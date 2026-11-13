@@ -71,6 +71,66 @@ export class CreateAiReportDto {
   materialCode?: string;
 }
 
+export class AiLowStockDto {
+  @ApiPropertyOptional({ example: '2026-01-01' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-13' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  to?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  warehouseCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  materialCode?: string;
+}
+
+export class AiReusableDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  warehouseCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  materialCode?: string;
+}
+
+export class AiAuditSearchDto {
+  @ApiPropertyOptional({ example: 'outbound:create' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  action?: string;
+
+  @ApiPropertyOptional({ example: 'goods_issue_note' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  entity?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  entityId?: string;
+}
+
 export class ChatDto {
   @ApiProperty({ example: 'Module P2.5 co nhung kich thuoc nao?' })
   @IsString()

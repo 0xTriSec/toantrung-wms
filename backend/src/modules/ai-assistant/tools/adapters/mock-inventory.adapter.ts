@@ -1,10 +1,16 @@
 import type {
   AiInventoryPort,
+  AuditSearchParams,
+  AuditSearchResult,
   IssuedByProjectParams,
   IssuedByProjectResult,
+  LowStockAlertParams,
+  LowStockAlertResult,
   PeriodSummaryParams,
   PeriodSummaryResult,
   RecentTransactionsResult,
+  ReusableRecoveredParams,
+  ReusableRecoveredResult,
   StockBalanceResult,
   StockCardParams,
   StockCardResult,
@@ -33,5 +39,14 @@ export class MockInventoryAdapter implements AiInventoryPort {
   }
   async getPeriodSummary(p: PeriodSummaryParams): Promise<PeriodSummaryResult> {
     return { from: p.from ?? null, to: p.to ?? '', asOf: new Date().toISOString(), groups: [] };
+  }
+  async getLowStockAlerts(p: LowStockAlertParams): Promise<LowStockAlertResult> {
+    return { from: p.from ?? null, to: p.to ?? '', asOf: new Date().toISOString(), monthsObserved: '8.77', items: [] };
+  }
+  async listReusableRecovered(): Promise<ReusableRecoveredResult> {
+    return { total: 0, asOf: new Date().toISOString(), items: [] };
+  }
+  async searchAudit(): Promise<AuditSearchResult> {
+    return { total: 0, asOf: new Date().toISOString(), items: [] };
   }
 }

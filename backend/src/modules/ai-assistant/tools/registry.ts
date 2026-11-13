@@ -48,6 +48,24 @@ export const GET_PERIOD_SUMMARY_TOOL: ToolDefinition = {
   permissions: ['stock:view', 'outbound:view'],
 };
 
+export const GET_LOW_STOCK_ALERTS_TOOL: ToolDefinition = {
+  name: 'get_low_stock_alerts',
+  description: 'Cảnh báo tồn thấp theo ngưỡng BA A-H (stock:view)',
+  permissions: ['stock:view'],
+};
+
+export const LIST_REUSABLE_RECOVERED_TOOL: ToolDefinition = {
+  name: 'list_reusable_recovered',
+  description: 'Vật tư thu hồi đủ điều kiện tái sử dụng (stock:view)',
+  permissions: ['stock:view'],
+};
+
+export const SEARCH_AUDIT_TOOL: ToolDefinition = {
+  name: 'search_audit',
+  description: 'Tra cứu nhật ký hoạt động lệnh nhập/xuất (history:view)',
+  permissions: ['history:view'],
+};
+
 export const TOOL_REGISTRY: ToolDefinition[] = [
   SEARCH_KNOWLEDGE_TOOL,
   GET_STOCK_BALANCE_TOOL,
@@ -56,4 +74,7 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   LIST_RECENT_TRANSACTIONS_TOOL,
   LIST_STOCKTAKE_DIFFS_TOOL,
   GET_PERIOD_SUMMARY_TOOL,
+  GET_LOW_STOCK_ALERTS_TOOL,
+  LIST_REUSABLE_RECOVERED_TOOL,
+  SEARCH_AUDIT_TOOL,
 ];
