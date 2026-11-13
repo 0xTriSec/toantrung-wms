@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
+import { Modal, message } from "antd";
 
 import ProjectList, {
   demoProjects,
@@ -11,7 +12,8 @@ import ProjectDetail, {
   type ProjectRecovery,
 } from "./ProjectDetail";
 
-import ProjectTrace from "./ProjectTrace";
+import ProjectFormModal from "./ProjectFormModal";
+import { deleteProject, getProjects, saveProject } from "./projectStorage";
 
 import { demoOutboundVouchers, type OutboundVoucher, type OutboundReturnRecord } from "./projectSiteOutboundMock";
 
@@ -25,12 +27,10 @@ interface ProjectManagementProps {
   onRetry?: () => void;
 }
 
-type PageMode = "LIST" | "DETAIL" | "TRACE";
+type PageMode = "LIST" | "DETAIL";
 
 const VOUCHER_KEY = "toantrung_wms_outbound_demo_v1";
 const RETURN_KEY = "toantrung_wms_returns_demo_v1";
-
-const BLUE = "#0756a6";
 
 // DỮ LIỆU THU HỒI DEMO
 // Chỉ dùng kiểm thử giao diện khi chưa kết nối API.
@@ -86,7 +86,7 @@ function readDemoArray<T>(
 }
 
 export default function ProjectManagement({
-  projects = demoProjects,
+  projects,
   vouchers,
   returns,
   recoveries = demoRecoveries,
@@ -94,13 +94,15 @@ export default function ProjectManagement({
   error = null,
   onRetry,
 }: ProjectManagementProps) {
+  const [msg, messageContext] = message.useMessage();
+  const [localProjects, setLocalProjects] = useState<ProjectSite[]>(() => {
+    if (projects !== undefined) return projects;
+    try { return getProjects(); } catch { return demoProjects; }
+  });
+  const [editingProject, setEditingProject] = useState<ProjectSite | null>();
+  const activeProjects = projects ?? localProjects;
   // Màn hình hiện tại.
   const [mode, setMode] = useState<PageMode>("LIST");
-
-  // Ghi nhớ màn hình trước khi mở chi tiết.
-  const [previousMode, setPreviousMode] = useState<
-    "LIST" | "TRACE"
-  >("LIST");
 
   // Công trình được chọn.
   const [selectedProjectId, setSelectedProjectId] =
@@ -149,6 +151,9 @@ export default function ProjectManagement({
 
   useEffect(() => {
     const handleFocus = () => {
+      if (projects === undefined) {
+        try { setLocalProjects(getProjects()); } catch { /* Giữ dữ liệu đang hiển thị nếu bộ nhớ lỗi. */ }
+      }
       if (vouchers === undefined) {
         setDemoVouchers(
           readDemoArray<OutboundVoucher>(
@@ -173,7 +178,7 @@ export default function ProjectManagement({
     return () => {
       window.removeEventListener("focus", handleFocus);
     };
-  }, [vouchers, returns]);
+  }, [projects, vouchers, returns]);
 
   // Ưu tiên dữ liệu API do component cha truyền vào.
   const activeVouchers = vouchers ?? demoVouchers;
@@ -183,7 +188,7 @@ export default function ProjectManagement({
   // thay vì danh sách thu hồi demo.
   const activeRecoveries = recoveries;
 
-  const selectedProject = projects.find(
+  const selectedProject = activeProjects.find(
     (project) => project.id === selectedProjectId
   );
 
@@ -194,21 +199,9 @@ export default function ProjectManagement({
     setMode("LIST");
   };
 
-  // Mở truy vết vật tư.
-  const handleOpenTrace = () => {
-    refreshDemoData();
-    setSelectedProjectId(null);
-    setMode("TRACE");
-  };
-
   // Mở chi tiết công trình.
   const handleViewDetail = (project: ProjectSite) => {
     refreshDemoData();
-
-    setPreviousMode(
-      mode === "TRACE" ? "TRACE" : "LIST"
-    );
-
     setSelectedProjectId(project.id);
     setMode("DETAIL");
   };
@@ -217,19 +210,44 @@ export default function ProjectManagement({
   const handleBackFromDetail = () => {
     refreshDemoData();
     setSelectedProjectId(null);
-    setMode(previousMode);
+    setMode("LIST");
   };
 
-  const menu = [
-    {
-      key: "LIST" as const,
-      label: "Danh mục công trình",
-    },
-    {
-      key: "TRACE" as const,
-      label: "Truy vết vật tư",
-    },
-  ];
+  const handleSaveProject = (value: ProjectSite) => {
+    try {
+      const next = saveProject(value, editingProject?.id);
+      setLocalProjects(next);
+      setEditingProject(undefined);
+      msg.success(editingProject ? "Đã cập nhật công trình" : "Đã thêm công trình");
+    } catch (saveError) {
+      msg.error(saveError instanceof Error ? saveError.message : "Không lưu được công trình");
+    }
+  };
+
+  const handleDeleteProject = (project: ProjectSite) => {
+    const hasReference = activeVouchers.some((item) => item.projectCode === project.code)
+      || activeReturns.some((item) => item.projectCode === project.code)
+      || activeRecoveries.some((item) => item.projectCode === project.code);
+    if (hasReference) {
+      msg.warning("Không thể xóa công trình đã có phiếu xuất, trả lại hoặc thu hồi. Hãy chuyển trạng thái sang Đã hủy.");
+      return;
+    }
+    Modal.confirm({
+      title: "Xóa công trình?",
+      content: `Công trình ${project.code} sẽ bị xóa khỏi danh mục.`,
+      okText: "Xóa",
+      okButtonProps: { danger: true },
+      cancelText: "Không",
+      onOk: () => {
+        try {
+          setLocalProjects(deleteProject(project.id));
+          msg.success("Đã xóa công trình");
+        } catch (deleteError) {
+          msg.error(deleteError instanceof Error ? deleteError.message : "Không xóa được công trình");
+        }
+      },
+    });
+  };
 
   return (
     <div
@@ -239,69 +257,18 @@ export default function ProjectManagement({
         fontFamily: "Arial, sans-serif",
       }}
     >
-      {/* MENU NỘI BỘ CÔNG TRÌNH */}
-      <nav
-        aria-label="Điều hướng công trình"
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 10,
-          padding: "16px 20px 0",
-        }}
-      >
-        {menu.map((item) => {
-          const active =
-            mode === item.key ||
-            (mode === "DETAIL" &&
-              previousMode === item.key);
-
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={
-                item.key === "LIST"
-                  ? handleOpenList
-                  : handleOpenTrace
-              }
-              style={{
-                ...navButton,
-                background: active ? BLUE : "#fff",
-                borderColor: active
-                  ? BLUE
-                  : "#dbe5ef",
-                color: active ? "#fff" : "#294869",
-              }}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
-
+      {messageContext}
       {/* YÊU CẦU 1: DANH SÁCH CÔNG TRÌNH */}
       {mode === "LIST" && (
         <ProjectList
-          projects={projects}
+          projects={activeProjects}
           loading={loading}
           error={error}
           onRetry={onRetry}
           onViewDetail={handleViewDetail}
-        />
-      )}
-
-      {/* YÊU CẦU 6: TRUY VẾT VẬT TƯ */}
-      {mode === "TRACE" && (
-        <ProjectTrace
-          projects={projects}
-          vouchers={activeVouchers}
-          returns={activeReturns}
-          recoveries={activeRecoveries}
-          loading={loading}
-          error={error}
-          onRetry={onRetry}
-          onBack={handleOpenList}
-          onViewProject={handleViewDetail}
+          onAddProject={projects === undefined ? () => setEditingProject(null) : undefined}
+          onEditProject={projects === undefined ? (project) => setEditingProject(project) : undefined}
+          onDeleteProject={projects === undefined ? handleDeleteProject : undefined}
         />
       )}
 
@@ -347,6 +314,13 @@ export default function ProjectManagement({
           </button>
         </section>
       )}
+      <ProjectFormModal
+        open={editingProject !== undefined}
+        project={editingProject ?? null}
+        projects={activeProjects}
+        onCancel={() => setEditingProject(undefined)}
+        onSave={handleSaveProject}
+      />
     </div>
   );
 }

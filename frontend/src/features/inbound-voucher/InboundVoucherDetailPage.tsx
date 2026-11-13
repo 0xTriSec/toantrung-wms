@@ -32,10 +32,9 @@ export default function InboundVoucherDetailPage() {
         <Button
           type="text"
           icon={<ArrowLeftOutlined />}
+          aria-label="Về danh sách phiếu nhập"
           onClick={handleBack}
-        >
-          Quay lại
-        </Button>
+        />
 
         <Card style={{ marginTop: 16 }}>
           <Empty description="Không tìm thấy phiếu nhập kho">
@@ -53,10 +52,9 @@ export default function InboundVoucherDetailPage() {
       <Button
         type="text"
         icon={<ArrowLeftOutlined />}
+        aria-label="Về danh sách phiếu nhập"
         onClick={handleBack}
-      >
-        Quay lại
-      </Button>
+      />
 
       <div style={{ margin: '16px 0' }}>
         <Title level={4} style={{ marginBottom: 4 }}>

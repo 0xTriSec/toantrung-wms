@@ -9,14 +9,12 @@ import {
   Form,
   Grid,
   Result,
-  Space,
   Typography,
   message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useRef } from 'react';
 import {
-  Link,
   useLocation,
   useNavigate,
   useParams,
@@ -29,10 +27,10 @@ import { INBOUND_PATH } from './inboundPaths';
 import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
 import { useAuth } from '../auth/AuthContext';
+import { hasPendingQuality, hasFailedQuality } from '../quality-inspection/qualityInspection';
 import { recordInboundStock, syncInboundStockAfterEdit } from './inboundStockLedger';
 
 import {
-  getSavedReceipts,
   getReceiptById,
   saveReceipt,
   updateReceipt,
@@ -61,23 +59,6 @@ const isValidMaterial = (
     material.quantity > 0
   );
 };
-
-function mergeDraftResults(next: SavedReceipt, previous?: SavedReceipt): SavedReceipt {
-  return {
-    ...next,
-    materials: next.materials.map((line, index) => {
-      const source = previous?.materials[index];
-      const sameLine = source && source.materialCode === line.materialCode &&
-        source.quantity === line.quantity && source.supplierLotCode === line.supplierLotCode &&
-        previous?.warehouseCode === next.warehouseCode && previous.inboundParty === next.inboundParty;
-      return {
-        ...line,
-        countedQuantity: sameLine ? source.countedQuantity : undefined,
-        qualityResult: sameLine ? source.qualityResult : 'pending',
-      };
-    }),
-  };
-}
 
 export default function InboundVoucherFormPage() {
   const navigate = useNavigate();
@@ -284,10 +265,7 @@ export default function InboundVoucherFormPage() {
     try {
       const existing = getReceiptById(receipt.id);
       if (existing && existing.status !== 'draft') throw new Error('Phiếu đã được xử lý. Vui lòng tải lại.');
-      const next = mergeDraftResults(
-        existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt,
-        existing,
-      );
+      const next = existing ? { ...existing, ...receipt, createdAt: existing.createdAt } : receipt;
       if (existing) {
         if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
       } else saveReceipt(next);
@@ -315,23 +293,13 @@ export default function InboundVoucherFormPage() {
     try {
       const values = await form.validateFields();
 
-      const enteredMaterials = values.materials ?? [];
-      const saved = getSavedReceipts().find(item => item.id === workingId.current);
-      if (saved?.status !== 'draft' || saved.materials.length !== enteredMaterials.length ||
-          saved.materials.some((line, index) =>
-            line.materialCode !== enteredMaterials[index]?.materialCode ||
-            line.quantity !== enteredMaterials[index]?.quantity ||
-            line.supplierLotCode !== enteredMaterials[index]?.supplierLotCode
-          ) || saved.warehouseCode !== values.warehouseCode || saved.inboundParty !== values.inboundParty) {
-        messageApi.warning('Hãy lưu nháp phiếu và hoàn tất các bước xử lý trước khi xác nhận.');
+      const materials = values.materials ?? [];
+      const saved = getReceiptById(workingId.current);
+      if (saved && saved.status !== 'draft') {
+        messageApi.warning('Phiếu đã được xử lý. Vui lòng tải lại.');
         return;
       }
 
-      const materials = enteredMaterials.map((line, index) => ({
-        ...line,
-        countedQuantity: saved.materials[index].countedQuantity,
-        qualityResult: saved.materials[index].qualityResult,
-      }));
 
       // Phải có ít nhất một vật tư.
       if (materials.length === 0) {
@@ -359,7 +327,7 @@ export default function InboundVoucherFormPage() {
 
       const hasMissingCount = materials.some(
         (material) =>
-          typeof material.countedQuantity !== 'number',
+          !Number.isFinite(material.countedQuantity) || (material.countedQuantity ?? -1) < 0,
       );
 
       if (hasMissingCount) {
@@ -376,7 +344,7 @@ export default function InboundVoucherFormPage() {
 
       if (hasQuantityDifference) {
         messageApi.warning(
-          'Có vật tư không đủ số lượng. Vui lòng xử lý với nhà cung cấp trước khi xác nhận nhập kho.',
+          'Có vật tư kiểm đếm thiếu hoặc thừa. Vui lòng xử lý chênh lệch trước khi xác nhận nhập kho.',
         );
         return;
       }
@@ -385,24 +353,14 @@ export default function InboundVoucherFormPage() {
       // KIỂM TRA CHẤT LƯỢNG
       // ======================================
 
-      const hasPendingQuality = materials.some(
-        (material) =>
-          material.qualityResult !== 'passed' && material.qualityResult !== 'failed',
-      );
-
-      if (hasPendingQuality) {
+      if (hasPendingQuality(materials)) {
         messageApi.warning(
           'Vui lòng cập nhật kết quả kiểm tra chất lượng',
         );
         return;
       }
 
-      const hasFailedQuality = materials.some(
-        (material) =>
-          material.qualityResult === 'failed',
-      );
-
-      if (hasFailedQuality) {
+      if (hasFailedQuality(materials)) {
         messageApi.warning(
           'Có vật tư không đạt chất lượng. Vui lòng xử lý trả hàng nhà cung cấp trước khi xác nhận.',
         );
@@ -417,9 +375,8 @@ export default function InboundVoucherFormPage() {
       }
 
       // ======================================
-      // TẠO MÃ LÔ TẠM THỜI
+      // KIỂM TRA MÃ LÔ ĐÃ NHẬP
       // ======================================
-      // Backend sẽ xử lý khi tích hợp API.
 
       const confirmedLot = assignConfirmedLot(materials);
 
@@ -550,9 +507,7 @@ export default function InboundVoucherFormPage() {
         materials: originalReceipt.status === 'recorded' ? originalReceipt.materials : materials,
       };
 
-      const updated = updateReceipt(originalReceipt.status === 'draft'
-        ? mergeDraftResults(updatedReceipt, originalReceipt)
-        : updatedReceipt);
+      const updated = updateReceipt(updatedReceipt);
 
       if (!updated) {
         messageApi.error(
@@ -708,15 +663,8 @@ export default function InboundVoucherFormPage() {
 
           {/* DANH SÁCH VẬT TƯ */}
           <Card title="Tiếp nhận hàng — danh sách vật tư">
-            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý; mã lô WMS chỉ sinh sau khi xác nhận nhập kho.</p>
+            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý. Kế toán kho nhập mã lô trước khi xác nhận nhập kho.</p>
             <ReceiptMaterialList readOnly={sourceReceipt?.status === 'recorded'} />
-            {sourceReceipt?.status !== 'recorded' && (
-                <Space wrap style={{ marginTop: 12 }}>
-                  <Link to="/quality-inspection">Kiểm tra chất lượng</Link>
-                  <Link to="/goods-receipt/receiving">Tiếp nhận và kiểm đếm</Link>
-                  <Link to="/supplier-return">Trả hàng và theo dõi giao bù</Link>
-                </Space>
-            )}
           </Card>
 
           {/* FOOTER */}

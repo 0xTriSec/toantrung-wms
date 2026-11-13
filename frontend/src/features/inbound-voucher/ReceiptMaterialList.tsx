@@ -1,4 +1,5 @@
 import { getMaterials } from './materialAdapter';
+import { QUALITY_OPTIONS } from '../quality-inspection/qualityInspection';
 import { useMemo } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
@@ -218,7 +219,16 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 title: 'SL KIỂM ĐẾM',
                 dataIndex: 'countedQuantity',
                 width: 125,
-                render: (_, field) => materials[field.name]?.countedQuantity ?? '—',
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'countedQuantity']} style={{ marginBottom: 0 }}>
+                    <InputNumber
+                      aria-label={'Số lượng thực nhận dòng ' + (field.name + 1)}
+                      disabled={readOnly}
+                      min={0}
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                ),
               },
               {
                 title: 'KẾT QUẢ ĐẾM',
@@ -230,15 +240,19 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 title: 'CHẤT LƯỢNG',
                 dataIndex: 'qualityResult',
                 width: 140,
-                render: (_, field) => {
-                  const result = materials[field.name]?.qualityResult;
-                  if (result === 'passed') return <Tag color="success">Đạt</Tag>;
-                  if (result === 'failed') return <Tag color="error">Không đạt</Tag>;
-                  return <Tag>Chờ kiểm định</Tag>;
-                },
+                render: (_, field) => (
+                  <Form.Item name={[field.name, 'qualityResult']} style={{ marginBottom: 0 }}>
+                    <Select
+                      aria-label={'Chất lượng dòng ' + (field.name + 1)}
+                      disabled={readOnly}
+                      placeholder="Chưa kiểm tra"
+                      options={QUALITY_OPTIONS}
+                    />
+                  </Form.Item>
+                ),
               },
               {
-                title: 'TÌNH TRẠNG',
+                title: 'TÌNH TRẠNG VẬT TƯ',
                 dataIndex: 'condition',
                 width: 145,
                 render: (_, field) => (

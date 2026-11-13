@@ -43,7 +43,7 @@ describe('inventory pages', () => {
 
   it('exposes merged outbound, project, and report modules through the sidebar', () => {
     expect(renderPage(<Sidebar />, ROUTES.outbound)).toContain('Danh sách phiếu xuất');
-    expect(renderPage(<Sidebar />, ROUTES.projects)).toContain('Danh sách công trình');
+    expect(renderPage(<Sidebar />, ROUTES.materialCatalogProjects)).toContain('Danh mục công trình');
     expect(renderPage(<Sidebar />, ROUTES.reports)).toContain('Báo cáo nhập – xuất – tồn');
   });
 
