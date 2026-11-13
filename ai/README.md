@@ -1,6 +1,6 @@
 # Thư mục `ai/`
 
-Chứa mọi thứ không phải mã chạy của Trợ lý AI: nguồn tri thức, prompt hệ thống và bộ câu hỏi kiểm thử. Mã chạy nằm ở `backend/src/modules/ai-assistant/` và `frontend/src/features/ai-assistant/`. Thiết kế đầy đủ xem `docs/02-design/ai/` (AI-00 đến AI-05, phiên bản 0.2 ngày 11/11/2026).
+Chứa mọi thứ không phải mã chạy của Trợ lý AI: nguồn tri thức, prompt hệ thống và bộ câu hỏi kiểm thử. Mã chạy nằm ở `backend/src/modules/ai-assistant/` và `frontend/src/features/ai-assistant/`. Thiết kế đầy đủ xem `docs/02-design/ai/` (AI-00 đến AI-06, phiên bản 0.3 ngày 13/11/2026).
 
 ## Cấu trúc
 

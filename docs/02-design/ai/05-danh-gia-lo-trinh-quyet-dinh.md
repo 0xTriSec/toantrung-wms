@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-05 |
-| Phiên bản | 0.2 |
-| Ngày | 11/11/2026 |
-| Trạng thái | GĐ1–GĐ2 đã xong và có test; GĐ3 đã code xong (working tree), GĐ4 chưa làm |
+| Phiên bản | 0.3 |
+| Ngày | 13/11/2026 |
+| Trạng thái | GĐ1–GĐ4 đã xong và có test; backend Docker đã nhận đủ route mới, migration `20261113000000_ai_threshold_audit` đã apply |
 
 ## 1. Đánh giá chất lượng (thực trạng ngày 11/11/2026)
 
@@ -29,8 +29,8 @@ Tiêu chí không thỏa hiệp giữ nguyên: **0 lần lộ thông tin nhạy 
 | 0 | Khảo sát repo, chuẩn bị tri thức, chốt quyết định mục 3 | Đã xong (14 tệp tri thức, quyết định mục 3 đã chốt: dùng `user:manage`, thêm 3 bảng) | Có danh sách quyết định đã chốt |
 | 1 | Nền tảng AI, hỏi đáp tài liệu, công tắc bật tắt, chính sách phạm vi, nhật ký dùng, giao diện chat | Đã xong, đã commit (`eed2fa8`, `e4b6363`, `d9045a7`, `f2dd577`); model mặc định `gemini-3.6-flash` vì `2.0-flash` bị Google ngừng | Unit pass (`scope-policy`, `retriever`, `orchestrator`, `settings`, `controller`); golden-set 15 câu đối chiếu thủ công |
 | 2 | Tool dữ liệu qua port, quyền theo tool, đọc báo cáo đang xem (`reportContext`) | Đã xong, đã commit `b74ea10`: `PrismaInventoryAdapter` đọc kho thật + `permission-gate` + bảng số liệu | Unit pass (`tool-planner`, `permission-gate`, `controller`); kiểm thử tay kho thật (CT01 trắng vì chưa có xuất kho là đúng dữ liệu) |
-| 3 | Soạn báo cáo ngày/tuần/tháng (`POST /ai/reports` + `AiReportPage` + `report-period.ts` giờ VN) | Đã code xong, đang ở working tree, **chưa commit** (gồm `reports/`, `AiReportPage.tsx`, route `/ai-report`, menu Sidebar, WiFi tiếng Việt có dấu, UI hiện đại, bỏ khối Nguồn, switch gạt, chữ 13–15px, `nginx.conf` chống kẹt cache) | Số trong lời văn khớp bảng số liệu; kỳ chuẩn giờ VN; test `report-period.spec.ts` pass |
-| 4 | Soạn nháp phiếu (tùy chọn) | Chưa làm, ngoài phạm vi đợt này | Chỉ tạo nháp, người dùng xác nhận |
+| 3 | Soạn báo cáo ngày/tuần/tháng (`POST /ai/reports` + `AiReportPage` + `report-period.ts` giờ VN) | Đã xong, đã commit (GĐ3); Docker backend đã map đủ route | Số trong lời văn khớp bảng số liệu; kỳ chuẩn giờ VN; test `report-period.spec.ts` pass |
+| 4 | GĐ4: gợi ý nhập theo ngưỡng BA A–H + gợi ý xuất thu hồi + audit-log thật + UI 3 tab | Đã xong, đã commit `ee7f358`: 3 tool + 3 API + 2 bảng + frontend 3 tab | BE 83 pass, FE build pass, Docker `Mapped /ai/reports/low-stock, /ai/reports/reusable, /ai/audit/search`, migration applied |
 
 ## 3. Quyết định đã chốt (không còn “cần duyệt” như bản cũ)
 

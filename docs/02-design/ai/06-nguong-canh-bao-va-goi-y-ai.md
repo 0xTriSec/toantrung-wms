@@ -3,10 +3,10 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-06 |
-| Phiên bản | 0.1 |
+| Phiên bản | 0.2 |
 | Ngày | 13/11/2026 |
 | Nguồn | `e:\UTH-2026\HKDN\DSCV\Nguong_canh_bao_nhap_kho.xlsx` + yêu cầu BA |
-| Trạng thái | Đặc tả để triển khai B1–B4, khớp nhánh `feature/ai-assistant` |
+| Trạng thái | Đã triển khai GĐ4 commit `ee7f358`; backend Docker đã map đủ 3 route, migration `20261113000000_ai_threshold_audit` đã apply |
 
 ## 1. Mục tiêu
 
