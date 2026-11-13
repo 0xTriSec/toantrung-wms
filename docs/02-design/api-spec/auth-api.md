@@ -180,7 +180,9 @@ Duyệt, response 200:
 
 Khi duyệt, hệ thống đặt mật khẩu tạm (chỉ lưu bản băm, có hạn dùng `TEMP_PASSWORD_TTL_HOURS`), bắt buộc đổi mật khẩu ở lần đăng nhập sau, thu hồi mọi phiên của tài khoản, và ghi sự kiện. Từ chối: request `{ "reason": "..." }` (không bắt buộc). Lỗi: 403, 404, 409 `REQUEST_ALREADY_DECIDED`.
 
-BA yêu cầu "mật khẩu mới được lưu trong mục thông báo". Nhóm đề xuất chỉ hiển thị mật khẩu một lần cho Kế toán tổng hợp thay vì lưu dạng đọc được. Chờ BA xác nhận (câu hỏi 28). Khi module thông báo sẵn sàng, danh sách yêu cầu `PENDING` được đưa vào mục thông báo của Kế toán tổng hợp.
+BA yêu cầu "mật khẩu mới được lưu trong mục thông báo". Nhóm đề xuất chỉ hiển thị mật khẩu một lần cho Kế toán tổng hợp thay vì lưu dạng đọc được. Chờ BA xác nhận (câu hỏi 28).
+
+Chuông thông báo ở header (frontend `features/notifications/NotificationBell.tsx`) dùng chính API danh sách `PENDING` cho người có `user:manage`. Badge đếm số yêu cầu chưa xem theo `id`, bền theo từng username trong `localStorage` (`wms_seen_reset_<username>`, giữ tối đa 200 id). Hook `useResetNotifications` poll mỗi 10 giây và refetch khi `window focus` / `visibilitychange` để gần realtime mà không cần F5 hay websocket. Mở dropdown gọi `markAllSeen()` để tắt badge, bấm vào item hoặc nút "Xem và duyệt yêu cầu" điều hướng tới `${ROUTES.userPermissions}?tab=reset-requests`. Frontend test: `notification.test.ts` (badge chưa xem, gộp id, định dạng giờ vi-VN).
 
 ## 5. Vai trò và quyền (chỉ đọc, cần `user:manage`)
 
