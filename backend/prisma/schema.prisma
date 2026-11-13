@@ -81,6 +81,7 @@ model Account {
   materialReturns       MaterialReturn[]
   stockTakeTakers       StockTakeNote[]        @relation("StockTakeTaker")
   stockTakeApprovers    StockTakeNote[]        @relation("StockTakeApprover")
+  stockTakeCounts       StockTakeDetail[]      @relation("StockTakeCounter")
   inventoryTransactions InventoryTransaction[]
 
   @@index([roleId])
@@ -297,6 +298,10 @@ model GoodsReceiptDetail {
 }
 
 model GoodsIssueNote {
+  recipientId           String?                @map("recipient_id")
+  recipient             OutboundRecipient?     @relation(fields: [recipientId], references: [id])
+  issueDate             DateTime?              @map("issue_date") @db.Date
+  approvalDigest        String?                @map("approval_digest") @db.VarChar(64)
   id                    String                 @id @default(uuid())
   issueNumber           String?                @unique @map("issue_number") @db.VarChar(50)
   createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamp
@@ -321,6 +326,7 @@ model GoodsIssueNote {
   @@index([warehouseId], map: "idx_goods_issue_warehouse")
   @@index([projectId], map: "idx_goods_issue_project")
   @@index([createdById], map: "idx_goods_issue_creator")
+  @@index([recipientId], map: "idx_goods_issue_recipient")
   @@map("goods_issue_notes")
 }
 
@@ -396,13 +402,16 @@ model StockTakeNote {
 }
 
 model StockTakeDetail {
+  countedById         String? @map("counted_by_id")
+  countedBy           Account? @relation("StockTakeCounter", fields: [countedById], references: [id])
+  countedAt           DateTime? @map("counted_at") @db.Timestamp
   id                  String        @id @default(uuid())
   stockTakeId         String        @map("stock_take_id")
   materialCode        String        @map("material_code") @db.VarChar(50)
   batchId             String?       @map("batch_id")
   systemQuantity      Decimal       @map("system_quantity") @db.Decimal(18, 3)
   actualQuantity      Decimal       @map("actual_quantity") @db.Decimal(18, 3)
-  discrepancyQuantity Decimal?      @default(dbgenerated()) @map("discrepancy_quantity") @db.Decimal(18, 3) // Thể hiện cột GENERATED ALWAYS AS
+  discrepancyQuantity Decimal?      @map("discrepancy_quantity") @db.Decimal(18, 3) // Application-managed in the count transaction
   isCounted           Boolean       @default(true) @map("is_counted")
   discrepancyReason   String?       @map("discrepancy_reason") @db.Text
 
@@ -556,4 +565,15 @@ model AuditLog {
   @@index([action, createdAt], map: "idx_audit_logs_action_created")
   @@index([entity, entityId], map: "idx_audit_logs_entity")
   @@map("audit_logs")
+}
+
+// Recipient registry owned by Outbound; records entered by authorized catalog users.
+model OutboundRecipient {
+  id String @id @default(uuid())
+  code String @unique @db.VarChar(50)
+  name String @db.VarChar(200)
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  issues GoodsIssueNote[]
+  @@map("outbound_recipients")
 }

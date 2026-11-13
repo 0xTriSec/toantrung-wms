@@ -2,11 +2,14 @@ export interface CatalogEntity {
   code: string;
   name: string;
   isActive: boolean;
+  partnerType?: PartnerType;
   note?: string;
   phone?: string;
   email?: string;
   address?: string;
 }
+export type PartnerType = 'SUPPLIER' | 'CUSTOMER' | 'TEAM';
+export type MaterialType = 'MATERIAL' | 'CCDC' | 'RECOVERED';
 export type EntityKind = 'suppliers' | 'warehouses' | 'units';
 export interface CatalogLot {
   id: string;
@@ -23,6 +26,7 @@ export interface Material {
   code: string;
   name: string;
   unit: string;
+  materialType: MaterialType;
   category: string;
   isActive: boolean;
   note?: string;

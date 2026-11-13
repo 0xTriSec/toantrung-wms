@@ -7,7 +7,6 @@ import MaterialCatalogPage from '../features/material-catalog/MaterialCatalogPag
 import MaterialFormPage from '../features/material-catalog/MaterialFormPage';
 import CatalogMaterialDetailPage from '../features/material-catalog/MaterialDetailPage';
 import CatalogEntityPage from '../features/material-catalog/CatalogEntityPage';
-import CatalogLotsPage from '../features/material-catalog/CatalogLotsPage';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Result } from 'antd';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -114,7 +113,6 @@ export function AppRoutes() {
         </Route>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
-        <Route path={ROUTES.projects} element={<RequirePermission code="outbound:view"><LazyModule><ProjectManagement /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
         <Route path={ROUTES.inventoryLots} element={<RequirePermission code="stock:view"><InventoryPage view="lots" /></RequirePermission>} />
@@ -135,10 +133,8 @@ export function AppRoutes() {
           <Route path="new" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
           <Route path="materials/:code/edit" element={<RequirePermission code="catalog:manage"><MaterialFormPage /></RequirePermission>} />
           <Route path="materials/:code" element={<CatalogMaterialDetailPage />} />
+          <Route path="projects" element={<LazyModule><ProjectManagement /></LazyModule>} />
           <Route path="suppliers" element={<CatalogEntityPage key="suppliers" kind="suppliers" />} />
-          <Route path="warehouses" element={<CatalogEntityPage key="warehouses" kind="warehouses" />} />
-          <Route path="units" element={<CatalogEntityPage key="units" kind="units" />} />
-          <Route path="lots" element={<CatalogLotsPage />} />
         </Route>
       </Route>
 

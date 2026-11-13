@@ -233,7 +233,7 @@ export default function ReceiptTable({
           white-space: nowrap;
         }
         .receipt-table-compact .ant-table-tbody > tr > td {
-          font-size: 13.5px !important;
+          font-size: 13px !important;
           padding: 8px !important;
         }
         .receipt-table-compact .ant-table-tbody > tr > td:first-child {

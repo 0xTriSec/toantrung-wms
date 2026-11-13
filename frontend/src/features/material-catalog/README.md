@@ -9,18 +9,18 @@ Mở `/material-catalog` theo cổng Vite hiển thị. MainLayout, Header và S
 
 ## Màn hình
 
-- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái/nhóm, bộ lọc kho/NCC, phân trang.
-- `/material-catalog/new`: phiếu thêm vật tư nhiều dòng. Mỗi dòng gồm mã, tên, nhóm, đơn vị tính, mã lô tham chiếu tùy chọn, tình trạng, ghi chú và trạng thái sử dụng. Thông tin kho/NCC/SPCT/hợp đồng dùng chung cho phiếu.
+- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái/loại/nhóm, bộ lọc kho/NCC, phân trang.
+- `/material-catalog/new`: phiếu thêm vật tư nhiều dòng. Mỗi dòng có loại cố định (Vật tư, Công cụ dụng cụ hoặc Vật tư thu hồi), nhóm vật tư riêng, đơn vị tính chọn từ danh mục và mã lô tham chiếu tùy chọn.
 - `/material-catalog/materials/:code`: thông tin vật tư, lịch sử các lô.
 - `/material-catalog/materials/:code/edit`: sửa vật tư. Mã được giữ nguyên để bảo toàn tham chiếu.
-- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng/kích hoạt NCC.
-- `/material-catalog/warehouses`: danh mục kho.
-- `/material-catalog/units`: danh mục đơn vị tính.
-- `/material-catalog/lots`: tra lô theo vật tư/kho; chọn vật tư để xem lịch sử.
+- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng/kích hoạt nhà cung cấp, khách hàng và tổ.
+- Nhân viên và tài khoản được quản lý tập trung tại Thiết lập > Người dùng & phân quyền; module Danh mục không tạo dữ liệu nhân viên riêng để tránh lệch đồng bộ.
+- Kho và đơn vị tính vẫn là dữ liệu tham chiếu của form vật tư/chứng từ, nhưng không có màn hình quản lý riêng khi BA chưa xác nhận quyền thêm, sửa.
+- Tra cứu lô hàng thuộc module Tồn kho (`/inventory/lots`), không đặt trong Danh mục.
 
 ## Dữ liệu và quy tắc
 
-Giữ khóa cũ `wms_material_catalog_v1` dạng mảng; dữ liệu cũ không có trường mới vẫn đọc được. Mẫu chỉ dùng khi chưa có khóa; không tự ghi đè localStorage.
+Giữ khóa cũ `wms_material_catalog_v1` dạng mảng; dữ liệu cũ không có loại vật tư được suy ra an toàn khi đọc và không bị ghi đè. Loại đối tác cũ `RECIPIENT` được đọc thành Khách hàng, `BOTH` được giữ tương thích như Nhà cung cấp.
 Các danh mục liên quan dùng khóa cục bộ `wms_catalog_suppliers_v1`, `wms_catalog_warehouses_v1`, `wms_catalog_units_v1`.
 Mã vật tư được giữ cách viết; so sánh trùng bỏ khoảng trắng đầu/cuối và không phân biệt hoa thường. Chặn cả mã trùng giữa các dòng trong cùng phiếu. Kiểm tra toàn bộ trước khi ghi một lần.
 Tham chiếu NCC/kho/ĐVT bằng mã. Đổi tên không làm mất liên kết. Ngừng sử dụng ẩn khỏi lựa chọn mới, không xóa tham chiếu cũ.
@@ -35,8 +35,8 @@ Các dữ liệu trong catalog.mock.ts là ví dụ demo, không phải dữ li�
 3. Chọn kho và NCC, lưu phiếu hợp lệ. Kiểm tra danh sách rồi reload còn dữ liệu.
 4. Mở chi tiết, chỉnh tên/ghi chú/ngừng sử dụng. Mã bị khóa, lịch sử lô giữ nguyên.
 5. Trong NCC thêm một mã, thử thêm lại -> chặn. Đổi tên NCC đã liên kết -> chi tiết vật tư hiện tên mới.
-6. Thêm kho/ĐVT, kiểm tra xuất hiện trong phiếu thêm vật tư. Ngừng sử dụng thì không cho liên kết mới.
-7. Bổ sung mã lô tham chiếu (chọn kho bắt buộc), xem ở Lô hàng và lịch sử vật tư. Không xuất hiện phiếu nhập mới.
+6. Kiểm tra danh sách kho/ĐVT tham chiếu vẫn xuất hiện trong phiếu thêm vật tư.
+7. Bổ sung mã lô tham chiếu (chọn kho bắt buộc), xem trong lịch sử vật tư và Tồn theo mã lô. Không xuất hiện phiếu nhập mới.
 8. Tìm kiếm không có kết quả -> empty state. Thử tên/mã chỉ có khoảng trắng -> form chặn.
 9. Mở trực tiếp URL chi tiết/sửa rồi reload, gồm mã có dấu `/` (URL encode).
 10. Hủy/rời phiếu đang nhập -> yêu cầu xác nhận trước khi bỏ dữ liệu chưa lưu.
