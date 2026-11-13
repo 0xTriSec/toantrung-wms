@@ -59,7 +59,6 @@ export default function Sidebar() {
     ROUTES.inboundSupplierReturns,
   ].some((path) => pathname === path);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
-  const projectsActive = pathname.startsWith(ROUTES.projects);
   const reportsActive = pathname.startsWith(ROUTES.reports) || pathname.startsWith(ROUTES.aiReport);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
