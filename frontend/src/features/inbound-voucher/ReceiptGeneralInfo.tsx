@@ -17,10 +17,15 @@ export interface ReceiptGeneralInfoValues {
 
 export default function ReceiptGeneralInfo() {
   const receiptType = Form.useWatch('receiptType');
-  const { supplierOptions, warehouseOptions } = useMemo(() => {
+  const { supplierOptions, inboundPartyOptions, warehouseOptions } = useMemo(() => {
     try {
+      const partners = getEntities('suppliers').filter((item) => item.isActive);
       return {
-        supplierOptions: getEntities('suppliers').filter((item) => item.isActive).map((item) => ({
+        supplierOptions: partners.filter((item) => item.partnerType === 'SUPPLIER').map((item) => ({
+          value: `${item.code} · ${item.name}`,
+          label: `${item.code} · ${item.name}`,
+        })),
+        inboundPartyOptions: partners.map((item) => ({
           value: `${item.code} · ${item.name}`,
           label: `${item.code} · ${item.name}`,
         })),
@@ -30,7 +35,7 @@ export default function ReceiptGeneralInfo() {
         })),
       };
     } catch {
-      return { supplierOptions: [], warehouseOptions: [] };
+      return { supplierOptions: [], inboundPartyOptions: [], warehouseOptions: [] };
     }
   }, []);
   return (
@@ -81,8 +86,8 @@ export default function ReceiptGeneralInfo() {
           ]}
         >
           <AutoComplete
-            options={supplierOptions}
-            placeholder="Chọn NCC hoặc nhập mã khách hàng/nhân viên"
+            options={receiptType === 'purchase' || receiptType === 'warranty' ? supplierOptions : inboundPartyOptions}
+            placeholder="Chọn đối tác hoặc nhập mã nhân viên từ hệ thống"
             filterOption={(input, option) => String(option?.label ?? '').toLocaleLowerCase('vi').includes(input.toLocaleLowerCase('vi'))}
           />
         </Form.Item>

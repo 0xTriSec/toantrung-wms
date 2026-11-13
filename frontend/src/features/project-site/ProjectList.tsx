@@ -34,6 +34,8 @@ interface ProjectListProps {
   error?: string | null;
   onViewDetail?: (project: ProjectSite) => void;
   onAddProject?: () => void;
+  onEditProject?: (project: ProjectSite) => void;
+  onDeleteProject?: (project: ProjectSite) => void;
   onRetry?: () => void;
 }
 
@@ -169,6 +171,8 @@ export default function ProjectList({
   error = null,
   onViewDetail,
   onAddProject,
+  onEditProject,
+  onDeleteProject,
   onRetry,
 }: ProjectListProps) {
   const [keyword, setKeyword] = useState("");
@@ -530,6 +534,7 @@ export default function ProjectList({
                         style={{
                           ...cellStyle,
                           textAlign: "right",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         <button
@@ -540,19 +545,12 @@ export default function ProjectList({
                           }
                           aria-label={`Xem chi tiết ${project.name}`}
                           title="Xem chi tiết công trình"
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: BLUE,
-                            fontSize: 22,
-                            cursor: onViewDetail
-                              ? "pointer"
-                              : "not-allowed",
-                            padding: "2px 9px",
-                          }}
+                          style={{ ...buttonStyle, padding: "6px 9px", marginRight: 4 }}
                         >
-                          ›
+                          Xem
                         </button>
+                        {onEditProject && <button type="button" onClick={() => onEditProject(project)} aria-label={`Sửa ${project.name}`} style={{ ...buttonStyle, padding: "6px 9px", marginRight: 4 }}>Sửa</button>}
+                        {onDeleteProject && <button type="button" onClick={() => onDeleteProject(project)} aria-label={`Xóa ${project.name}`} style={{ ...buttonStyle, padding: "6px 9px", color: "#c62828" }}>Xóa</button>}
                       </td>
                     </tr>
                   ))}
