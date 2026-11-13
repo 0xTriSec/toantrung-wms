@@ -29,6 +29,8 @@ import StockCardPage from '../features/inventory/StockCardPage';
 
 // Audit Log - giữ nguyên từ develop
 import AuditLog from '../features/audit-log/AuditLog';
+import AiSettingsPage from '../features/ai-assistant/AiSettingsPage';
+import AiReportPage from '../features/ai-assistant/AiReportPage';
 
 // Stocktake - module cần bổ sung
 import Stocktake from '../features/stocktake/Stocktake';
@@ -121,6 +123,8 @@ export function AppRoutes() {
         <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
         <Route path={ROUTES.auditLog} element={<RequirePermission code="history:view"><AuditLog /></RequirePermission>} />
         <Route path={ROUTES.userPermissions} element={<RequirePermission code="user:manage"><AuditLog /></RequirePermission>} />
+        <Route path={ROUTES.aiSettings} element={<RequirePermission code="user:manage"><AiSettingsPage /></RequirePermission>} />
+        <Route path={ROUTES.aiReport} element={<RequirePermission code="stock:view"><AiReportPage /></RequirePermission>} />
         <Route path={`${ROUTES.stocktake}/*`} element={<RequirePermission code="stocktake:manage"><Stocktake /></RequirePermission>} />
 
 
