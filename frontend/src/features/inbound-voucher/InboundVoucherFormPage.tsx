@@ -28,7 +28,7 @@ import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
 import { useAuth } from '../auth/AuthContext';
 import { hasPendingQuality, hasFailedQuality } from '../quality-inspection/qualityInspection';
-import { recordInboundStock, syncInboundStockAfterEdit } from './inboundStockLedger';
+import { recordInboundStock } from './inboundStockLedger';
 
 import {
   getReceiptById,
@@ -68,7 +68,7 @@ export default function InboundVoucherFormPage() {
   const permissions = useReceiptPermissions();
   const { user } = useAuth();
   const sourceReceipt = id ? getReceiptById(id) : undefined;
-  const isEditMode = Boolean(id) && (sourceReceipt?.status !== 'draft' || !permissions.canCreate);
+  const isEditMode = Boolean(id) && permissions.canEdit;
   const workingId = useRef(id ?? crypto.randomUUID());
   useEffect(() => { workingId.current = id ?? crypto.randomUUID(); }, [id]);
 
@@ -76,8 +76,8 @@ export default function InboundVoucherFormPage() {
   // 1. PHÂN QUYỀN
   // ==========================================
 
-  const canAccessPage = isEditMode
-    ? permissions.canEdit
+  const canAccessPage = id
+    ? sourceReceipt?.status === 'draft' && (permissions.canEdit || permissions.canCreate)
     : permissions.canCreate;
 
   const screens = Grid.useBreakpoint();
@@ -100,7 +100,7 @@ export default function InboundVoucherFormPage() {
   // ==========================================
 
   useEffect(() => {
-    if (!id || !(permissions.canEdit || (sourceReceipt?.status === 'draft' && permissions.canCreate))) {
+    if (!id || !canAccessPage) {
       return;
     }
 
@@ -149,8 +149,7 @@ export default function InboundVoucherFormPage() {
     form,
     navigate,
     messageApi,
-    permissions.canEdit,
-    permissions.canCreate,
+    canAccessPage,
   ]);
 
   // ==========================================
@@ -479,9 +478,9 @@ export default function InboundVoucherFormPage() {
         return;
       }
 
-      if (originalReceipt.status === 'cancelled') {
+      if (originalReceipt.status !== 'draft') {
         messageApi.warning(
-          'Phiếu đã hủy không thể chỉnh sửa',
+          'Chỉ được sửa phiếu nháp',
         );
         return;
       }
@@ -504,7 +503,7 @@ export default function InboundVoucherFormPage() {
         condition: values.condition ?? '',
         conditionNote: values.conditionNote ?? '',
 
-        materials: originalReceipt.status === 'recorded' ? originalReceipt.materials : materials,
+        materials,
       };
 
       const updated = updateReceipt(updatedReceipt);
@@ -514,10 +513,6 @@ export default function InboundVoucherFormPage() {
           'Không thể cập nhật phiếu nhập kho',
         );
         return;
-      }
-
-      if (originalReceipt.status === 'recorded') {
-        syncInboundStockAfterEdit(originalReceipt, updatedReceipt);
       }
 
       messageApi.success(
@@ -664,7 +659,7 @@ export default function InboundVoucherFormPage() {
           {/* DANH SÁCH VẬT TƯ */}
           <Card title="Tiếp nhận hàng — danh sách vật tư">
             <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý. Kế toán kho nhập mã lô trước khi xác nhận nhập kho.</p>
-            <ReceiptMaterialList readOnly={sourceReceipt?.status === 'recorded'} />
+            <ReceiptMaterialList />
           </Card>
 
           {/* FOOTER */}

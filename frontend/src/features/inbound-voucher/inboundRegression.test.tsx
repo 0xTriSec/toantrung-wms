@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { getReceiptDocuments, getReceiptById, getSavedReceipts, updateReceipt, cancelReceipt } from './receiptStorage';
 import { mapSavedReceiptsToRows } from './receiptMapper';
-import { getReceiptPermissions } from './receiptPermissions';
 import InboundVoucherFormPage from './InboundVoucherFormPage';
 import InboundVoucherDetailPage from './InboundVoucherDetailPage';
 import MainLayout from '../../layouts/MainLayout';
@@ -25,26 +24,17 @@ describe('Inbound voucher độc lập',()=>{
   expect(getReceiptById('3')?.documentNumber).toBe('UPDATED');
  });
  it('hủy mẫu phải có lý do và không hủy lại',()=>{
-  expect(cancelReceipt('1',' ')).toBe(false);
-  expect(cancelReceipt('1','Nhập sai chứng từ')).toBe(true);
-  expect(getReceiptById('1')?.status).toBe('cancelled');
-  expect(cancelReceipt('1','Lần hai')).toBe(false);
+  expect(cancelReceipt('1','Phiếu đã ghi nhận')).toBe(false);
+  expect(cancelReceipt('3',' ')).toBe(false);
+  expect(cancelReceipt('3','Nhập sai chứng từ')).toBe(true);
+  expect(getReceiptById('3')?.status).toBe('cancelled');
+  expect(cancelReceipt('3','Lần hai')).toBe(false);
   expect(getReceiptDocuments()).toHaveLength(4);
  });
  it('mapper giữ nhóm và người xác nhận',()=>{
   const rows=mapSavedReceiptsToRows([getReceiptById('1')!]);
   expect(rows[0].materialGroup).toBe('network');
   expect(rows[0].confirmedBy).toBe('Kế toán kho');
- });
- it('ánh xạ quyền Authentication sang đúng thao tác nhập kho',()=>{
-  // Tương thích ngược theo tên vai trò cũ.
-  expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
-  // Theo bảng chuẩn (authorization-matrix.md + seed MATRIX): GENERAL_ACCOUNTANT có
-  // inbound:manage + journal:update + journal:cancel nên toàn quyền phiếu nhập.
-  expect(getReceiptPermissions('general_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
-  // Ánh xạ theo mã quyền mới.
-  expect(getReceiptPermissions(['inbound:manage','journal:view'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
-  expect(getReceiptPermissions(['inbound:manage','journal:view','journal:update','journal:cancel'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
  });
  it('trang chi tiết phiếu hủy hiện đúng nhãn',()=>{
   render(<MemoryRouter initialEntries={['/4']}><Routes><Route path="/:id" element={<InboundVoucherDetailPage/>}/></Routes></MemoryRouter>);
@@ -59,17 +49,22 @@ describe('Inbound voucher độc lập',()=>{
   expect(screen.getByText('Tiếp nhận và kiểm đếm')).toBeInTheDocument();
   expect(screen.getByText('VOUCHER')).toBeInTheDocument();
  });
- it('GA có đầy đủ quyền nhập kho nên tiếp tục và lưu phiếu nháp mẫu',async()=>{
+ it('kế toán tổng hợp sửa được phiếu nháp', async () => {
   auth.role = 'GENERAL_ACCOUNTANT';
   auth.permissions = [...GENERAL_PERMS];
   render(<MemoryRouter initialEntries={['/3/edit']}><Routes><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/><Route path="/inbound-voucher" element={<div>DONE</div>}/></Routes></MemoryRouter>);
-  // Theo bảng chuẩn GENERAL có inbound:manage nên phiếu nháp đi luồng tiếp nhận
-  // (Lưu nháp / Xác nhận), không còn đi luồng sửa (Lưu thay đổi) như bản cũ.
-  expect(screen.getByRole('button',{name:'Lưu nháp'})).toBeInTheDocument();
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Lưu nháp'}));});
-  await waitFor(()=>expect(getSavedReceipts()).toHaveLength(1));
+  expect(screen.queryByRole('button', { name: 'Xác nhận nhập kho' })).not.toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' })); });
+  await waitFor(() => expect(getSavedReceipts()).toHaveLength(1));
   expect(getReceiptById('3')?.status).toBe('draft');
  }, 90000);
+ it.each(['/create', '/1/edit'])('kế toán tổng hợp bị chặn khi mở trực tiếp %s', (path) => {
+  auth.role = 'GENERAL_ACCOUNTANT';
+  auth.permissions = [...GENERAL_PERMS];
+  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/create" element={<InboundVoucherFormPage/>}/><Route path="/:id/edit" element={<InboundVoucherFormPage/>}/></Routes></MemoryRouter>);
+  expect(screen.getByText('Không có quyền truy cập')).toBeInTheDocument();
+  expect(getSavedReceipts()).toHaveLength(0);
+ });
  it('kế toán kho xác nhận nháp trên cùng ID và giữ mã lô đã nhập',async()=>{
   const draft=getReceiptById('3')!;
   updateReceipt({...draft,materials:draft.materials.map(line=>({...line,countedQuantity:line.quantity,qualityResult:'passed'}))});

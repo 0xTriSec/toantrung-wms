@@ -1,7 +1,6 @@
 import { getMockReceipt, mockReceipts } from './mockReceipts';
 
 import type { SavedReceipt } from './receiptForm.types';
-import { recordInboundCancellation } from './inboundStockLedger';
 
 const STORAGE_KEY = 'wms_mock_goods_receipts';
 
@@ -89,7 +88,7 @@ export function cancelReceipt(
 
   const target = getReceiptById(receiptId);
 
-  if (!target || target.status === 'cancelled') {
+  if (target?.status !== 'draft') {
     return false;
   }
 
@@ -109,8 +108,6 @@ export function cancelReceipt(
     STORAGE_KEY,
     JSON.stringify(updatedReceipts),
   );
-
-  if (target.status === 'recorded') recordInboundCancellation(target);
 
   return true;
 }

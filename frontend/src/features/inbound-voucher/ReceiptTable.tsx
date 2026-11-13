@@ -126,18 +126,13 @@ export default function ReceiptTable({
       render: (_, record: GoodsReceipt) => {
         const receiptId = record.receiptId;
 
-        const isCancelled =
-          record.status === 'cancelled';
+        const isDraft = record.status === 'draft';
 
         const canEditReceipt =
-          (canEdit || (canResumeDraft && record.status === 'draft')) &&
-          Boolean(receiptId) &&
-          !isCancelled;
+          isDraft && Boolean(receiptId) && (canEdit || canResumeDraft);
 
         const canCancelReceipt =
-          canCancel &&
-          Boolean(receiptId) &&
-          !isCancelled;
+          isDraft && Boolean(receiptId) && canCancel;
 
         return (
           <Flex
@@ -157,7 +152,7 @@ export default function ReceiptTable({
             </Button>
 
             {/* SỬA: Chỉ Kế toán tổng hợp */}
-            {(canEdit || (canResumeDraft && record.status === 'draft')) && (
+            {canEditReceipt && (
               <>
                 <Typography.Text type="secondary">
                   |
@@ -166,20 +161,19 @@ export default function ReceiptTable({
                 <Button
                   type="link"
                   size="small"
-                  disabled={!canEditReceipt}
                   onClick={() => {
-                    if (receiptId && canEditReceipt) {
+                    if (receiptId) {
                       onEdit(receiptId);
                     }
                   }}
                 >
-                  {record.status === 'draft' ? 'Tiếp tục' : 'Sửa'}
+                  {canEdit ? 'Sửa' : 'Tiếp tục'}
                 </Button>
               </>
             )}
 
             {/* HỦY: Chỉ Kế toán tổng hợp */}
-            {canCancel && (
+            {canCancelReceipt && (
               <>
                 <Typography.Text type="secondary">
                   |
@@ -189,9 +183,8 @@ export default function ReceiptTable({
                   type="link"
                   danger
                   size="small"
-                  disabled={!canCancelReceipt}
                   onClick={() => {
-                    if (receiptId && canCancelReceipt) {
+                    if (receiptId) {
                       onCancel(receiptId);
                     }
                   }}

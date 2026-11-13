@@ -149,6 +149,7 @@ export default function InboundVoucherListPage() {
   const handleImportReceipt = (
     receipt: ImportedReceipt,
   ) => {
+    if (!permissions.canImport) return;
     handleCloseImport();
 
     navigate(createPath, {
@@ -289,11 +290,11 @@ export default function InboundVoucherListPage() {
     const receipt = getReceiptById(receiptId);
 
     if (
-      !receipt ||
-      receipt.status === 'cancelled'
+      !permissions.canCancel ||
+      receipt?.status !== 'draft'
     ) {
       messageApi.warning(
-        'Phiếu không tồn tại hoặc đã bị hủy',
+        'Chỉ được hủy phiếu nháp',
       );
       return;
     }
@@ -530,7 +531,7 @@ export default function InboundVoucherListPage() {
             onView={setSelectedReceiptId}
             onEdit={(receiptId) => {
               const draft = getReceiptById(receiptId)?.status === 'draft';
-              if (!permissions.canEdit && !(draft && permissions.canCreate)) {
+              if (!draft || !(permissions.canEdit || permissions.canCreate)) {
                 messageApi.warning(
                   'Bạn không có quyền sửa phiếu nhập kho',
                 );
