@@ -14,6 +14,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
   let db: PrismaService;
   let core: InventoryCoreService;
   let warehouseToken: string;
+  let generalToken: string;
   let directorToken: string;
   let salesToken: string;
   let actorId: string;
@@ -58,6 +59,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     const w = await login('ketoankho01');
     warehouseToken = w.accessToken;
     actorId = w.user.id;
+    generalToken = (await login('ketoantonghop01')).accessToken;
     directorToken = (await login('giamdoc01')).accessToken;
     salesToken = (await login('kinhdoanh01')).accessToken;
   });
@@ -149,7 +151,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       .expect(201);
     return r.body;
   };
-  const approve = (id: string, token = directorToken) =>
+  const approve = (id: string, token = generalToken) =>
     request(app.getHttpServer())
       .post('/api/v1/outbound-vouchers/' + id + '/approve')
       .auth(token, { type: 'bearer' });
@@ -169,7 +171,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
         },
       })
     ).closingStock!.toFixed(3);
-  it('persists draft, reads it and confirms only after real director approval', async () => {
+  it('persists draft, reads it and confirms after dual approval (general or director)', async () => {
     const doc = await create();
     expect(
       (await db.goodsIssueNote.findUniqueOrThrow({ where: { id: doc.id } }))
@@ -196,6 +198,37 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
         where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: doc.id },
       }),
     ).toBe(1);
+  });
+  it('allows director with outbound:approve to approve a draft (song duyệt)', async () => {
+    const doc = await create();
+    await approve(doc.id, directorToken).expect(200);
+    const approved = await db.goodsIssueNote.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    expect(approved.status).toBe('APPROVED');
+    expect(approved.approvalDigest).toHaveLength(64);
+    await confirm(doc.id).expect(200);
+    expect(await balance()).toBe('90.000');
+  });
+  it('rejects self-approval even for authorized approvers', async () => {
+    const selfDocRes = await request(app.getHttpServer())
+      .post('/api/v1/outbound-vouchers')
+      .auth(generalToken, { type: 'bearer' })
+      .send({
+        warehouseId: fixture.warehouse.id,
+        projectId: fixture.project.id,
+        recipientId: fixture.recipient.id,
+        issueDate: '2026-11-08',
+        lines: [
+          {
+            materialCode: fixture.material.code,
+            batchId: fixture.batch.id,
+            quantity: '10.000',
+          },
+        ],
+      })
+      .expect(201);
+    await approve(selfDocRes.body.id, generalToken).expect(403);
   });
   it('serializes two confirmations of one document without duplicate posting', async () => {
     const doc = await create();
@@ -313,7 +346,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       .send(data)
       .expect(403);
   });
-  it('requires a contract-linked project before director can approve', async () => {
+  it('requires a contract-linked project before general accountant can approve', async () => {
     await db.projectSite.update({
       where: { id: fixture.project.id },
       data: { contractNumber: null },
