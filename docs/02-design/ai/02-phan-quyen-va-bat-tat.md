@@ -30,7 +30,7 @@ Nguyên tắc: **quyền của Trợ lý không bao giờ vượt quyền ngư�
 | `history:view` | Không | Có | Không | Không | Không |
 | `user:manage` | Không | Có | Không | Không | Không |
 
-Nguồn đối chiếu: `backend/prisma/seed.ts` (`PERMISSIONS` có `ai:use`; `MATRIX` như trên). Giám đốc có `outbound:approve` nhưng không có `ai:use` nên hiện chưa mở được Trợ lý AI.
+Nguồn đối chiếu: `backend/prisma/seed.ts` (`PERMISSIONS` có `ai:use`; `MATRIX` như trên). Kế toán tổng hợp và Giám đốc đều có `outbound:approve`. Giám đốc không có `ai:use` nên hiện chưa mở được Trợ lý AI.
 
 ## 3. Ma trận tính năng AI theo vai trò
 

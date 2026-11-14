@@ -25,8 +25,8 @@ Tổng hợp từ buổi làm việc với BA, nguồn là [open-questions.md](o
 
 | Quy tắc | Câu hỏi |
 |---|---|
-| Quy trình: Bộ phận kinh doanh ký hợp đồng, Giám đốc duyệt lệnh xuất vật tư dựa trên hợp đồng, Bộ phận kho xác nhận xuất | 8 |
-| Phiếu xuất cần duyệt trước khi trừ tồn. Có hai trường hợp: phiếu đã được Giám đốc duyệt (kho chỉ xác nhận xuất), và phiếu do Kế toán kho hoặc Kế toán tổng hợp tự tạo. Cần làm rõ hình thức duyệt và người duyệt trường hợp thứ hai | 6, 25, 26 |
+| Quy trình: Bộ phận kinh doanh ký hợp đồng, Kế toán tổng hợp hoặc Giám đốc duyệt lệnh xuất vật tư dựa trên hợp đồng, Bộ phận kho xác nhận xuất | 8 |
+| Phiếu xuất cần duyệt trước khi trừ tồn. Song duyệt: Kế toán tổng hợp hoặc Giám đốc đều duyệt được (kể cả phiếu tự tạo, không được tự duyệt phiếu do chính mình tạo) | 6, 25, 26 |
 | Bộ phận kinh doanh được xem đơn xuất. Cần làm rõ phạm vi xem | 18, 27 |
 
 ## 4. Kiểm kê, điều chỉnh, lưu vết
