@@ -1,6 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppIcon } from '../../components/layout/AppIcon';
+import { useAuth } from '../auth/AuthContext';
+import { ROUTES } from '../../routes/paths';
 import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransaction } from './inventoryData';
+import { fetchInventoryJournal, type JournalMovement } from './journalApi';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
 
 type JournalStockType = 'all' | 'MATERIAL' | 'TOOL' | 'RECOVERED';
@@ -35,6 +39,12 @@ function toIsoDate(value: string): string {
   return `${year}-${month}-${day}`;
 }
 
+function toDisplayDate(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  if (!year || !month || !day) return iso;
+  return `${day}/${month}/${year}`;
+}
+
 function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] {
   return transactions.map((transaction) => {
     const material = getMaterial(transaction.materialCode);
@@ -61,13 +71,76 @@ function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] 
   }).sort((a, b) => b.dateValue - a.dateValue);
 }
 
+function toMockTransaction(m: JournalMovement): StockTransaction {
+  const direction = m.direction === 'IN' ? 'in' : 'out';
+  const known = (Object.keys(operationLabels) as Array<StockTransaction['operationType']>).includes(
+    m.operationType as StockTransaction['operationType'],
+  );
+  return {
+    date: toDisplayDate(m.documentDate),
+    voucher: m.documentNumber,
+    materialCode: m.materialCode,
+    type: direction,
+    operationType: (known ? m.operationType : 'PURCHASE_RECEIPT') as StockTransaction['operationType'],
+    stockType: m.stockType,
+    quantity: Number(m.quantity),
+    unitPrice: 0,
+    amount: 0,
+    warehouse: m.warehouseCode as StockTransaction['warehouse'],
+    projectCode: m.projectCode ?? undefined,
+    spctCode: m.spctCode ?? undefined,
+    contractCode: undefined,
+    departmentCode: undefined,
+    lotCode: m.lotCode ?? undefined,
+    description: m.description ?? `${m.operationType} · ${m.documentNumber}`,
+    partner: m.partnerCode ?? undefined,
+  };
+}
+
+function toApiRecord(m: JournalMovement): JournalRecord {
+  const tx = toMockTransaction(m);
+  const rawLabel = (operationLabels as Record<string, string>)[m.operationType] ?? m.operationType;
+  return {
+    transaction: { ...tx, description: tx.description },
+    searchText: [
+      m.documentNumber,
+      m.materialCode,
+      m.materialName,
+      m.projectCode,
+      m.spctCode,
+      m.partnerCode,
+      m.lotCode,
+      m.description,
+      rawLabel,
+    ].filter(Boolean).join(' '),
+    materialName: m.materialName,
+    unit: m.unit,
+    dateValue: new Date(`${m.documentDate}T00:00:00+07:00`).getTime(),
+    dateIso: m.documentDate,
+  };
+}
+
 const formatMoney = (value: number) => `${new Intl.NumberFormat('vi-VN').format(value)} ₫`;
 
 function JournalField({ label, children }: { label: string; children: ReactNode }) {
   return <label className="journal-filter-field"><span>{label}</span>{children}</label>;
 }
 
+const PAGE_SIZE = 20;
+
 export default function InventoryJournalPage() {
+  const nav = useNavigate();
+  let permissions: string[] = [];
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { user } = useAuth();
+    permissions = user?.permissions ?? [];
+  } catch {
+    permissions = [];
+  }
+  const canCreateInbound = permissions.includes('inbound:manage');
+  const canCreateOutbound = permissions.includes('outbound:create');
+  const canViewJournal = permissions.includes('journal:view');
   const allTransactions = useMemo(() => getAllStockTransactions(), []);
   const journalRecords = useMemo(() => buildJournalRecords(allTransactions), [allTransactions]);
   const availableWarehouses = useMemo(() => new Set(allTransactions.map((item) => item.warehouse)), [allTransactions]);
@@ -77,20 +150,93 @@ export default function InventoryJournalPage() {
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [warehouse, setWarehouse] = useState('all');
+  const [warehouse, setWarehouse] = useState('KCTY');
   const [stockType, setStockType] = useState<JournalStockType>('all');
   const [type, setType] = useState<JournalTransactionType>('all');
   const [operationType, setOperationType] = useState<JournalOperationType>('all');
   const [lotCode, setLotCode] = useState('');
   const [projectCode, setProjectCode] = useState('');
+  const [materialCode, setMaterialCode] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedRecord, setSelectedRecord] = useState<JournalRecord | null>(null);
+  const [selectedApi, setSelectedApi] = useState<JournalMovement | null>(null);
+  const [apiItems, setApiItems] = useState<JournalMovement[] | null>(null);
+  const [apiTotal, setApiTotal] = useState(0);
+  const [apiAsOf, setApiAsOf] = useState('');
+  const [apiError, setApiError] = useState('');
+  const [apiLoading, setApiLoading] = useState(false);
   const invalidPeriod = Boolean(from && to && from > to);
+
+  useEffect(() => {
+    setPage(1);
+  }, [from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, query]);
+
+  useEffect(() => {
+    if (!canViewJournal || invalidPeriod) return;
+    let cancelled = false;
+    setApiLoading(true);
+    setApiError('');
+    void fetchInventoryJournal({
+      from: from || undefined,
+      to: to || undefined,
+      warehouseCode: warehouse === 'all' ? undefined : warehouse,
+      stockType: stockType === 'all' ? undefined : stockType,
+      operationType: operationType === 'all' ? undefined : operationType,
+      lotCode: lotCode.trim() || undefined,
+      projectCode: projectCode.trim() || undefined,
+      materialCode: materialCode.trim() || undefined,
+      page,
+      pageSize: PAGE_SIZE,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setApiItems(res.items);
+        setApiTotal(res.total);
+        setApiAsOf(res.asOf);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
+        if (status?.status === 503) {
+          setApiError(`Nguồn sổ cái chưa sẵn sàng (${status.data?.code ?? 'INVENTORY_SOURCE_UNAVAILABLE'}). Đang hiển thị dữ liệu mẫu.`);
+        } else if (status?.status === 403) {
+          setApiError('Tài khoản chưa có quyền xem nhật ký. Đang hiển thị dữ liệu mẫu.');
+        } else if (status?.status === 401) {
+          setApiError('Phiên đăng nhập hết hạn. Đang hiển thị dữ liệu mẫu.');
+        } else {
+          setApiError('Không tải được nhật ký trực tiếp. Đang hiển thị dữ liệu mẫu.');
+        }
+        setApiItems(null);
+      })
+      .finally(() => {
+        if (!cancelled) setApiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, operationType, lotCode, projectCode, materialCode, page]);
+
+  const useApi = canViewJournal && apiItems !== null && !apiError;
+
+  const apiRecords = useMemo(() => {
+    if (!apiItems) return [];
+    const normalizedQuery = query.trim().toLocaleLowerCase('vi');
+    return apiItems
+      .map(toApiRecord)
+      .filter((record) => {
+        if (type !== 'all' && record.transaction.type !== type) return false;
+        if (!normalizedQuery) return true;
+        return record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery);
+      });
+  }, [apiItems, query, type]);
 
   const records = useMemo(() => {
     if (invalidPeriod) return [];
+    if (useApi) return apiRecords;
     const normalizedQuery = query.trim().toLocaleLowerCase('vi');
     const normalizedLot = lotCode.trim().toLocaleLowerCase('vi');
     const normalizedProject = projectCode.trim().toLocaleLowerCase('vi');
+    const normalizedMaterial = materialCode.trim().toLocaleLowerCase('vi');
 
     return journalRecords.filter((record) => (
       (!from || record.dateIso >= from)
@@ -101,11 +247,12 @@ export default function InventoryJournalPage() {
       && (operationType === 'all' || record.transaction.operationType === operationType)
       && (!normalizedLot || record.transaction.lotCode?.toLocaleLowerCase('vi').includes(normalizedLot))
       && (!normalizedProject || record.transaction.projectCode?.toLocaleLowerCase('vi').includes(normalizedProject))
+      && (!normalizedMaterial || record.transaction.materialCode.toLocaleLowerCase('vi').includes(normalizedMaterial))
       && (!normalizedQuery || record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery))
     ));
-  }, [from, invalidPeriod, lotCode, operationType, projectCode, query, stockType, to, type, warehouse]);
+  }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi]);
 
-  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, query]
+  const activeFilterCount = [from, to, warehouse !== 'KCTY', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
     .filter(Boolean)
     .length;
 
@@ -113,23 +260,33 @@ export default function InventoryJournalPage() {
     setQuery('');
     setFrom('');
     setTo('');
-    setWarehouse('all');
+    setWarehouse('KCTY');
     setStockType('all');
     setType('all');
     setOperationType('all');
     setLotCode('');
     setProjectCode('');
+    setMaterialCode('');
+    setPage(1);
   };
+
+  const totalPages = useApi ? Math.max(1, Math.ceil(apiTotal / PAGE_SIZE)) : 1;
+  const totalLabel = useApi ? apiTotal : journalRecords.length;
 
   const rows = records.map((record) => {
     const transaction = record.transaction;
+    const apiRow = useApi ? apiItems?.find((m) => m.documentNumber === transaction.voucher && m.materialCode === transaction.materialCode) : undefined;
+    const statusLabel = useApi ? (apiRow?.status === 'POSTED' ? 'Đã ghi sổ' : (apiRow?.status ?? 'Đã ghi sổ')) : '—';
     return [
       transaction.date,
-      <button className="table-link" type="button" onClick={() => setSelectedRecord(record)} aria-label={`Xem chi tiết dòng ${transaction.voucher} ${transaction.materialCode}`}>
+      <button className="table-link" type="button" onClick={() => {
+        setSelectedRecord(record);
+        setSelectedApi(apiRow ?? null);
+      }} aria-label={`Xem chi tiết dòng ${transaction.voucher} ${transaction.materialCode}`}>
         {transaction.voucher}
       </button>,
       <span className={`type ${transaction.type}`}>{transaction.type === 'in' ? 'Nhập' : 'Xuất'}</span>,
-      operationLabels[transaction.operationType],
+      (operationLabels as Record<string, string>)[transaction.operationType] ?? transaction.operationType,
       transaction.description,
       transaction.materialCode,
       record.materialName,
@@ -138,22 +295,33 @@ export default function InventoryJournalPage() {
       transaction.warehouse,
       transaction.partner || '—',
       transaction.spctCode || '—',
-      transaction.contractCode || '—',
-      transaction.departmentCode || '—',
+      apiRow?.partnerCode ? '—' : (transaction.contractCode || '—'),
+      '—',
       transaction.type === 'in' ? <b className="positive">+{transaction.quantity}</b> : '—',
       transaction.type === 'out' ? <b className="negative">−{transaction.quantity}</b> : '—',
-      '—',
+      statusLabel,
     ];
   });
 
   return (
     <div className="journal-page">
       <PageHeader
-        breadcrumb="Tồn kho / Nhật ký nhập – xuất"
+        breadcrumb="Nhật ký nhập – xuất"
         title="Nhật ký nhập – xuất"
-        description={`Giao dịch mẫu từ bảng kê nhập và xuất đến ngày ${inventoryAsOf}`}
-        action={<span className="journal-mode">Dữ liệu mock</span>}
+        description={useApi
+          ? `Số liệu đã ghi sổ${apiAsOf ? ` đến ${toDisplayDate(apiAsOf.slice(0, 10))}` : ''}. Chỉ hiển thị phiếu đã hoàn thành.`
+          : `Giao dịch mẫu từ bảng kê nhập và xuất đến ngày ${inventoryAsOf}`}
       />
+      <div className="journal-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 32, margin: '0 0 12px' }}>
+        <span className="journal-mode">{useApi ? 'Dữ liệu trực tiếp' : 'Dữ liệu mock'}</span>
+        <span className="journal-divider" aria-hidden="true" style={{ width: 1, height: 24, background: 'var(--border)', display: 'inline-block', margin: '0 4px' }} />
+        {canCreateInbound && (
+          <button type="button" className="btn btn-secondary journal-btn" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
+        )}
+        {canCreateOutbound && (
+          <button type="button" className="btn btn-primary journal-btn" style={{ marginLeft: 32 }} onClick={() => nav(ROUTES.outbound)}>+ Tạo lệnh xuất</button>
+        )}
+      </div>
       <section className="card table-card">
         <div className="filters journal-filters">
           <SearchBox value={query} onChange={setQuery} placeholder="Mã vật tư, chứng từ, đối tượng..." />
@@ -165,9 +333,9 @@ export default function InventoryJournalPage() {
             onChange={setWarehouse}
             options={[
               { value: 'all', label: 'Tất cả kho' },
-              { value: 'KCTY', label: 'KCTY · Kho công ty', disabled: !availableWarehouses.has('KCTY') },
-              { value: 'KHOTP', label: availableWarehouses.has('KHOTP') ? 'KHOTP · Kho thành phẩm' : 'KHOTP · Chưa có giao dịch mẫu', disabled: !availableWarehouses.has('KHOTP') },
-              { value: 'THUHOI', label: availableWarehouses.has('THUHOI') ? 'THUHOI · Kho thu hồi' : 'THUHOI · Chưa có giao dịch mẫu', disabled: !availableWarehouses.has('THUHOI') },
+              { value: 'KCTY', label: 'KCTY · Kho công ty', disabled: !useApi && !availableWarehouses.has('KCTY') },
+              { value: 'KHOTP', label: availableWarehouses.has('KHOTP') || useApi ? 'KHOTP · Kho thành phẩm' : 'KHOTP · Chưa có giao dịch mẫu', disabled: !useApi && !availableWarehouses.has('KHOTP') },
+              { value: 'THUHOI', label: availableWarehouses.has('THUHOI') || useApi ? 'THUHOI · Kho thu hồi' : 'THUHOI · Chưa có giao dịch mẫu', disabled: !useApi && !availableWarehouses.has('THUHOI') },
             ]}
           />
           <FilterSelect
@@ -181,21 +349,24 @@ export default function InventoryJournalPage() {
           <JournalField label="Loại tồn">
             <select value={stockType} onChange={(event) => setStockType(event.target.value as JournalStockType)} aria-label="Loại tồn">
               <option value="all">Tất cả loại tồn</option>
-              <option value="MATERIAL" disabled={!availableStockTypes.has('MATERIAL')}>Vật tư</option>
-              <option value="TOOL" disabled={!availableStockTypes.has('TOOL')}>{availableStockTypes.has('TOOL') ? 'Công cụ dụng cụ' : 'Công cụ dụng cụ · Chưa có giao dịch mẫu'}</option>
-              <option value="RECOVERED" disabled={!availableStockTypes.has('RECOVERED')}>{availableStockTypes.has('RECOVERED') ? 'Vật tư thu hồi' : 'Vật tư thu hồi · Chưa có giao dịch mẫu'}</option>
+              <option value="MATERIAL" disabled={!useApi && !availableStockTypes.has('MATERIAL')}>Vật tư</option>
+              <option value="TOOL" disabled={!useApi && !availableStockTypes.has('TOOL')}>{availableStockTypes.has('TOOL') || useApi ? 'Công cụ dụng cụ' : 'Công cụ dụng cụ · Chưa có giao dịch mẫu'}</option>
+              <option value="RECOVERED" disabled={!useApi && !availableStockTypes.has('RECOVERED')}>{availableStockTypes.has('RECOVERED') || useApi ? 'Vật tư thu hồi' : 'Vật tư thu hồi · Chưa có giao dịch mẫu'}</option>
             </select>
           </JournalField>
           <JournalField label="Loại nghiệp vụ">
             <select value={operationType} onChange={(event) => setOperationType(event.target.value as JournalOperationType)} aria-label="Loại nghiệp vụ">
               <option value="all">Tất cả nghiệp vụ</option>
               {(Object.entries(operationLabels) as Array<[StockTransaction['operationType'], string]>).map(([value, label]) => (
-                <option key={value} value={value} disabled={!availableOperations.has(value)}>{label}</option>
+                <option key={value} value={value} disabled={!useApi && !availableOperations.has(value)}>{label}</option>
               ))}
             </select>
           </JournalField>
+          <JournalField label="Mã vật tư">
+            <input value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} placeholder="Nhập mã vật tư" aria-label="Mã vật tư" />
+          </JournalField>
           <JournalField label="Mã lô">
-            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder={hasLotData ? 'Nhập mã lô' : 'Chưa có mã lô trong dữ liệu mẫu'} aria-label="Mã lô" disabled={!hasLotData} />
+            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder={hasLotData || useApi ? 'Nhập mã lô' : 'Chưa có mã lô trong dữ liệu mẫu'} aria-label="Mã lô" disabled={!hasLotData && !useApi} />
           </JournalField>
           <JournalField label="Mã công trình / SPCT">
             <input value={projectCode} onChange={(event) => setProjectCode(event.target.value)} placeholder="Nhập mã công trình hoặc SPCT" aria-label="Mã công trình" />
@@ -206,46 +377,58 @@ export default function InventoryJournalPage() {
           </div>
         </div>
         {invalidPeriod && <div className="journal-validation" role="alert">Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.</div>}
-        <div className="journal-result-summary">Hiển thị {records.length} / {journalRecords.length} dòng giao dịch mẫu. Dấu “—” là trường chưa có trong dữ liệu nguồn; trạng thái và người ghi chưa được xác nhận.</div>
+        {apiLoading && <div className="journal-result-summary">Đang tải nhật ký trực tiếp...</div>}
+        {!apiLoading && apiError && <div className="journal-validation" role="alert">{apiError}</div>}
+        {!apiLoading && !apiError && (
+          <div className="journal-result-summary">
+            {useApi
+              ? `Hiển thị ${records.length} / ${apiTotal} dòng đã ghi sổ. Kho mặc định lọc KCTY khi cần đối chiếu công ty. Dấu “—” là trường chưa có trong nguồn.`
+              : `Hiển thị ${records.length} / ${totalLabel} dòng giao dịch mẫu. Dấu “—” là trường chưa có trong dữ liệu nguồn; trạng thái và người ghi chưa được xác nhận.`}
+          </div>
+        )}
         <DataTable
           headers={['Ngày CT', 'Số CT', 'Chiều', 'Loại nghiệp vụ', 'Diễn giải', 'Mã VT', 'Tên VT', 'ĐVT', 'Mã lô', 'Kho', 'Mã KH / Đối tượng', 'Mã SPCT', 'Mã HĐ', 'Mã BP', 'SL nhập', 'SL xuất', 'Trạng thái']}
           rows={rows}
-          emptyMessage={invalidPeriod ? 'Khoảng ngày không hợp lệ.' : 'Không có giao dịch phù hợp với bộ lọc.'}
+          emptyMessage={invalidPeriod ? 'Khoảng ngày không hợp lệ.' : useApi ? 'Không có giao dịch đã ghi sổ phù hợp với bộ lọc.' : 'Không có giao dịch phù hợp với bộ lọc.'}
         />
-        <Pagination count={records.length} />
+        {useApi ? (
+          <Pagination count={apiTotal} page={page} totalPages={totalPages} onPageChange={setPage} />
+        ) : (
+          <Pagination count={records.length} />
+        )}
       </section>
 
       {selectedRecord && (
         <div className="modal-backdrop" onMouseDown={() => setSelectedRecord(null)}>
           <div className="modal voucher-modal" role="dialog" aria-modal="true" aria-label={`Chi tiết dòng nhật ký ${selectedRecord.transaction.voucher} ${selectedRecord.transaction.materialCode}`} onMouseDown={(event) => event.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={() => setSelectedRecord(null)} aria-label="Đóng"><AppIcon name="close" /></button>
+            <button type="button" className="modal-close" onClick={() => { setSelectedRecord(null); setSelectedApi(null); }} aria-label="Đóng"><AppIcon name="close" /></button>
             <div className="detail-head">
-              <div><span>Chi tiết dòng nhật ký · dữ liệu mẫu</span><b>{selectedRecord.transaction.voucher}</b></div>
-              <Badge tone="gray">Chưa có trạng thái nguồn</Badge>
+              <div><span>{useApi ? 'Chi tiết dòng nhật ký · đã ghi sổ' : 'Chi tiết dòng nhật ký · dữ liệu mẫu'}</span><b>{selectedRecord.transaction.voucher}</b></div>
+              <Badge tone={useApi ? 'green' : 'gray'}>{useApi ? 'Đã ghi sổ' : 'Chưa có trạng thái nguồn'}</Badge>
             </div>
             <div className="info-grid">
               <div><span>Số chứng từ</span><b>{selectedRecord.transaction.voucher}</b></div>
               <div><span>Ngày chứng từ</span><b>{selectedRecord.transaction.date}</b></div>
               <div><span>Chiều giao dịch</span><b>{selectedRecord.transaction.type === 'in' ? 'Nhập' : 'Xuất'}</b></div>
-              <div><span>Loại nghiệp vụ mẫu</span><b>{operationLabels[selectedRecord.transaction.operationType]}</b></div>
+              <div><span>Loại nghiệp vụ{useApi ? '' : ' mẫu'}</span><b>{(operationLabels as Record<string, string>)[selectedRecord.transaction.operationType] ?? selectedApi?.operationType ?? selectedRecord.transaction.operationType}</b></div>
               <div><span>Mã vật tư</span><b>{selectedRecord.transaction.materialCode}</b></div>
               <div><span>Tên vật tư</span><b>{selectedRecord.materialName}</b></div>
               <div><span>Số lượng</span><b>{selectedRecord.transaction.quantity} {selectedRecord.unit}</b></div>
               <div><span>Đơn giá</span><b>{formatMoney(selectedRecord.transaction.unitPrice)}</b></div>
               <div><span>Chi phí nhập</span><b>{selectedRecord.transaction.cost === undefined ? 'Không áp dụng' : formatMoney(selectedRecord.transaction.cost)}</b></div>
               <div><span>Thành tiền</span><b>{formatMoney(selectedRecord.transaction.amount)}</b></div>
-              <div><span>Mã lô</span><b>{selectedRecord.transaction.lotCode || '—'}</b></div>
+              <div><span>Mã lô</span><b>{selectedRecord.transaction.lotCode || selectedApi?.lotCode || '—'}</b></div>
               <div><span>Kho</span><b>{selectedRecord.transaction.warehouse}</b></div>
               <div><span>Loại tồn</span><b>{selectedRecord.transaction.stockType === 'MATERIAL' ? 'Vật tư' : selectedRecord.transaction.stockType === 'TOOL' ? 'Công cụ dụng cụ' : 'Vật tư thu hồi'}</b></div>
-              <div><span>Đối tượng</span><b>{selectedRecord.transaction.partner || '—'}</b></div>
-              <div><span>Mã SPCT</span><b>{selectedRecord.transaction.spctCode || '—'}</b></div>
-              <div><span>Mã HĐ</span><b>{selectedRecord.transaction.contractCode || '—'}</b></div>
+              <div><span>Đối tượng</span><b>{selectedRecord.transaction.partner || selectedApi?.partnerCode || '—'}</b></div>
+              <div><span>Mã SPCT</span><b>{selectedRecord.transaction.spctCode || selectedApi?.spctCode || '—'}</b></div>
+              <div><span>Mã HĐ</span><b>{selectedApi ? '—' : (selectedRecord.transaction.contractCode || '—')}</b></div>
               <div><span>Mã BP</span><b>{selectedRecord.transaction.departmentCode || '—'}</b></div>
-              <div><span>Người ghi</span><b>—</b></div>
-              <div><span>Trạng thái</span><b>—</b></div>
-              <div><span>Diễn giải</span><b>{selectedRecord.transaction.description}</b></div>
+              <div><span>Người ghi</span><b>{selectedApi?.performedById ? selectedApi.performedById.slice(0, 8) : '—'}</b></div>
+              <div><span>Trạng thái</span><b>{useApi ? (selectedApi?.status ?? 'POSTED') : '—'}</b></div>
+              <div><span>Diễn giải</span><b>{selectedApi?.description ?? selectedRecord.transaction.description}</b></div>
             </div>
-            <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => setSelectedRecord(null)}>Đóng</button></div>
+            <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => { setSelectedRecord(null); setSelectedApi(null); }}>Đóng</button></div>
           </div>
         </div>
       )}
