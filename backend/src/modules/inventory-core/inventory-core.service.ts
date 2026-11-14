@@ -126,6 +126,21 @@ export class InventoryCoreService implements InventoryPostingPort {
         sourceType: input.sourceType,
         sourceId: input.sourceId,
         sourceLineKey: line.sourceLineKey,
+        // Liên kết ngược về chứng từ gốc để nhật ký/thẻ kho/báo cáo
+        // JOIN lấy được số chứng từ (receipt_number/issue_number/return_number)
+        // thay vì rơi về t.id + LEDGER. Không tách transaction, cùng tx chứng từ.
+        // Chỉ link 3 loại voucher thật (id chứng từ == sourceId). Hai loại legacy
+        // GOODS_RECEIPT/GOODS_ISSUE giữ nguyên (không set FK) để tương thích
+        // ledger cũ + test dùng sourceId tự do, tránh vi phạm FK.
+        ...(input.sourceType === 'INBOUND_VOUCHER'
+          ? { receiptId: input.sourceId }
+          : {}),
+        ...(input.sourceType === 'OUTBOUND_VOUCHER'
+          ? { issueId: input.sourceId }
+          : {}),
+        ...(input.sourceType === 'MATERIAL_RETURN'
+          ? { returnId: input.sourceId }
+          : {}),
         transactionType: direction,
         warehouseId: warehouse.id,
         materialCode: line.materialCode,
