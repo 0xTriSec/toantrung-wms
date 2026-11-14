@@ -50,6 +50,11 @@ function fixture() {
       findUnique: jest.fn().mockResolvedValue(record),
       count: jest.fn().mockResolvedValue(1),
       findMany: jest.fn().mockResolvedValue([record]),
+      update: jest
+        .fn()
+        .mockImplementation(async ({ data }: any) =>
+          Object.assign({}, record, data),
+        ),
     },
     stockTakeDetail: {
       update: jest
@@ -77,8 +82,10 @@ function fixture() {
     postReturn: jest.fn(),
   };
   const catalog = {
-    validateWarehouse: jest.fn().mockResolvedValue(undefined),
-    validateLine: jest.fn().mockResolvedValue(undefined),
+    validateWarehouse: jest.fn().mockResolvedValue(warehouseId),
+    validateLine: jest
+      .fn()
+      .mockResolvedValue({ materialCode: 'TEST-M', batchId: null }),
   };
   const service = new StocktakeService(
     prisma as unknown as PrismaService,
@@ -95,9 +102,18 @@ describe('StocktakeService', () => {
     expect(f.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'RepeatableRead',
     });
+    expect(f.catalog.validateWarehouse).toHaveBeenCalledWith(
+      f.tx,
+      warehouseId,
+    );
+    expect(f.catalog.validateLine).toHaveBeenCalledWith(
+      f.tx,
+      'TEST-M',
+      undefined,
+    );
     expect(f.inventory.getBalance).toHaveBeenCalledWith(
       { context: f.tx },
-      { warehouseId, materialId: 'TEST-M', lotId: undefined },
+      { warehouseId, materialId: 'TEST-M', lotId: null },
     );
     const data = f.tx.stockTakeNote.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
@@ -225,7 +241,95 @@ describe('StocktakeService', () => {
     await expect(
       f.service.recordCounts(noPermission, 'test', { lines: [] }),
     ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      f.service.submit(noPermission, 'test'),
+    ).rejects.toMatchObject({ status: 403 });
     expect(f.prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('rejects approve without approve permission', async () => {
+    const f = fixture();
+    await expect(f.service.approve(actor, 'test')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(f.prisma.$transaction).not.toHaveBeenCalled();
+  });
+  it('submit moves IN_PROGRESS to PENDING_APPROVAL when fully counted with reasons', async () => {
+    const f = fixture();
+    f.record.details[0].isCounted = true;
+    f.record.details[0].actualQuantity = new Prisma.Decimal('12.250');
+    f.record.details[0].discrepancyQuantity = new Prisma.Decimal('2.150');
+    f.record.details[0].discrepancyReason = 'Lech kiem dem';
+    const result = await f.service.submit(actor, f.record.id);
+    expect(f.tx.stockTakeNote.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: f.record.id },
+        data: { status: 'PENDING_APPROVAL' },
+      }),
+    );
+    expect(result).toMatchObject({ status: 'PENDING_APPROVAL' });
+  });
+  it('submit rejects uncounted lines before any write', async () => {
+    const f = fixture();
+    await expect(f.service.submit(actor, f.record.id)).rejects.toMatchObject({
+      response: { code: 'STOCKTAKE_INCOMPLETE' },
+    });
+    expect(f.tx.stockTakeNote.update).not.toHaveBeenCalled();
+  });
+  it('submit requires a reason for every nonzero discrepancy', async () => {
+    const f = fixture();
+    f.record.details[0].isCounted = true;
+    f.record.details[0].actualQuantity = new Prisma.Decimal('12.250');
+    f.record.details[0].discrepancyQuantity = new Prisma.Decimal('2.150');
+    f.record.details[0].discrepancyReason = null;
+    await expect(f.service.submit(actor, f.record.id)).rejects.toMatchObject({
+      response: { code: 'DISCREPANCY_REASON_REQUIRED' },
+    });
+    expect(f.tx.stockTakeNote.update).not.toHaveBeenCalled();
+  });
+  it('submit blocks already submitted stocktakes', async () => {
+    const f = fixture();
+    f.record.status = 'PENDING_APPROVAL';
+    await expect(f.service.submit(actor, f.record.id)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(f.tx.stockTakeNote.update).not.toHaveBeenCalled();
+  });
+  it('approve moves PENDING_APPROVAL to APPROVED with actor audit', async () => {
+    const f = fixture();
+    const approver = {
+      id: 'general-test',
+      permissions: ['stocktake:manage', 'stocktake:approve'],
+      mustChangePassword: false,
+    } as AuthUser;
+    f.record.status = 'PENDING_APPROVAL';
+    const result = await f.service.approve(approver, f.record.id);
+    expect(f.tx.stockTakeNote.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: f.record.id },
+        data: expect.objectContaining({
+          status: 'APPROVED',
+          approvedById: approver.id,
+        }),
+      }),
+    );
+    expect(result).toMatchObject({
+      status: 'APPROVED',
+      approvedById: approver.id,
+    });
+  });
+  it('approve rejects approval before pending', async () => {
+    const f = fixture();
+    const approver = {
+      id: 'general-test',
+      permissions: ['stocktake:approve'],
+      mustChangePassword: false,
+    } as AuthUser;
+    await expect(f.service.approve(approver, f.record.id)).rejects.toMatchObject(
+      {
+        response: { code: 'STOCKTAKE_NOT_PENDING' },
+      },
+    );
+    expect(f.tx.stockTakeNote.update).not.toHaveBeenCalled();
   });
   it('does not write Inventory or movements on create, count, list or get', async () => {
     const f = fixture();
