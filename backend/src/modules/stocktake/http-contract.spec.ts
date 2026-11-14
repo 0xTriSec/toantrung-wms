@@ -17,6 +17,8 @@ describe('HTTP validation and permission contract (without running a server)', (
     [StocktakeController, 'list', 'stocktake:manage'],
     [StocktakeController, 'get', 'stocktake:manage'],
     [StocktakeController, 'recordCounts', 'stocktake:manage'],
+    [StocktakeController, 'submit', 'stocktake:manage'],
+    [StocktakeController, 'approve', 'stocktake:approve'],
   ] as const;
 
   it.each(routes)(
