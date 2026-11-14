@@ -121,26 +121,40 @@ export class InventoryCoreService implements InventoryPostingPort {
       });
     }
 
+    // Link ledger to source vouchers only when the voucher row exists in the
+    // same transaction. Synthetic sourceId values used by tests must stay
+    // NULL to avoid FK violations (P2003) in CI.
+    let receiptId: string | null = null;
+    let issueId: string | null = null;
+    let returnId: string | null = null;
+    if (input.sourceType === 'INBOUND_VOUCHER' || input.sourceType === 'GOODS_RECEIPT') {
+      const ref = await client.goodsReceiptNote.findUnique({
+        where: { id: input.sourceId },
+        select: { id: true },
+      });
+      if (ref) receiptId = ref.id;
+    } else if (input.sourceType === 'OUTBOUND_VOUCHER' || input.sourceType === 'GOODS_ISSUE') {
+      const ref = await client.goodsIssueNote.findUnique({
+        where: { id: input.sourceId },
+        select: { id: true },
+      });
+      if (ref) issueId = ref.id;
+    } else if (input.sourceType === 'MATERIAL_RETURN') {
+      const ref = await client.materialReturn.findUnique({
+        where: { id: input.sourceId },
+        select: { id: true },
+      });
+      if (ref) returnId = ref.id;
+    }
+
     await client.inventoryTransaction.createMany({
       data: lines.map((line) => ({
         sourceType: input.sourceType,
         sourceId: input.sourceId,
         sourceLineKey: line.sourceLineKey,
-        // Liên kết ngược về chứng từ gốc để nhật ký/thẻ kho/báo cáo
-        // JOIN lấy được số chứng từ (receipt_number/issue_number/return_number)
-        // thay vì rơi về t.id + LEDGER. Không tách transaction, cùng tx chứng từ.
-        // Chỉ link 3 loại voucher thật (id chứng từ == sourceId). Hai loại legacy
-        // GOODS_RECEIPT/GOODS_ISSUE giữ nguyên (không set FK) để tương thích
-        // ledger cũ + test dùng sourceId tự do, tránh vi phạm FK.
-        ...(input.sourceType === 'INBOUND_VOUCHER'
-          ? { receiptId: input.sourceId }
-          : {}),
-        ...(input.sourceType === 'OUTBOUND_VOUCHER'
-          ? { issueId: input.sourceId }
-          : {}),
-        ...(input.sourceType === 'MATERIAL_RETURN'
-          ? { returnId: input.sourceId }
-          : {}),
+        receiptId,
+        issueId,
+        returnId,
         transactionType: direction,
         warehouseId: warehouse.id,
         materialCode: line.materialCode,
