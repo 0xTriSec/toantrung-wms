@@ -5,6 +5,7 @@ export type IconName =
   | 'box'
   | 'in'
   | 'out'
+  | 'journal'
   | 'building'
   | 'check'
   | 'report'
@@ -20,6 +21,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   box: <><path d="m21 8-9-5-9 5 9 5 9-5Z"/><path d="m3 8 9 5 9-5M3 8v9l9 5 9-5V8M12 13v9"/></>,
   in: <><path d="M4 15v5h16v-5M12 3v13M7 11l5 5 5-5"/></>,
   out: <><path d="M4 15v5h16v-5M12 16V3M7 8l5-5 5 5"/></>,
+  journal: <><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/></>,
   building: <><path d="M4 21V6l8-3v18M12 9h8v12M8 8v1M8 12v1M8 16v1M16 13v1M16 17v1M2 21h20"/></>,
   check: <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
   report: <><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/></>,

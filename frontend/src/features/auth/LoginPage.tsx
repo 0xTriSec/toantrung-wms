@@ -26,6 +26,7 @@ export default function LoginPage() {
     try {
       const user = await login(v.username.trim(), v.password);
       if (user.mustChangePassword) nav(ROUTES.changePassword);
+      else if ((user.permissions ?? []).includes('journal:view')) nav(ROUTES.inventoryJournal);
       else nav(ROUTES.dashboard);
     } catch (e: unknown) {
       if (isNetworkError(e)) {

@@ -65,6 +65,15 @@ function OutboundRoute() {
   );
 }
 
+function HomeRedirect() {
+  const { user, loading } = useAuth();
+  if (loading) return <div style={{ padding: 48, textAlign: 'center' }}>Đang tải...</div>;
+  if ((user?.permissions ?? []).includes('journal:view')) {
+    return <Navigate to={ROUTES.inventoryJournal} replace />;
+  }
+  return <Navigate to={ROUTES.dashboard} replace />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -99,13 +108,13 @@ export function AppRoutes() {
           />
         }
       />
-      <Route path={ROUTES.home} element={<Navigate to={ROUTES.dashboard} replace />} />
+      <Route path={ROUTES.home} element={<HomeRedirect />} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
-        <Route element={<RequirePermission code="inbound:manage"><InboundLayout /></RequirePermission>}>
-          <Route path={ROUTES.inbound} element={<InboundVoucherListPage />} />
-          <Route path={ROUTES.inboundCreate} element={<InboundVoucherFormPage />} />
-          <Route path={`${ROUTES.inbound}/:id`} element={<InboundVoucherDetailPage />} />
-          <Route path={`${ROUTES.inbound}/:id/edit`} element={<InboundVoucherFormPage />} />
+        <Route element={<InboundLayout />}>
+          <Route path={ROUTES.inbound} element={<RequirePermission code="journal:view"><InboundVoucherListPage /></RequirePermission>} />
+          <Route path={ROUTES.inboundCreate} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
+          <Route path={`${ROUTES.inbound}/:id`} element={<RequirePermission code="journal:view"><InboundVoucherDetailPage /></RequirePermission>} />
+          <Route path={`${ROUTES.inbound}/:id/edit`} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
           <Route path={ROUTES.inboundReceiving} element={<GoodsReceivingPage />} />
           <Route path={ROUTES.inboundQualityInspection} element={<QualityInspectionPage />} />
           <Route path={ROUTES.inboundSupplierReturns} element={<SupplierReturnPage />} />
