@@ -1,0 +1,31 @@
+/* Chỉ áp dụng cho Dashboard Nhà cung cấp, không thay CSS Dashboard nội bộ. */
+.supplier-dashboard { width: 100%; min-width: 0; color: #1b2c3c; }
+.supplier-dashboard-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.supplier-dashboard-header h1 { font-size: 26px; line-height: 1.3; margin: 0; font-weight: 700; }
+.supplier-dashboard-header p { color: #667889; font-size: 14px; margin: 6px 0; }
+.supplier-dashboard-scope { display: block; color: #55728d; font-size: 12px; margin-top: 6px; }
+.supplier-dashboard-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.supplier-dashboard-alert { margin-top: 14px; }
+.supplier-dashboard-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-top: 18px; }
+.supplier-dashboard-kpi { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 116px; padding: 16px; background: white; border: 1px solid #d9e5ed; border-top: 2px solid #00b9f2; border-radius: 7px; box-shadow: 0 2px 8px #034ea20d; }
+.supplier-dashboard-kpi-icon { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 7px; font-size: 20px; color: #034ea2; background: #e5f9ff; flex-shrink: 0; }
+.supplier-dashboard-kpi-icon.orange { color: #dd8a00; background: #fff3e4; }
+.supplier-dashboard-kpi-icon.teal { color: #009da5; background: #e5f6f5; }
+.supplier-dashboard-kpi-icon.green { color: #00895d; background: #e8f7f1; }
+.supplier-dashboard-kpi-title { color: #56708a; font-size: 13px; line-height: 19px; }
+.supplier-dashboard-kpi-value { color: #1b2c3c; font-size: 30px; line-height: 39px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.supplier-dashboard-kpi-hint { color: #8797a7; font-size: 12px; line-height: 18px; }
+.supplier-dashboard-panels { display: grid; grid-template-columns: minmax(0,2fr) minmax(290px,1fr); gap: 12px; margin-top: 12px; }
+.supplier-dashboard-panel { min-width: 0; background: white; border: 1px solid #d9e5ed; border-radius: 7px; padding: 16px; box-shadow: 0 2px 8px #034ea20d; }
+.supplier-dashboard-panel h2 { font-size: 17px; line-height: 24px; margin: 0; font-weight: 700; }
+.supplier-dashboard-panel p { color: #667889; font-size: 12px; margin: 5px 0 0; }
+.supplier-dashboard-chart-placeholder, .supplier-dashboard-tasks { display: flex; flex-direction: column; justify-content: center; min-height: 230px; padding-top: 14px; }
+.supplier-dashboard-task { display: flex; flex-direction: column; gap: 4px; padding: 12px 6px; border-top: 1px solid #edf1f5; }
+.supplier-dashboard-task span { font-size: 12px; color: #667889; }
+.supplier-dashboard-orders { margin-top: 12px; padding: 0; overflow: hidden; }
+.supplier-dashboard-orders-title { padding: 16px; }
+.supplier-dashboard-orders .ant-table-thead > tr > th { background: #f4f7fa !important; color: #667889; font-size: 12px; white-space: nowrap; }
+.supplier-dashboard-orders .ant-table-wrapper { padding-bottom: 6px; }
+@media(max-width:1200px) { .supplier-dashboard-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); } .supplier-dashboard-panels { grid-template-columns: 1fr; } }
+@media(max-width:700px) { .supplier-dashboard-header h1 { font-size: 22px; } .supplier-dashboard-filters { width: 100%; } .supplier-dashboard-filters .ant-picker { max-width: 100%; } .supplier-dashboard-kpi { padding: 12px; min-height: 110px; } }
+@media(max-width:440px) { .supplier-dashboard-kpis { grid-template-columns: 1fr; } }

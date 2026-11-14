@@ -1,6 +1,9 @@
+import { useAuth } from '../auth/AuthContext';
+import Dashboard from './Dashboard';
+import SupplierDashboard from './SupplierDashboard';
 
-import Dashboard from "./Dashboard";
-
+/** Một URL /dashboard; FE Nhà cung cấp có nội dung khác nhân viên công ty. */
 export default function DashboardPage() {
-  return <Dashboard />;
+  const { user } = useAuth();
+  return user?.role === 'SUPPLIER' ? <SupplierDashboard /> : <Dashboard />;
 }
