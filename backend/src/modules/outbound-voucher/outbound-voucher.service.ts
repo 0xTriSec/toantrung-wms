@@ -27,7 +27,7 @@ import {
   quantity,
   validated,
   write,
-} from './validation';
+} from '../../common/validation';
 
 @Injectable()
 export class OutboundVoucherService {
@@ -235,7 +235,7 @@ export class OutboundVoucherService {
   }
   async approve(actor: AuthUser, id: string) {
     authorize(actor, 'outbound:approve');
-    if (actor.role !== 'DIRECTOR') denied();
+    if (actor.role !== 'GENERAL_ACCOUNTANT' && actor.role !== 'DIRECTOR') denied();
     const adapters = this.configured();
     return write(() =>
       this.prisma.$transaction(async (tx) => {
