@@ -40,3 +40,12 @@ Migration `20261104000000_inventory_core_posting` backfill khóa nguồn cho mov
 - Outbound voucher module cần gọi `postOutbound` sau khi được duyệt theo nghiệp vụ.
 - Warehouse scope trong permission chưa được mô hình hóa; khi nhiều kho có quyền tách biệt, phải kiểm tra quyền kho trước khi post.
 - PostgreSQL concurrency/integration verification, migration rehearsal trên bản sao dữ liệu và CI là điều kiện trước khi bật production.
+
+## Nhật ký nhập – xuất GĐ2: nối API thật `GET /api/v1/inventory-journals`
+
+- Frontend `InventoryJournalPage.tsx` gọi `journalApi.ts` tới `GET /api/v1/inventory-journals` khi tài khoản có `journal:view`.
+- Tham số gửi lên: `from`, `to`, `warehouseCode`, `materialCode`, `lotCode`, `projectCode`, `stockType`, `operationType`, `page`, `pageSize` (20 dòng/trang).
+- Backend chỉ trả dòng đã ghi sổ (`status = POSTED`), sắp xếp theo ngày chứng từ và `sequence`, phân trang ở service.
+- Khi API lỗi 503/403/401 hoặc chưa cấu hình `INVENTORY_QUERY_POLICY`, giao diện tự rơi về dữ liệu mẫu và hiện cảnh báo tiếng Việt, không chặn thao tác lọc.
+- Cột trạng thái: dữ liệu trực tiếp hiện `Đã ghi sổ`; dữ liệu mẫu hiện `—`. Chi tiết dòng trực tiếp hiện `performedById` rút gọn, `lotCode`, `partnerCode`, `spctCode` từ nguồn sổ cái.
+- Song duyệt lệnh xuất (GĐ1–GĐ2): cả `GENERAL_ACCOUNTANT` và `DIRECTOR` đều có `outbound:approve`; người duyệt phải khác người tạo (`doc.createdById !== actor.id`).

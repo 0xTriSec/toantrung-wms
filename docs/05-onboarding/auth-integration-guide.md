@@ -260,7 +260,7 @@ Ký hiệu: `Có` = được phép, `—` = không được phép.
 | 4 | Xem đơn và phiếu xuất | `outbound:view` | Có | Có | Có | Có | — |
 | 5 | Tạo phiếu xuất (tự tạo) | `outbound:create` | Có | Có | — | — | — |
 | 6 | Xác nhận xuất kho | `outbound:confirm` | Có | Có | — | — | — |
-| 7 | Duyệt lệnh xuất | `outbound:approve` | — | — | Có | — | — |
+| 7 | Duyệt lệnh xuất | `outbound:approve` | — | Có | Có | — | — |
 | 8 | Xem và tra cứu nhật ký | `journal:view` | Có | Có | — | — | — |
 | 9 | Sửa dòng nhật ký | `journal:update` | — | Có | — | — | — |
 | 10 | Hủy dòng nhật ký | `journal:cancel` | — | Có | — | — | — |
@@ -277,6 +277,6 @@ Ký hiệu: `Có` = được phép, `—` = không được phép.
 | 21 | Hỏi đáp AI | `ai:use` | Có | Có | — | — | — |
 
 Ghi chú:
-- Kế toán tổng hợp có toàn bộ quyền của Kế toán kho, cộng thêm `journal:update`, `journal:cancel`, `history:view`, `stocktake:approve`, `costing:adjust`, `user:manage`.
-- Giám đốc chỉ có 4 quyền: `outbound:view`, `outbound:approve`, `stock:view`, `report:export`. Mọi endpoint ghi, sửa, hủy khác đều trả 403.
+- Kế toán tổng hợp có toàn bộ quyền của Kế toán kho, cộng thêm `outbound:approve`, `journal:update`, `journal:cancel`, `history:view`, `stocktake:approve`, `costing:adjust`, `user:manage`.
+- Giám đốc có 4 quyền: `outbound:view`, `outbound:approve`, `stock:view`, `report:export`. Mọi endpoint ghi, sửa, hủy khác ngoài duyệt đều trả 403.
 - Kinh doanh chỉ có `outbound:view`. Nhà cung cấp chỉ có `supplier-order:view-own` và bị lọc bắt buộc theo `partnerId` qua `partnerScope(user)`.
