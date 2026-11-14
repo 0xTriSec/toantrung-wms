@@ -13,13 +13,14 @@ interface RailItem {
 }
 
 const railItems: RailItem[] = [
-  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
+  { label: 'Nhật ký nhập – xuất', icon: 'journal', to: ROUTES.inventoryJournal, permission: 'journal:view' },
   { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
-  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
+  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
+  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
 
@@ -51,7 +52,8 @@ export default function Sidebar() {
     return true;
   };
   const visibleRailItems = railItems.filter(canSee);
-  const inventoryActive = pathname.startsWith(ROUTES.inventory);
+  const journalActive = pathname.startsWith(ROUTES.inventoryJournal);
+  const inventoryActive = pathname.startsWith(ROUTES.inventory) && !journalActive;
   const inboundActive = pathname.startsWith(ROUTES.inbound) || [
     ROUTES.inboundDeliveryRequests,
     ROUTES.inboundQualityInspection,
@@ -63,11 +65,16 @@ export default function Sidebar() {
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
-  const rawMenuItems: MenuItem[] = inventoryActive ? [
+  const rawMenuItems: MenuItem[] = journalActive ? [
+    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, end: true, permission: 'journal:view' },
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
-    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
-    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, permission: 'journal:view' },
-    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, permission: 'stock:view' },
+    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, end: true, permission: 'stock:view' },
+    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, end: true, permission: 'stock:view' },
+  ] : inventoryActive ? [
+    { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
+    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, end: true, permission: 'stock:view' },
+    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, end: true, permission: 'journal:view' },
+    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, end: true, permission: 'stock:view' },
   ] : inboundActive ? [
     { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
     { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate, permission: 'inbound:manage' },
@@ -97,7 +104,9 @@ export default function Sidebar() {
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
   const menuItems = rawMenuItems.filter(canSee);
-  const sectionTitle = inventoryActive
+  const sectionTitle = journalActive
+    ? 'Nhật ký nhập – xuất'
+    : inventoryActive
     ? 'Tồn kho'
     : inboundActive
       ? 'Nhập kho'
@@ -114,11 +123,15 @@ export default function Sidebar() {
                   : 'Tổng quan';
 
   function isRailGroupActive(to: string) {
+    if (to === ROUTES.inventoryJournal) return journalActive;
     if (to === ROUTES.inventory) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
+    if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;
     if (to === ROUTES.reports) return reportsActive;
+    if (to === ROUTES.stocktake) return stocktakeActive;
     if (to === ROUTES.auditLog) return settingsActive;
+    if (to === ROUTES.dashboard) return pathname === ROUTES.dashboard;
     return false;
   }
 
@@ -140,6 +153,7 @@ export default function Sidebar() {
             <NavLink
               key={item.label}
               to={item.to}
+              end
               className={({ isActive }) => (isActive || isRailGroupActive(item.to) ? 'active' : '')}
               title={item.label}
               aria-label={item.label}
