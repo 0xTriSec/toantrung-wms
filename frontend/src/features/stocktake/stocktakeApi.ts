@@ -1,0 +1,104 @@
+import { api } from '../../services/api';
+
+export interface StocktakeApiLine {
+  id: string;
+  materialCode: string;
+  materialName?: string | null;
+  unit?: string | null;
+  batchId: string | null;
+  batchCode?: string | null;
+  systemQuantity: string;
+  isCounted: boolean;
+  actualQuantity: string | null;
+  discrepancyQuantity: string | null;
+  discrepancyReason: string | null;
+  countedById: string | null;
+  countedAt: string | null;
+}
+
+export interface StocktakeDoc {
+  id: string;
+  stockTakeNumber: string;
+  warehouseId: string;
+  warehouseCode?: string | null;
+  warehouseName?: string | null;
+  stockTakePeriod: string;
+  stockTakeDate: string;
+  stockTakerId: string;
+  status: 'IN_PROGRESS' | 'PENDING_APPROVAL' | 'APPROVED' | string;
+  approvedById: string | null;
+  approvedAt: string | null;
+  note: string | null;
+  lines: StocktakeApiLine[];
+}
+
+export interface StocktakePage {
+  items: StocktakeDoc[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CreateStocktakePayload {
+  warehouseId: string;
+  stockTakeNumber: string;
+  stockTakePeriod: string;
+  /** YYYY-MM-DD, ngày nghiệp vụ, không phải tra tồn lịch sử */
+  stockTakeDate: string;
+  note?: string;
+  lines: Array<{ materialCode: string; batchId?: string }>;
+}
+
+export interface RecordCountsPayload {
+  lines: Array<{ detailId: string; actualQuantity: string; discrepancyReason?: string }>;
+}
+
+export async function fetchStocktakes(page = 1, pageSize = 20): Promise<StocktakePage> {
+  const res = await api.get('/stocktakes', { params: { page, pageSize } });
+  return res.data as StocktakePage;
+}
+
+export async function fetchStocktake(id: string): Promise<StocktakeDoc> {
+  const res = await api.get(`/stocktakes/${id}`);
+  return res.data as StocktakeDoc;
+}
+
+export async function createStocktake(payload: CreateStocktakePayload): Promise<StocktakeDoc> {
+  const res = await api.post('/stocktakes', payload);
+  return res.data as StocktakeDoc;
+}
+
+export async function recordStocktakeCounts(id: string, payload: RecordCountsPayload): Promise<StocktakeDoc> {
+  const res = await api.patch(`/stocktakes/${id}/counts`, payload);
+  return res.data as StocktakeDoc;
+}
+
+export async function submitStocktake(id: string): Promise<StocktakeDoc> {
+  const res = await api.post(`/stocktakes/${id}/submit`);
+  return res.data as StocktakeDoc;
+}
+
+export async function approveStocktake(id: string): Promise<StocktakeDoc> {
+  const res = await api.post(`/stocktakes/${id}/approve`);
+  return res.data as StocktakeDoc;
+}
+
+export function stocktakeErrorMessage(err: unknown): { status?: number; code?: string; message: string } {
+  const resp = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
+  const status = resp?.status;
+  const code = resp?.data?.code;
+  const message =
+    resp?.data?.message ||
+    (status === 503
+      ? 'Backend kiểm kê chưa sẵn sàng (thiếu adapter).'
+      : status === 403
+        ? 'Tài khoản không có quyền kiểm kê.'
+        : status === 401
+          ? 'Phiên đăng nhập hết hạn.'
+          : status === 404
+            ? 'Không tìm thấy đợt kiểm kê.'
+            : status === 409
+              ? 'Dữ liệu kiểm kê xung đột, vui lòng tải lại.'
+              : 'Không kết nối được backend kiểm kê.');
+  return { status, code, message };
+}
