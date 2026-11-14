@@ -88,7 +88,7 @@ export class OutboundVoucherController {
   @HttpCode(200)
   @RequirePermissions('outbound:approve')
   @ApiOperation({
-    summary: 'Giám đốc duyệt nội dung phiếu xuất trong hệ thống',
+    summary: 'Kế toán tổng hợp hoặc Giám đốc duyệt nội dung phiếu xuất trong hệ thống',
   })
   approve(
     @CurrentUser() actor: AuthUser,

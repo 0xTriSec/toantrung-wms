@@ -13,7 +13,7 @@ Prefix `/api/v1`.
 | POST | /outbound-vouchers | outbound:create |
 | GET | /outbound-vouchers | outbound:view |
 | GET | /outbound-vouchers/:id | outbound:view |
-| POST | /outbound-vouchers/:id/approve | outbound:approve; role DIRECTOR |
+| POST | /outbound-vouchers/:id/approve | outbound:approve; role GENERAL_ACCOUNTANT hoặc DIRECTOR |
 | POST | /outbound-vouchers/:id/confirm | outbound:confirm |
 | POST | /outbound-vouchers/recipients | catalog:manage |
 | GET | /outbound-vouchers/recipients | catalog:view |
@@ -22,9 +22,9 @@ Tạo người nhận: `{ code, name }`; code là mã đối tượng do ngườ
 
 Tạo phiếu: `{ warehouseId, recipientId, issueDate: 'YYYY-MM-DD', projectId?, lines: [{ materialCode, batchId?, quantity }] }`. quantity là chuỗi Decimal(18,3) dương; IDs là UUID, materialCode là mã canonical. Trường danh tính/quyền/trạng thái/approval do client tự khai báo bị từ chối.
 
-Workflow: DRAFT -> APPROVED -> CONFIRMED. Phiếu nháp chưa giữ/trừ tồn. Giám đốc khác người tạo mới được duyệt qua API; duyệt yêu cầu công trình active có contractNumber, người nhận active và đầy đủ nội dung. Nguồn hợp đồng hiện là ProjectSite.contractNumber, không phải tích hợp hệ thống hợp đồng bên ngoài.
+Workflow: DRAFT -> APPROVED -> CONFIRMED. Phiếu nháp chưa giữ/trừ tồn. Kế toán tổng hợp hoặc Giám đốc khác người tạo mới được duyệt qua API; duyệt yêu cầu công trình active có contractNumber, người nhận active và đầy đủ nội dung. Nguồn hợp đồng hiện là ProjectSite.contractNumber, không phải tích hợp hệ thống hợp đồng bên ngoài.
 
-Server lưu approver/time và digest của nội dung phiếu, người nhận, ngày chứng từ và tham chiếu hợp đồng. Xác nhận kiểm tra lại digest, approver còn ACTIVE/role DIRECTOR/quyền outbound:approve, danh mục và số lượng. Thay đổi nội dung hoặc tham chiếu sau duyệt bị chặn. Không cho client import approval/status; không có API sửa dòng sau duyệt.
+Server lưu approver/time và digest của nội dung phiếu, người nhận, ngày chứng từ và tham chiếu hợp đồng. Xác nhận kiểm tra lại digest, approver còn ACTIVE/role GENERAL_ACCOUNTANT hoặc DIRECTOR/quyền outbound:approve, danh mục và số lượng. Thay đổi nội dung hoặc tham chiếu sau duyệt bị chặn. Không cho client import approval/status; không có API sửa dòng sau duyệt.
 
 Xác nhận khóa hàng phiếu, kiểm tra tham chiếu trong transaction, gọi Core.postOutbound cùng transaction rồi ghi CONFIRMED. Source/line keys ổn định; xác nhận lại không trừ hai lần. Core kiểm tra tồn nguyên tử, lỗi sau posting rollback cả movement và số dư. Movement dùng issueDate, không dùng thời điểm tạo phiếu. Module không tự cập nhật Inventory hoặc tự tạo movement thay Core.
 
@@ -49,7 +49,7 @@ npm run test:e2e -- --runInBand
 
 E2E dùng AppModule/guard/JWT/Prisma/Core/adapter thật. Cần NODE_ENV=test, DATABASE_URL và OUTBOUND_TEST_DATABASE_URL (hoặc MASTER_DATA_TEST_DATABASE_URL chuyên dụng của CI) trỏ DB riêng có tên kết thúc _test, đã migration và seed tài khoản giả. Không fallback sang một URL production. Cấu hình JWT/seed qua môi trường riêng, không đưa secret vào repo.
 
-backend/test/outbound-voucher.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
+backend/test/outbound-voucher.e2e-spec.ts kiểm tra tạo/đọc, receiver/catalog validation, Kế toán tổng hợp hoặc Giám đốc duyệt, confirm, replay, hai request cùng phiếu, hai phiếu tranh tồn, rollback do trigger DB thử nghiệm, thiếu tồn, tamper approval content, người nhận inactive và permission JWT. Trigger chỉ được tạo/dọn trong DB test được phép.
 
 Kết quả mới sau rebase lên develop có PR #46: build/typecheck/lint PASS; module unit/contract/DI 49/49, toàn unit backend 162/162; E2E Xuất kho 8/8 và toàn PostgreSQL E2E 116/116 (gồm 6 regression Core đã có trên develop). Không còn lỗi deserialize void. Catalog thiếu validateRecipient bị từ chối ngay lúc khởi động, có regression test. Kết quả này được chạy lại trên PostgreSQL test riêng; không reset/migrate/seed trong lần kiểm thử. CI phải đạt trên commit cuối trước khi merge. Không tự merge hoặc Projects Done.
 
