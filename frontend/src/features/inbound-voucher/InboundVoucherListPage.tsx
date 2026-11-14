@@ -44,6 +44,12 @@ import {
   getReceiptDocuments,
   cancelReceipt,
 } from './receiptStorage';
+import type { SavedReceipt } from './receiptForm.types';
+import {
+  fetchInboundVouchers,
+  fetchInboundVoucher,
+  type InboundVoucher,
+} from './inboundVoucherApi';
 
 import { mapSavedReceiptsToRows } from './receiptMapper';
 
@@ -71,6 +77,7 @@ export default function InboundVoucherListPage() {
   const [savedRows, setSavedRows] = useState<
     GoodsReceipt[]
   >([]);
+  const [apiVouchers, setApiVouchers] = useState<InboundVoucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -160,36 +167,145 @@ export default function InboundVoucherListPage() {
 
   const permissions = useReceiptPermissions();
   // ==========================================
-  // 5. TẢI DỮ LIỆU LOCAL STORAGE
+  // 5. TẢI DỮ LIỆU: API THẬT -> FALLBACK LOCAL
+  // BA UC04/UC05 + authorization-matrix: bảng kê thuộc journal:view.
+  // Có journal:view thì gọi GET /api/v1/inbound-vouchers; lỗi thì rơi về
+  // localStorage/mock để vẫn thao tác được.
   // ==========================================
 
-  const refreshReceipts = () => {
+  const mapApiToRows = (items: InboundVoucher[]): GoodsReceipt[] => {
+    const toDisplay = (iso: string) => {
+      const [y, m, d] = iso.split('-');
+      return y && m && d ? `${d}/${m}/${y}` : iso;
+    };
+    return items.flatMap((v) =>
+      v.lines.map((line, index) => ({
+        id: `${v.id}-${index}`,
+        receiptId: v.id,
+        documentNumber: (v as unknown as { receiptNumber?: string }).receiptNumber || v.id.slice(0, 8).toUpperCase(),
+        documentDate: toDisplay(v.receivedDate),
+        documentDateIso: v.receivedDate,
+        inboundParty: v.supplierId,
+        materialCode: line.materialId,
+        materialName: line.materialId,
+        lotCode: line.lotId,
+        materialGroup: '',
+        quantity: Number(line.quantity),
+        unit: '',
+        warehouseCode: v.warehouseId,
+        receiptType: 'Mua hàng',
+        confirmedBy: v.confirmedBy ?? null,
+        status: (v.status === 'CONFIRMED' ? 'recorded' : 'draft') as GoodsReceipt['status'],
+      })),
+    );
+  };
+
+  const mapApiVoucherToSavedReceipt = (v: InboundVoucher): SavedReceipt => ({
+    id: v.id,
+    documentNumber:
+      (v as unknown as { receiptNumber?: string }).receiptNumber ||
+      v.id.slice(0, 8).toUpperCase(),
+    documentDate: v.receivedDate,
+    inboundParty: v.supplierId,
+    warehouseCode: v.warehouseId,
+    receiptType: 'Mua hàng',
+    description: v.note ?? '',
+    materials: v.lines.map((line) => ({
+      materialCode: line.materialId,
+      materialName: line.materialId,
+      quantity: Number(line.quantity),
+      lotCode: line.lotId,
+      unit: '',
+      projectCode: v.projectId,
+    })),
+    status: v.status === 'CONFIRMED' ? 'recorded' : 'draft',
+    lotCode: v.lines[0]?.lotId ?? null,
+    createdAt: `${v.receivedDate}T00:00:00.000Z`,
+    confirmedBy: v.confirmedBy,
+    confirmedAt: v.confirmedAt,
+  });
+
+  const refreshReceipts = async () => {
+    setLoading(true);
     try {
+      const res = await fetchInboundVouchers(1, 100);
+      if (res.items.length) {
+        setApiVouchers(res.items);
+        setSavedRows(mapApiToRows(res.items));
+        setLoadError(false);
+        return;
+      }
+      // API rỗng: vẫn hiện dữ liệu mẫu/local để đối chiếu BA.
+      setApiVouchers([]);
       setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
       setLoadError(false);
     } catch {
-      setSavedRows([]);
-      setLoadError(true);
+      try {
+        setApiVouchers([]);
+        setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
+        setLoadError(false);
+      } catch {
+        setApiVouchers([]);
+        setSavedRows([]);
+        setLoadError(true);
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    refreshReceipts();
+    void refreshReceipts();
   }, []);
 
   // ==========================================
-  // 6. PHIẾU ĐANG XEM
+  // 6. PHIẾU ĐANG XEM (LOCAL -> API LIST -> API DETAIL)
+  // BA UC04/UC05: bảng kê gộp 2 nguồn; modal chi tiết phải mở được phiếu API
+  // thật (UUID từ backend), không chỉ tra localStorage/mock.
   // ==========================================
+
+  const [selectedApiReceipt, setSelectedApiReceipt] =
+    useState<SavedReceipt | null>(null);
+  const [selectedLoading, setSelectedLoading] = useState(false);
+
+  useEffect(() => {
+    if (!selectedReceiptId) {
+      setSelectedApiReceipt(null);
+      return;
+    }
+    if (getReceiptById(selectedReceiptId)) {
+      setSelectedApiReceipt(null);
+      return;
+    }
+    const cached = apiVouchers.find((v) => v.id === selectedReceiptId);
+    if (cached) {
+      setSelectedApiReceipt(mapApiVoucherToSavedReceipt(cached));
+      return;
+    }
+    let cancelled = false;
+    setSelectedLoading(true);
+    void fetchInboundVoucher(selectedReceiptId)
+      .then((v) => {
+        if (!cancelled) setSelectedApiReceipt(mapApiVoucherToSavedReceipt(v));
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedApiReceipt(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSelectedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedReceiptId, apiVouchers]);
 
   const selectedReceipt = useMemo(() => {
     if (!selectedReceiptId) return null;
 
     return (
-      getReceiptById(selectedReceiptId) ?? null
+      getReceiptById(selectedReceiptId) ?? selectedApiReceipt ?? null
     );
-  }, [selectedReceiptId, savedRows]);
+  }, [selectedReceiptId, selectedApiReceipt, savedRows, apiVouchers]);
 
   // ==========================================
   // 7. PHIẾU ĐANG HỦY
@@ -198,10 +314,11 @@ export default function InboundVoucherListPage() {
   const receiptToCancel = useMemo(() => {
     if (!cancelReceiptId) return null;
 
-    return (
-      getReceiptById(cancelReceiptId) ?? null
-    );
-  }, [cancelReceiptId, savedRows]);
+    const local = getReceiptById(cancelReceiptId);
+    if (local) return local;
+    const api = apiVouchers.find((v) => v.id === cancelReceiptId);
+    return api ? mapApiVoucherToSavedReceipt(api) : null;
+  }, [cancelReceiptId, savedRows, apiVouchers]);
 
   // ==========================================
   // 8. KẾT HỢP DỮ LIỆU
@@ -281,11 +398,23 @@ export default function InboundVoucherListPage() {
     allReceipts.map((receipt) => receipt.warehouseCode).filter(Boolean),
   )).sort().map((value) => ({ value, label: value })), [allReceipts]);
 
+  const isApiVoucher = (receiptId: string) =>
+    apiVouchers.some((v) => v.id === receiptId);
+
   // ==========================================
-  // 10. MỞ MODAL HỦY
+  // 10. MỞ MODAL HỦY (CHỈ LOCAL/MOCK)
+  // Backend inbound hiện chỉ có DRAFT -> CONFIRMED, chưa có API hủy/đảo phiếu
+  // (xem backend/src/modules/inbound-voucher/README.md). Phiếu API thật do đó
+  // không cho hủy ở client để tránh lệch tồn kho và nhật ký đã over-post.
   // ==========================================
 
   const handleOpenCancel = (receiptId: string) => {
+    if (isApiVoucher(receiptId)) {
+      messageApi.warning(
+        'Phiếu API đã ghi sổ, chưa hỗ trợ hủy trên máy chủ',
+      );
+      return;
+    }
     const receipt = getReceiptById(receiptId);
 
     if (
@@ -529,7 +658,9 @@ export default function InboundVoucherListPage() {
             data={filteredReceipts}
             onView={setSelectedReceiptId}
             onEdit={(receiptId) => {
-              const draft = getReceiptById(receiptId)?.status === 'draft';
+              const localDraft = getReceiptById(receiptId)?.status === 'draft';
+              const apiDraft = apiVouchers.find((v) => v.id === receiptId)?.status === 'DRAFT';
+              const draft = localDraft || apiDraft;
               if (!permissions.canEdit && !(draft && permissions.canCreate)) {
                 messageApi.warning(
                   'Bạn không có quyền sửa phiếu nhập kho',
@@ -561,6 +692,7 @@ export default function InboundVoucherListPage() {
       <ReceiptDetailModal
         open={selectedReceiptId !== null}
         receipt={selectedReceipt}
+        loading={selectedLoading}
         onClose={() =>
           setSelectedReceiptId(null)
         }
