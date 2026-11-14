@@ -76,6 +76,7 @@ model Account {
   authEvents            AuthEvent[]
   goodsReceiptCreators  GoodsReceiptNote[]     @relation("GoodsReceiptCreator")
   goodsReceiptApprovers GoodsReceiptNote[]     @relation("GoodsReceiptApprover")
+  goodsReceiptConfirmers GoodsReceiptNote[]    @relation("GoodsReceiptConfirmer")
   goodsIssueCreators    GoodsIssueNote[]       @relation("GoodsIssueCreator")
   goodsIssueApprovers   GoodsIssueNote[]       @relation("GoodsIssueApprover")
   materialReturns       MaterialReturn[]
@@ -206,6 +207,7 @@ model ProjectSite {
   updatedAt   DateTime @updatedAt @map("updated_at")
   goodsIssueNotes       GoodsIssueNote[]
   materialReturns       MaterialReturn[]
+  goodsReceiptNotes     GoodsReceiptNote[]
   inventoryTransactions InventoryTransaction[]
   projectMaterialCards  ProjectMaterialCard[]
 
@@ -257,6 +259,12 @@ model GoodsReceiptNote {
   createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamp
   warehouseId           String                 @map("warehouse_id")
   supplierId            String                 @map("supplier_id")
+  receivedDate          DateTime?              @map("received_date") @db.Date
+  projectId             String?                @map("project_id")
+  note                  String?                @db.Text
+  version               Int                    @default(1)
+  confirmedById         String?                @map("confirmed_by_id")
+  confirmedAt           DateTime?              @map("confirmed_at") @db.Timestamp
   createdById           String                 @map("created_by_id")
   approvedById          String?                @map("approved_by_id")
   approvedAt            DateTime?              @map("approved_at") @db.Timestamp
@@ -267,6 +275,8 @@ model GoodsReceiptNote {
 
   warehouse             Warehouse              @relation(fields: [warehouseId], references: [id])
   supplier              Supplier               @relation(fields: [supplierId], references: [id])
+  project               ProjectSite?           @relation(fields: [projectId], references: [id])
+  confirmedBy           Account?               @relation("GoodsReceiptConfirmer", fields: [confirmedById], references: [id])
   createdBy             Account                @relation("GoodsReceiptCreator", fields: [createdById], references: [id])
   approvedBy            Account?               @relation("GoodsReceiptApprover", fields: [approvedById], references: [id])
   details               GoodsReceiptDetail[]
@@ -275,6 +285,7 @@ model GoodsReceiptNote {
   @@index([warehouseId], map: "idx_goods_receipt_warehouse")
   @@index([supplierId], map: "idx_goods_receipt_supplier")
   @@index([createdById], map: "idx_goods_receipt_creator")
+  @@index([projectId], map: "idx_goods_receipt_project")
   @@map("goods_receipt_notes")
 }
 
