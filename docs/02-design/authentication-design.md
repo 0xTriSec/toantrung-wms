@@ -144,7 +144,7 @@ Frontend:
 
 | STT | Phát hiện | Nguồn | Xử lý |
 |---|---|---|---|
-| 1 | Chương 5 (sơ đồ hoạt động Đăng nhập) ghi 4 vai trò, nay BA xác nhận thêm Bộ phận kinh doanh và Giám đốc duyệt lệnh xuất, trong khi Chương 5 ghi Giám đốc chỉ xem báo cáo và duyệt lệnh xuất nằm ngoài phạm vi | Chương 5 và câu 8, 18 | Nhờ BA cập nhật Chương 5. Tài liệu thiết kế này đã theo câu trả lời của BA |
+| 1 | Chương 5 (sơ đồ hoạt động Đăng nhập) ghi 4 vai trò, nay BA xác nhận thêm Bộ phận kinh doanh; quyết định song duyệt: Kế toán tổng hợp và Giám đốc đều duyệt được lệnh xuất, trong khi Chương 5 ghi Giám đốc chỉ xem báo cáo và duyệt lệnh xuất nằm ngoài phạm vi | Chương 5 và câu 8, 18 | Nhờ BA cập nhật Chương 5. Tài liệu thiết kế này đã theo quyết định song duyệt |
 | 2 | Sơ đồ Đăng nhập ghi Kế toán kho xuất dữ liệu sang Asia | Chương 5 và câu 21 | BA bỏ quyền này khỏi Chương 5. Ma trận đã loại quyền này |
 | 3 | BPMN TO-BE nhập kho có bước Kế toán tổng hợp phê duyệt yêu cầu nhập bổ sung | BPMN TO-BE và câu 24 | BA chỉnh lại BPMN. Ma trận không có quyền này |
 | 4 | Danh sách Use Case không có Đăng nhập, Đăng xuất, Yêu cầu cấp lại mật khẩu. Sơ đồ Đăng nhập ghi mã UC01 trùng với Quản lý danh mục. Mã UC cũng trùng ở ghi nhập kho và ghi xuất kho (cùng UC03) | Chương 5 | Bổ sung các Use Case còn thiếu, đánh lại mã UC cho thống nhất |
@@ -159,8 +159,8 @@ Frontend:
 
 | STT | Nội dung | Giả định trong tài liệu này | Câu hỏi |
 |---|---|---|---|
-| 1 | Giám đốc duyệt lệnh xuất trong hay ngoài hệ thống | Trong hệ thống, quyền `outbound:approve` | 25 |
-| 2 | Lệnh xuất tự tạo có cần duyệt không | Chưa quyết định, không chặn trừ tồn trong phiên bản đầu cho đến khi BA trả lời | 26 |
+| 1 | Ai duyệt lệnh xuất | Song duyệt trong hệ thống (`outbound:approve`): Kế toán tổng hợp hoặc Giám đốc đều duyệt được | Đã chốt |
+| 2 | Lệnh xuất tự tạo có cần duyệt không | Có, kể cả phiếu tự tạo của Kế toán kho / Kế toán tổng hợp; người duyệt không được là người tạo phiếu | Đã chốt |
 | 3 | Phạm vi Bộ phận kinh doanh xem đơn xuất, có thấy giá không | Xem tất cả đơn xuất, ẩn đơn giá và thành tiền, cấu hình được | 27 |
 | 4 | Cách hiển thị mật khẩu mới khi cấp lại | Hiển thị một lần cho Kế toán tổng hợp | 28 |
 | 5 | Công cụ Fast và quyền điều chỉnh giá | Giữ quyền `costing:adjust` cho Kế toán tổng hợp | 29 |
