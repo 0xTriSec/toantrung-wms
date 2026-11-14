@@ -12,8 +12,8 @@ export class InboundLineDto {
   @IsString() @Matches(/\S/) @MaxLength(128)
   lotId?: string;
 
-  @ApiProperty({ example: '100', description: 'Positive decimal string; 12 integer and 6 fractional digits maximum' })
-  @IsString() @Matches(/^(?=.*[1-9])(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/)
+  @ApiProperty({ example: '100', description: 'Positive decimal string; 15 integer and 3 fractional digits maximum (Decimal 18,3)' })
+  @IsString() @Matches(/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/)
   quantity!: string;
 }
 
@@ -68,6 +68,7 @@ export class ListInboundVouchersDto {
 
 export class InboundVoucherResponseDto extends CreateInboundVoucherDto {
   @ApiProperty() id!: string;
+  @ApiPropertyOptional() receiptNumber?: string;
   @ApiProperty({ enum: ['DRAFT', 'CONFIRMED'] }) status!: 'DRAFT' | 'CONFIRMED';
   @ApiProperty() version!: number;
   @ApiProperty() createdBy!: string;
@@ -77,4 +78,6 @@ export class InboundVoucherResponseDto extends CreateInboundVoucherDto {
 export class InboundVoucherListResponseDto {
   @ApiProperty({ type: [InboundVoucherResponseDto] }) items!: InboundVoucherResponseDto[];
   @ApiProperty() total!: number;
+  @ApiProperty() page!: number;
+  @ApiProperty() pageSize!: number;
 }
