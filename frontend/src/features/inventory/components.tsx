@@ -98,7 +98,19 @@ export function DataTable({
   );
 }
 
-export function Pagination({ count }: { count: number }) {
+export function Pagination({ count, page, totalPages, onPageChange }: { count: number; page?: number; totalPages?: number; onPageChange?: (page: number) => void }) {
+  if (page !== undefined && totalPages !== undefined && onPageChange) {
+    return (
+      <div className="pagination">
+        <span>Hiển thị trang {page} / {Math.max(totalPages, 1)} trong {count} kết quả</span>
+        <div>
+          <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>‹</button>
+          <button type="button" className="active">{page}</button>
+          <button type="button" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>›</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pagination">
       <span>Hiển thị {count === 0 ? 0 : 1}–{count} trong {count} kết quả</span>
