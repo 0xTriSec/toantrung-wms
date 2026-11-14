@@ -19,10 +19,24 @@ export class StocktakeSelectionDto {
   @Matches(/\S/)
   @MaxLength(50)
   materialCode!: string;
-  @ApiPropertyOptional() @IsOptional() @IsUUID('4') batchId?: string;
+  @ApiPropertyOptional({
+    description: 'Batch id hoặc batch_code (mã lô do Kế toán kho tự nhập)',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  batchId?: string;
 }
 export class CreateStocktakeDto {
-  @ApiProperty() @IsUUID('4') warehouseId!: string;
+  @ApiProperty({
+    description: 'Warehouse id hoặc warehouseCode (ví dụ KCTY, KHOTP, THUHOI)',
+    example: 'KCTY',
+  })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(128)
+  warehouseId!: string;
   @ApiProperty()
   @IsString()
   @Matches(/\S/)
@@ -79,7 +93,13 @@ export class StocktakeLineResponseDto {
   @ApiProperty({type:String,format:"date-time",nullable:true}) countedAt!: Date | null;
   @ApiProperty() id!: string;
   @ApiProperty() materialCode!: string;
+  @ApiPropertyOptional({ description: 'Tên vật tư (từ quan hệ material), chỉ đọc để hiển thị' })
+  materialName?: string | null;
+  @ApiPropertyOptional({ description: 'ĐVT (từ quan hệ material), chỉ đọc để hiển thị' })
+  unit?: string | null;
   @ApiProperty({ type: String, nullable: true }) batchId!: string | null;
+  @ApiPropertyOptional({ description: 'Mã lô (từ quan hệ batch.batchCode), chỉ đọc để hiển thị' })
+  batchCode?: string | null;
   @ApiProperty({ type: String }) systemQuantity!: string;
   @ApiProperty() isCounted!: boolean;
   @ApiProperty({ type: String, nullable: true }) actualQuantity!: string | null;
@@ -94,6 +114,10 @@ export class StocktakeResponseDto {
   @ApiProperty() id!: string;
   @ApiProperty() stockTakeNumber!: string;
   @ApiProperty() warehouseId!: string;
+  @ApiPropertyOptional({ description: 'Mã kho (từ quan hệ warehouse), chỉ đọc để hiển thị' })
+  warehouseCode?: string | null;
+  @ApiPropertyOptional({ description: 'Tên kho (từ quan hệ warehouse), chỉ đọc để hiển thị' })
+  warehouseName?: string | null;
   @ApiProperty() stockTakePeriod!: string;
   @ApiProperty({ type: String, format: 'date-time' }) stockTakeDate!: Date;
   @ApiProperty() stockTakerId!: string;

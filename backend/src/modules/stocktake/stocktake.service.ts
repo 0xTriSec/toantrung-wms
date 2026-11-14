@@ -21,11 +21,27 @@ import {
   quantity,
   validated,
   write,
-} from './validation';
+} from '../../common/validation';
 import { CreateStocktakeDto, RecordStocktakeCountsDto } from './stocktake.dto';
 import { STOCKTAKE_ADAPTERS, type StocktakeAdapters } from './stocktake.ports';
 
-type Document = StockTakeNote & { details: StockTakeDetail[] };
+type Document = StockTakeNote & {
+  warehouse?: { warehouseCode: string; warehouseName: string } | null;
+  details: (StockTakeDetail & {
+    material?: { name: string; unit: string } | null;
+    batch?: { batchCode: string | null } | null;
+  })[];
+};
+
+const detailInclude = {
+  details: {
+    include: {
+      material: { select: { name: true, unit: true } },
+      batch: { select: { batchCode: true } },
+    },
+  },
+  warehouse: { select: { warehouseCode: true, warehouseName: true } },
+} as const;
 
 @Injectable()
 export class StocktakeService {
@@ -51,38 +67,41 @@ export class StocktakeService {
     authorize(actor, 'stocktake:manage');
     const dto = validated(CreateStocktakeDto, input);
     const adapters = this.configured();
-    const keys = dto.lines.map(
-      (line) => `${line.materialCode}:${line.batchId ?? ''}`,
-    );
-    if (new Set(keys).size !== keys.length) invalid();
     // Snapshot all selected balances at one repeatable-read transaction snapshot.
     // stockTakeDate is the business date, NOT a historical balance lookup.
     return write(() =>
       this.prisma.$transaction(
         async (tx) => {
-          await adapters.catalog.validateWarehouse(tx, dto.warehouseId);
+          const warehouseId = await adapters.catalog.validateWarehouse(
+            tx,
+            dto.warehouseId,
+          );
           const details: Prisma.StockTakeDetailCreateWithoutStockTakeInput[] =
             [];
+          const seen = new Set<string>();
           for (const line of dto.lines) {
-            await adapters.catalog.validateLine(
+            const resolved = await adapters.catalog.validateLine(
               tx,
               line.materialCode,
               line.batchId,
             );
+            const key = `${resolved.materialCode}:${resolved.batchId ?? ''}`;
+            if (seen.has(key)) invalid();
+            seen.add(key);
             const systemQuantity = new Prisma.Decimal(
               await this.inventory.getBalance(
                 { context: tx },
                 {
-                  warehouseId: dto.warehouseId,
-                  materialId: line.materialCode,
-                  lotId: line.batchId,
+                  warehouseId,
+                  materialId: resolved.materialCode,
+                  lotId: resolved.batchId,
                 },
               ),
             );
             details.push({
-              material: { connect: { code: line.materialCode } },
-              ...(line.batchId
-                ? { batch: { connect: { id: line.batchId } } }
+              material: { connect: { code: resolved.materialCode } },
+              ...(resolved.batchId
+                ? { batch: { connect: { id: resolved.batchId } } }
                 : {}),
               systemQuantity,
               actualQuantity: new Prisma.Decimal(0),
@@ -90,10 +109,11 @@ export class StocktakeService {
               discrepancyQuantity: null,
             });
           }
+          if (!details.length) invalid();
           const document = await tx.stockTakeNote.create({
             data: {
               stockTakeNumber: dto.stockTakeNumber,
-              warehouseId: dto.warehouseId,
+              warehouseId,
               stockTakePeriod: dto.stockTakePeriod,
               stockTakeDate: new Date(dto.stockTakeDate),
               stockTakerId: actor.id,
@@ -101,9 +121,9 @@ export class StocktakeService {
               note: dto.note,
               details: { create: details },
             },
-            include: { details: true },
+            include: detailInclude,
           });
-          return this.response(document);
+          return this.response(document as unknown as Document);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
       ),
@@ -117,7 +137,7 @@ export class StocktakeService {
       async (tx) => {
         const total = await tx.stockTakeNote.count();
         const documents = await tx.stockTakeNote.findMany({
-          include: { details: true },
+          include: detailInclude,
           orderBy: [{ stockTakeDate: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
           take: pageSize,
@@ -126,7 +146,9 @@ export class StocktakeService {
           total,
           page,
           pageSize,
-          items: documents.map((document) => this.response(document)),
+          items: documents.map((document) =>
+            this.response(document as unknown as Document),
+          ),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -137,10 +159,10 @@ export class StocktakeService {
     authorize(actor, 'stocktake:manage');
     const document = await this.prisma.stockTakeNote.findUnique({
       where: { id },
-      include: { details: true },
+      include: detailInclude,
     });
     if (!document) missing('STOCKTAKE_NOT_FOUND');
-    return this.response(document);
+    return this.response(document as unknown as Document);
   }
 
   async recordCounts(
@@ -161,15 +183,16 @@ export class StocktakeService {
         );
         const document = await tx.stockTakeNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: detailInclude,
         });
         if (!document) missing('STOCKTAKE_NOT_FOUND');
-        if (document.status !== 'IN_PROGRESS')
+        const doc = document as unknown as Document;
+        if (doc.status !== 'IN_PROGRESS')
           fail(
             'STOCKTAKE_NOT_EDITABLE',
             'Đợt kiểm kê không ở trạng thái nhập số liệu',
           );
-        const byId = new Map(document.details.map((line) => [line.id, line]));
+        const byId = new Map(doc.details.map((line) => [line.id, line]));
         // Count once only: recount/amendments require an audit contract not yet supplied.
         for (const line of dto.lines) {
           const before = byId.get(line.detailId);
@@ -197,10 +220,10 @@ export class StocktakeService {
         }
         const after = await tx.stockTakeNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: detailInclude,
         });
         if (!after) missing('STOCKTAKE_NOT_FOUND');
-        return this.response(after);
+        return this.response(after as unknown as Document);
       }),
     );
   }
@@ -215,18 +238,22 @@ export class StocktakeService {
         );
         const doc = await tx.stockTakeNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: detailInclude,
         });
         if (!doc) missing('STOCKTAKE_NOT_FOUND');
-        if (doc.status !== 'IN_PROGRESS')
+        const current = doc as unknown as Document;
+        if (current.status !== 'IN_PROGRESS')
           fail(
             'STOCKTAKE_NOT_EDITABLE',
             'Đợt kiểm kê không còn ở bước nhập liệu',
           );
-        if (!doc.details.length || doc.details.some((line) => !line.isCounted))
+        if (
+          !current.details.length ||
+          current.details.some((line) => !line.isCounted)
+        )
           fail('STOCKTAKE_INCOMPLETE', 'Cần kiểm đếm toàn bộ vật tư');
         if (
-          doc.details.some(
+          current.details.some(
             (line) =>
               !line.actualQuantity.equals(line.systemQuantity) &&
               !line.discrepancyReason?.trim(),
@@ -234,11 +261,11 @@ export class StocktakeService {
         )
           fail('DISCREPANCY_REASON_REQUIRED', 'Cần lý do cho từng chênh lệch');
         return this.response(
-          await tx.stockTakeNote.update({
+          (await tx.stockTakeNote.update({
             where: { id },
             data: { status: 'PENDING_APPROVAL' },
-            include: { details: true },
-          }),
+            include: detailInclude,
+          })) as unknown as Document,
         );
       }),
     );
@@ -253,21 +280,22 @@ export class StocktakeService {
         );
         const doc = await tx.stockTakeNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: detailInclude,
         });
         if (!doc) missing('STOCKTAKE_NOT_FOUND');
-        if (doc.status !== 'PENDING_APPROVAL')
+        const current = doc as unknown as Document;
+        if (current.status !== 'PENDING_APPROVAL')
           fail('STOCKTAKE_NOT_PENDING', 'Đợt kiểm kê chưa gửi duyệt');
         return this.response(
-          await tx.stockTakeNote.update({
+          (await tx.stockTakeNote.update({
             where: { id },
             data: {
               status: 'APPROVED',
               approvedById: actor.id,
               approvedAt: new Date(),
             },
-            include: { details: true },
-          }),
+            include: detailInclude,
+          })) as unknown as Document,
         );
       }),
     );
@@ -278,6 +306,8 @@ export class StocktakeService {
       id: document.id,
       stockTakeNumber: document.stockTakeNumber,
       warehouseId: document.warehouseId,
+      warehouseCode: document.warehouse?.warehouseCode ?? null,
+      warehouseName: document.warehouse?.warehouseName ?? null,
       stockTakePeriod: document.stockTakePeriod,
       stockTakeDate: document.stockTakeDate,
       stockTakerId: document.stockTakerId,
@@ -287,7 +317,10 @@ export class StocktakeService {
       lines: document.details.map((line) => ({
         id: line.id,
         materialCode: line.materialCode,
+        materialName: line.material?.name ?? null,
+        unit: line.material?.unit ?? null,
         batchId: line.batchId,
+        batchCode: line.batch?.batchCode ?? null,
         systemQuantity: line.systemQuantity.toFixed(3),
         isCounted: line.isCounted,
         actualQuantity: line.isCounted ? line.actualQuantity.toFixed(3) : null,
