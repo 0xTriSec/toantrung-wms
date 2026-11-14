@@ -9,18 +9,78 @@ import {
   Table,
   Typography,
 } from 'antd';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { getReceiptById } from './receiptStorage';
+import { fetchInboundVoucher } from './inboundVoucherApi';
+import type { SavedReceipt } from './receiptForm.types';
 import { INBOUND_PATH } from './inboundPaths';
 
 const { Title, Text } = Typography;
+
+function toSavedReceipt(id: string, v: {
+  receivedDate: string; supplierId: string; warehouseId: string;
+  projectId?: string; note?: string;
+  lines: Array<{ materialId: string; lotId?: string; quantity: string }>;
+  status: 'DRAFT' | 'CONFIRMED'; confirmedBy?: string; confirmedAt?: string;
+  receiptNumber?: string;
+}): SavedReceipt {
+  const [y, m, d] = v.receivedDate.split('-');
+  return {
+    id,
+    documentNumber: v.receiptNumber || id.slice(0, 8).toUpperCase(),
+    documentDate: v.receivedDate,
+    inboundParty: v.supplierId,
+    warehouseCode: v.warehouseId,
+    receiptType: 'Mua hàng',
+    description: v.note ?? '',
+    materials: v.lines.map((line) => ({
+      materialCode: line.materialId,
+      materialName: line.materialId,
+      quantity: Number(line.quantity),
+      lotCode: line.lotId,
+      projectCode: v.projectId,
+      unit: '',
+      countedQuantity: Number(line.quantity),
+      qualityResult: 'passed' as const,
+    })),
+    status: v.status === 'CONFIRMED' ? 'recorded' : 'draft',
+    lotCode: v.lines[0]?.lotId ?? null,
+    createdAt: `${y}-${m}-${d}T00:00:00.000Z`,
+    confirmedBy: v.confirmedBy,
+    confirmedAt: v.confirmedAt,
+  };
+}
 
 export default function InboundVoucherDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
 
-  const receipt = id ? getReceiptById(id) : undefined;
+  const [receipt, setReceipt] = useState<SavedReceipt | undefined>(
+    id ? getReceiptById(id) : undefined,
+  );
+  const [loadingApi, setLoadingApi] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    if (!id || getReceiptById(id)) return;
+    let cancelled = false;
+    setLoadingApi(true);
+    void fetchInboundVoucher(id)
+      .then((v) => {
+        if (!cancelled) setReceipt(toSavedReceipt(id, v));
+      })
+      .catch(() => {
+        if (!cancelled) setNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingApi(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   const handleBack = () => {
     navigate(INBOUND_PATH);
@@ -37,10 +97,12 @@ export default function InboundVoucherDetailPage() {
         />
 
         <Card style={{ marginTop: 16 }}>
-          <Empty description="Không tìm thấy phiếu nhập kho">
-            <Button type="primary" onClick={handleBack}>
-              Về bảng kê
-            </Button>
+          <Empty description={loadingApi ? 'Đang tải phiếu nhập kho...' : notFound ? 'Không tìm thấy phiếu nhập kho' : 'Không tìm thấy phiếu nhập kho'}>
+            {!loadingApi && (
+              <Button type="primary" onClick={handleBack}>
+                Về bảng kê
+              </Button>
+            )}
           </Empty>
         </Card>
       </div>

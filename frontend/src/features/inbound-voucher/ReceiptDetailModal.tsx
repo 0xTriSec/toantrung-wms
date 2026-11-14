@@ -5,6 +5,7 @@ import {
   Divider,
   Empty,
   Modal,
+  Spin,
   Table,
   Typography,
 } from 'antd';
@@ -18,12 +19,14 @@ interface ReceiptDetailModalProps {
   open: boolean;
   onClose: () => void;
   receipt: SavedReceipt | null;
+  loading?: boolean;
 }
 
 export default function ReceiptDetailModal({
   open,
   onClose,
   receipt,
+  loading = false,
 }: ReceiptDetailModalProps) {
   return (
     <Modal
@@ -58,10 +61,16 @@ export default function ReceiptDetailModal({
         }
       `}</style>
       {!receipt ? (
-        <Empty
-          description="Không tìm thấy thông tin chi tiết phiếu nhập"
-          style={{ padding: '36px 0' }}
-        />
+        loading ? (
+          <div style={{ padding: '36px 0', textAlign: 'center' }}>
+            <Spin tip="Đang tải phiếu nhập kho..." />
+          </div>
+        ) : (
+          <Empty
+            description="Không tìm thấy thông tin chi tiết phiếu nhập"
+            style={{ padding: '36px 0' }}
+          />
+        )
       ) : (
         <div style={{ paddingTop: 12 }}>
           <div style={{ marginBottom: 20 }}>
