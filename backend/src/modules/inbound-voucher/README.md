@@ -1,32 +1,27 @@
-# TV3 - Inbound Voucher (NestJS / Node.js)
+# Inbound Voucher — Phiếu nhập kho (Backend chung)
 
-Module nhập kho IN-001/IN-002, dùng NestJS 11 và TypeScript trên Node.js >=22. Chỉ triển khai phạm vi TV3. Backend chung chưa khởi tạo; cấu hình package và TypeScript cục bộ giúp kiểm thử độc lập. Leader có thể hợp nhất dependencies và cấu hình khi dựng ứng dụng chung.
+Module nhập kho theo BA UC02 + UC04/UC05: `DRAFT -> CONFIRMED`, chỉ khi CONFIRM mới gọi
+`InventoryCoreService.postInbound` để ghi tăng tồn và tự lên nhật ký nhập – xuất.
+Chạy trong ứng dụng NestJS chung (`backend/`), prefix toàn cục `api/v1`.
 
-## Cài đặt và kiểm thử
-
-Chạy trong thư mục module:
+## Cài đặt và kiểm thử (chạy ở thư mục `backend/`)
 
 ~~~powershell
 npm ci
-npm run typecheck
+npx tsc --noEmit
 npm test
 ~~~
 
-Lệnh test biên dịch TypeScript rồi chạy kiểm thử nghiệp vụ và HTTP trên ứng dụng NestJS thật, sử dụng adapter giả. Các kiểm thử này chưa xác nhận database, Authentication hoặc Inventory Core production.
+## Cấu trúc (Backend chung — đúng thư mục logic)
 
-Thư mục dist và node_modules đã được bỏ qua bởi Git từ cấu hình gốc. Đưa package-lock.json vào commit để tái lập dependencies.
-
-## Cấu trúc
-
-- inbound-voucher.controller.ts: REST API, Swagger và ValidationPipe.
-- inbound-voucher.service.ts: service NestJS, chuyển lỗi nghiệp vụ sang HttpException.
-- inbound-voucher.dto.ts: DTO, kiểm tra đầu vào và schema phản hồi Swagger.
-- inbound-voucher.guard.ts: gọi Authentication adapter, gắn người dùng đã xác minh.
-- inbound-voucher.module.ts: đăng ký adapter trực tiếp hoặc thông qua DI factory.
-- inbound-voucher.ports.ts: contract TypeScript với các module khác.
-- inbound-service.ts và validation.ts: logic nghiệp vụ độc lập framework được tái sử dụng.
-- inbound.test.ts: kiểm thử nghiệp vụ, HTTP NestJS và Swagger.
-- index.ts: xuất module, service, DTO và contract để tích hợp.
+- `inbound-voucher.controller.ts`: REST API, Swagger, guard quyền (`journal:view` cho GET, `inbound:manage` cho POST/PUT/confirm). Không chứa query hay nghiệp vụ.
+- `inbound-voucher.service.ts`: service NestJS — kiểm quyền, validate DTO, điều phối transaction `DRAFT -> CONFIRMED`.
+- `inbound-voucher.dto.ts`: DTO + validation (`Decimal(18,3)`: 15 nguyên + 3 lẻ, > 0).
+- `inbound-voucher.module.ts`: module production duy nhất, import `PrismaModule` + `InventoryCoreModule`.
+- `inbound-voucher.ports.ts`: contract `InboundAdapters` (permission chuẩn `journal:view | inbound:manage`).
+- `prisma-catalog.adapter.ts` + `prisma-inbound-repository.adapter.ts`: adapter Prisma thật, chạy trong đúng transaction chứng từ, `FOR UPDATE`/`FOR SHARE`.
+- `index.ts`: export module/service/ports/dto cho AppModule.
+- Validation dùng chung: `backend/src/common/validation.ts` (`authorize/validated/quantity/write`). Không còn `validation.ts`, `inbound-service.ts`, `guard`, `*.test.ts` standalone trong module.
 
 Không còn HTTP server Node.js thuần; ứng dụng NestJS chung chịu trách nhiệm khởi động server.
 
@@ -50,11 +45,11 @@ Base path sau global prefix: /api/v1/inbound-vouchers.
 
 | Method | Path | Quyền | Kết quả |
 |---|---|---|---|
-| GET | / | inbound:read | 200: {items,total}; page mặc định 1, pageSize mặc định 20, tối đa 100 |
-| GET | /:id | inbound:read | 200: phiếu; trả 404 nếu không tìm thấy |
-| POST | / | inbound:create | 201: phiếu DRAFT |
-| PUT | /:id | inbound:update | 200: thay toàn bộ phiếu nháp, yêu cầu version |
-| POST | /:id/confirm | inbound:confirm | 200: xác nhận phiếu, body {"version":1} |
+| GET | / | journal:view | 200: {items,total,page,pageSize}; page mặc định 1, pageSize mặc định 20, tối đa 100 |
+| GET | /:id | journal:view | 200: phiếu; trả 404 nếu không tìm thấy |
+| POST | / | inbound:manage | 201: phiếu DRAFT (chưa tăng tồn) |
+| PUT | /:id | inbound:manage | 200: thay toàn bộ phiếu nháp, yêu cầu version |
+| POST | /:id/confirm | inbound:manage | 200: xác nhận phiếu, ghi tăng tồn + tự lên nhật ký, body {"version":1} |
 
 Ví dụ body tạo phiếu, sử dụng dữ liệu giả:
 
@@ -73,7 +68,7 @@ Ví dụ body tạo phiếu, sử dụng dữ liệu giả:
 }
 ~~~
 
-projectId, note và lotId có thể bỏ qua, không nhận null. Vật tư theo dõi lô cần lotId; catalog adapter kiểm tra điều kiện này. Tối đa 200 dòng. quantity là chuỗi thập phân dương, tối đa 12 chữ số nguyên và 6 chữ số lẻ. PUT thêm version nguyên dương.
+projectId, note và lotId có thể bỏ qua, không nhận null. Vật tư theo dõi lô cần lotId; catalog adapter kiểm tra điều kiện này. Tối đa 200 dòng. quantity là chuỗi thập phân dương `Decimal(18,3)`: tối đa 15 chữ số nguyên và 3 chữ số lẻ, > 0, không qua Number. PUT thêm version nguyên dương.
 
 Trường ngoài DTO bị từ chối. Không lấy người thao tác, trạng thái hoặc quyền từ body.
 
