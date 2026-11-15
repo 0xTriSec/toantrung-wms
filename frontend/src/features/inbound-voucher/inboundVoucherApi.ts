@@ -8,6 +8,7 @@ export interface InboundApiLine {
 
 export interface InboundVoucher {
   id: string;
+  receiptNumber?: string;
   warehouseId: string;
   receivedDate: string;
   supplierId: string;

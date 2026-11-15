@@ -3,7 +3,6 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import InventoryPage, { type InventoryView } from './InventoryPage';
-import InventoryJournalPage from './InventoryJournalPage';
 import MaterialDetailPage from './MaterialDetailPage';
 import StockCardPage from './StockCardPage';
 import Sidebar from '../../components/layout/Sidebar';
@@ -78,108 +77,11 @@ describe('inventory pages', () => {
     expect(markup).not.toContain('N_A35');
   });
 
-  it('renders the journal and stock-card screens', () => {
-    const journalMarkup = renderPage(<InventoryJournalPage />, ROUTES.inventoryJournal);
-    expect(journalMarkup).toContain('Nhật ký nhập – xuất');
-    expect(journalMarkup).toContain('Từ ngày');
-    expect(journalMarkup).toContain('Mã công trình');
-    expect(journalMarkup).toContain('Loại nghiệp vụ');
-    expect(journalMarkup).toContain('Mã HĐ');
-    expect(journalMarkup).toContain('Mã BP');
-    expect(journalMarkup).toContain('Chưa có mã lô trong dữ liệu mẫu');
-    expect(journalMarkup).not.toContain('Tồn sau GD');
-    expect(journalMarkup).not.toContain('Đã ghi sổ');
+  it('renders the stock-card screen', () => {
     const stockCardMarkup = renderPage(<StockCardPage />, ROUTES.inventoryStockCard);
     expect(stockCardMarkup).toContain('Tồn cuối kỳ');
     expect(stockCardMarkup).toContain('Từ ngày');
     expect(stockCardMarkup).toContain('Xóa khoảng ngày');
-  });
-
-  it('opens a journal row rather than presenting it as the whole voucher', async () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => {
-      root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>);
-    });
-    const voucherButton = container.querySelector<HTMLButtonElement>('button.table-link');
-    expect(voucherButton).not.toBeNull();
-    await act(async () => voucherButton?.click());
-    expect(container.textContent).toContain('Chi tiết dòng nhật ký · dữ liệu mẫu');
-    expect(container.textContent).toContain('Đơn giá');
-    expect(container.textContent).toContain('Người ghi');
-    expect(container.textContent).not.toContain('Đã ghi sổ');
-    await act(async () => root.unmount());
-  });
-
-  it('keeps unavailable mock filters disabled and filters by specific operation', async () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
-
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Mã lô"]')?.disabled).toBe(true);
-    expect(container.querySelector<HTMLOptionElement>('option[value="TOOL"]')?.disabled).toBe(true);
-    expect(container.querySelector<HTMLOptionElement>('option[value="THUHOI"]')?.disabled).toBe(true);
-
-    const operation = container.querySelector<HTMLSelectElement>('select[aria-label="Loại nghiệp vụ"]');
-    expect(operation).not.toBeNull();
-    await act(async () => {
-      if (!operation) return;
-      operation.value = 'WARRANTY_ISSUE';
-      operation.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(container.textContent).toContain('PXK2609020');
-    expect(container.textContent).toContain('Hiển thị 1 / 9 dòng');
-    expect(container.textContent).not.toContain('PXK2608017');
-    await act(async () => root.unmount());
-  });
-
-  it('shows distinct SPCT and contract codes from the source row', async () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
-
-    const voucherButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button.table-link'))
-      .find((button) => button.textContent === 'PXK2608017');
-    expect(voucherButton).toBeDefined();
-    const headers = Array.from(container.querySelectorAll('thead th')).map((cell) => cell.textContent);
-    const values = Array.from(voucherButton?.closest('tr')?.querySelectorAll('td') ?? []).map((cell) => cell.textContent);
-    expect(headers.slice(11, 14)).toEqual(['Mã SPCT', 'Mã HĐ', 'Mã BP']);
-    expect(values.slice(11, 14)).toEqual(['209-26/HĐ/MS–SSU', '209-26/HĐ/MS', '—']);
-    await act(async () => voucherButton?.click());
-    expect(container.textContent).toContain('209-26/HĐ/MS–SSU');
-    expect(container.textContent).toContain('209-26/HĐ/MS');
-    expect(container.textContent).toContain('Mã BP');
-    expect(container.textContent).toContain('2.500.000 ₫');
-    await act(async () => root.unmount());
-  });
-
-  it('rejects an inverted journal period and clears the filters', async () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
-
-    const dates = container.querySelectorAll<HTMLInputElement>('input[type="date"]');
-    expect(dates).toHaveLength(2);
-    const setDate = (input: HTMLInputElement, value: string) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    await act(async () => {
-      setDate(dates[0], '2026-10-01');
-    });
-    await act(async () => {
-      setDate(dates[1], '2026-09-01');
-    });
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Ngày bắt đầu');
-    expect(container.textContent).toContain('Hiển thị 0 / 9 dòng');
-
-    const clear = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent === 'Xóa lọc');
-    await act(async () => clear?.click());
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.textContent).toContain('Hiển thị 9 / 9 dòng');
-    await act(async () => root.unmount());
   });
 
   it('renders a material detail from its route parameter', () => {
@@ -211,7 +113,6 @@ describe('inventory pages', () => {
       ROUTES.inventoryLots,
       ROUTES.inventoryFinished,
       ROUTES.inventoryRecovered,
-      ROUTES.inventoryJournal,
       ROUTES.inventoryStockCard,
       ROUTES.inventoryMaterialDetail,
     ].every((route) => route.startsWith('/inventory'))).toBe(true);

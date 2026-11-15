@@ -9,7 +9,7 @@ import CatalogMaterialDetailPage from '../features/material-catalog/MaterialDeta
 import CatalogEntityPage from '../features/material-catalog/CatalogEntityPage';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Result } from 'antd';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 // Authentication - giữ nguyên từ develop
 import ChangePasswordPage from '../features/auth/ChangePasswordPage';
@@ -17,15 +17,16 @@ import ForgotPasswordPage from '../features/auth/ForgotPasswordPage';
 import LoginPage from '../features/auth/LoginPage';
 import { useAuth } from '../features/auth/AuthContext';
 import { RequireAuth, RequirePermission } from '../features/auth/guards';
+import { defaultRouteForUser } from '../features/auth/defaultRoute';
 
 // Dashboard - giữ nguyên từ develop
 import DashboardPage from '../features/dashboard/DashboardPage';
 
 // Inventory - giữ nguyên từ develop
 import InventoryPage from '../features/inventory/InventoryPage';
-import InventoryJournalPage from '../features/inventory/InventoryJournalPage';
 import MaterialDetailPage from '../features/inventory/MaterialDetailPage';
 import StockCardPage from '../features/inventory/StockCardPage';
+import TransactionJournalPage from '../features/transaction-journal/TransactionJournalPage';
 
 // Audit Log - giữ nguyên từ develop
 import AuditLog from '../features/audit-log/AuditLog';
@@ -57,10 +58,21 @@ function LazyModule({ children }: { children: ReactNode }) {
 
 function OutboundRoute() {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(location.search);
+  const createFromJournal = params.get('create') === '1' && params.get('returnTo') === ROUTES.journal;
+
   return (
     <OutboundManagement
       permissions={user?.permissions ?? []}
       currentUserName={user?.fullName || user?.username || 'Người dùng'}
+      initialMode={createFromJournal ? 'CREATE' : 'LIST'}
+      onCreateBack={createFromJournal ? () => navigate(ROUTES.journal) : undefined}
+      onVoucherSaved={createFromJournal ? (voucher) => navigate(ROUTES.journal, {
+        replace: true,
+        state: { successMessage: `Đã lưu phiếu xuất ${voucher.code} thành công.` },
+      }) : undefined}
     />
   );
 }
@@ -68,10 +80,7 @@ function OutboundRoute() {
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <div style={{ padding: 48, textAlign: 'center' }}>Đang tải...</div>;
-  if ((user?.permissions ?? []).includes('journal:view')) {
-    return <Navigate to={ROUTES.inventoryJournal} replace />;
-  }
-  return <Navigate to={ROUTES.dashboard} replace />;
+  return <Navigate to={user ? defaultRouteForUser(user) : ROUTES.dashboard} replace />;
 }
 
 export function AppRoutes() {
@@ -108,7 +117,7 @@ export function AppRoutes() {
           />
         }
       />
-      <Route path={ROUTES.home} element={<HomeRedirect />} />
+      <Route path={ROUTES.home} element={<RequireAuth><HomeRedirect /></RequireAuth>} />
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
         <Route element={<InboundLayout />}>
           <Route path={ROUTES.inbound} element={<RequirePermission code="journal:view"><InboundVoucherListPage /></RequirePermission>} />
@@ -121,13 +130,14 @@ export function AppRoutes() {
           <Route path={ROUTES.inboundDeliveryRequests} element={<DeliveryRequestPage />} />
         </Route>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+        <Route path={ROUTES.journal} element={<RequirePermission code="journal:view"><TransactionJournalPage /></RequirePermission>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
         <Route path={ROUTES.inventoryLots} element={<RequirePermission code="stock:view"><InventoryPage view="lots" /></RequirePermission>} />
         <Route path={ROUTES.inventoryFinished} element={<Navigate to={`${ROUTES.inventory}?warehouse=KHOTP`} replace />} />
         <Route path={ROUTES.inventoryRecovered} element={<Navigate to={`${ROUTES.inventory}?warehouse=THUHOI`} replace />} />
-        <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />
+        <Route path={ROUTES.inventoryJournal} element={<Navigate to={ROUTES.journal} replace />} />
         <Route path={ROUTES.inventoryStockCard} element={<RequirePermission code="stock:view"><StockCardPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
         <Route path={ROUTES.auditLog} element={<RequirePermission code="history:view"><AuditLog /></RequirePermission>} />

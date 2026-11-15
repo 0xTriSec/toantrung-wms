@@ -55,6 +55,7 @@ const { Title, Text } = Typography;
 
 interface GoodsReceiptLocationState {
   importedReceipt?: ImportedReceipt;
+  returnTo?: string;
 }
 
 // Kiểm tra vật tư có đủ thông tin cơ bản hay không.
@@ -131,6 +132,15 @@ export default function InboundVoucherFormPage() {
     location.state as GoodsReceiptLocationState | null;
 
   const importedReceipt = locationState?.importedReceipt;
+  const returnTo = locationState?.returnTo;
+
+  const navigateAfterSave = (successMessage: string) => {
+    if (returnTo) {
+      navigate(returnTo, { replace: true, state: { successMessage } });
+      return;
+    }
+    navigate(INBOUND_PATH);
+  };
 
   // ==========================================
   // 3. LOAD DỮ LIỆU KHI SỬA / TIẾP TỤC PHIẾU (LOCAL -> API)
@@ -185,9 +195,7 @@ export default function InboundVoucherFormPage() {
       return;
     }
     form.setFieldsValue({
-      documentNumber:
-        (apiVoucher as unknown as { receiptNumber?: string }).receiptNumber ??
-        apiVoucher.id.slice(0, 8).toUpperCase(),
+      documentNumber: apiVoucher.receiptNumber ?? apiVoucher.id.slice(0, 8).toUpperCase(),
       documentDate: apiVoucher.receivedDate ? dayjs(apiVoucher.receivedDate) : dayjs(),
       inboundParty: apiVoucher.supplierId,
       warehouseCode: apiVoucher.warehouseId,
@@ -290,7 +298,7 @@ export default function InboundVoucherFormPage() {
   // ==========================================
 
   const handleClose = () => {
-    navigate(INBOUND_PATH);
+    navigate(returnTo || INBOUND_PATH);
   };
 
   // ==========================================
@@ -350,8 +358,7 @@ export default function InboundVoucherFormPage() {
           return;
         }
         await updateInboundVoucher(id, { ...payload, version: apiVoucher.version });
-        messageApi.success('Đã lưu phiếu nhập ở trạng thái nháp');
-        navigate(INBOUND_PATH);
+        navigateAfterSave(`Đã lưu phiếu nhập ${values.documentNumber || apiVoucher.id} thành công.`);
         return;
       } catch {
         messageApi.error('Không thể lưu phiếu nháp');
@@ -364,8 +371,7 @@ export default function InboundVoucherFormPage() {
       const payload = toApiPayload(values);
       if (payload.lines.length) {
         await createInboundVoucher(payload);
-        messageApi.success('Đã lưu phiếu nhập ở trạng thái nháp');
-        navigate(INBOUND_PATH);
+        navigateAfterSave(`Đã lưu phiếu nhập ${values.documentNumber || 'ở trạng thái nháp'} thành công.`);
         return;
       }
     } catch {
@@ -407,9 +413,9 @@ export default function InboundVoucherFormPage() {
           if (!updateReceipt(next)) throw new Error('Không tìm thấy phiếu nháp.');
         } else saveReceipt(next);
 
-        messageApi.success(
-          'Đã lưu phiếu nhập ở trạng thái nháp',
-        );
+        const successMessage = `Đã lưu phiếu nhập ${next.documentNumber || 'ở trạng thái nháp'} thành công.`;
+        if (returnTo) navigateAfterSave(successMessage);
+        else messageApi.success('Đã lưu phiếu nhập ở trạng thái nháp');
       } catch (error) {
         messageApi.error(error instanceof Error ? error.message : 'Không thể lưu phiếu nháp');
       }
@@ -536,8 +542,7 @@ export default function InboundVoucherFormPage() {
           if (id && !getReceiptById(id) && apiVoucher?.status === 'DRAFT') {
             const updated = await updateInboundVoucher(id, { ...apiPayload, version: apiVoucher.version });
             await confirmInboundVoucher(updated.id, updated.version);
-            messageApi.success('Xác nhận nhập kho thành công');
-            navigate(INBOUND_PATH);
+            navigateAfterSave(`Đã xác nhận phiếu nhập ${updated.receiptNumber || values.documentNumber || updated.id} thành công.`);
             return;
           }
           // Chỉ phiếu mới (không id route) mới POST tạo DRAFT API.
@@ -546,8 +551,7 @@ export default function InboundVoucherFormPage() {
           if (!id) {
             const created = await createInboundVoucher(apiPayload);
             await confirmInboundVoucher(created.id, created.version);
-            messageApi.success('Xác nhận nhập kho thành công');
-            navigate(INBOUND_PATH);
+            navigateAfterSave(`Đã xác nhận phiếu nhập ${created.receiptNumber || values.documentNumber || created.id} thành công.`);
             return;
           }
         }
@@ -595,11 +599,7 @@ export default function InboundVoucherFormPage() {
 
       recordInboundStock(next);
 
-      messageApi.success(
-        'Xác nhận nhập kho thành công',
-      );
-
-      navigate(INBOUND_PATH);
+      navigateAfterSave(`Đã xác nhận phiếu nhập ${next.documentNumber} thành công.`);
     } catch (error) {
       if (
         error &&
@@ -613,7 +613,9 @@ export default function InboundVoucherFormPage() {
       }
 
       messageApi.error(
-        'Không thể xác nhận phiếu nhập',
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể xác nhận phiếu nhập',
       );
     }
   };
@@ -723,11 +725,7 @@ export default function InboundVoucherFormPage() {
         syncInboundStockAfterEdit(originalReceipt, updatedReceipt);
       }
 
-      messageApi.success(
-        'Cập nhật phiếu nhập kho thành công',
-      );
-
-      navigate(INBOUND_PATH);
+      navigateAfterSave(`Đã cập nhật phiếu nhập ${updatedReceipt.documentNumber} thành công.`);
     } catch (error) {
       if (
         error &&

@@ -1,6 +1,7 @@
 export const ROUTES = {
   home: '/',
   dashboard: '/dashboard',
+  journal: '/journal',
   inbound: '/inbound-voucher',
   inboundCreate: '/inbound-voucher/create',
   inboundDeliveryRequests: '/delivery-request',

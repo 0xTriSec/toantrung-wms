@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { CSSProperties } from "react";
 
 import OutboundList, {
-  demoOutboundVouchers,
   type OutboundVoucher,
 } from "./OutboundList";
 
@@ -14,6 +13,7 @@ import OutboundReturn, {
 } from "./OutboundReturn";
 import { appendMockStockTransactions } from "../../services/mockStockLedger";
 import { buildCancellationTransactions, buildOutboundTransactions, buildReturnTransaction, isPositiveQuantity } from "./outboundDomain";
+import { getOutboundVoucherDocuments, saveOutboundVoucherDocuments } from "./outboundStorage";
 
 type PageMode = "LIST" | "CREATE" | "EDIT" | "RETURN";
 
@@ -26,9 +26,11 @@ interface ManagedVoucher extends OutboundVoucher {
 interface OutboundManagementProps {
   permissions?: string[];
   currentUserName?: string;
+  initialMode?: "LIST" | "CREATE";
+  onVoucherSaved?: (voucher: OutboundVoucher) => void | Promise<void>;
+  onCreateBack?: () => void;
 }
 
-const VOUCHER_KEY = "toantrung_wms_outbound_demo_v1";
 const RETURN_KEY = "toantrung_wms_returns_demo_v1";
 
 // Quyền DEMO. Khi tích hợp hệ thống cần thay bằng quyền thực tế.
@@ -140,13 +142,15 @@ function conditionLabel(
 export default function OutboundManagement({
   permissions,
   currentUserName = "Người dùng demo",
+  initialMode = "LIST",
+  onVoucherSaved,
+  onCreateBack,
 }: OutboundManagementProps) {
+  const activePermissions = permissions ?? DEMO_PERMISSIONS;
+  const canCreate = activePermissions.includes("outbound:create");
+
   const [vouchers, setVouchers] = useState<ManagedVoucher[]>(
-    () =>
-      readStorage<ManagedVoucher>(
-        VOUCHER_KEY,
-        demoOutboundVouchers
-      )
+    () => getOutboundVoucherDocuments()
   );
 
   const [returns, setReturns] = useState<
@@ -155,7 +159,7 @@ export default function OutboundManagement({
     readStorage<OutboundReturnRecord>(RETURN_KEY, [])
   );
 
-  const [mode, setMode] = useState<PageMode>("LIST");
+  const [mode, setMode] = useState<PageMode>(initialMode === "CREATE" && canCreate ? "CREATE" : "LIST");
 
   const [editingVoucher, setEditingVoucher] =
     useState<ManagedVoucher | null>(null);
@@ -167,12 +171,6 @@ export default function OutboundManagement({
   const [cancelError, setCancelError] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState("");
-
-  const activePermissions =
-    permissions ?? DEMO_PERMISSIONS;
-
-  const canCreate =
-    activePermissions.includes("outbound:create");
 
   const canEdit =
     activePermissions.includes("journal:update");
@@ -188,11 +186,7 @@ export default function OutboundManagement({
 
   // Lưu dữ liệu DEMO vào trình duyệt.
   const saveVouchers = (data: ManagedVoucher[]) => {
-    localStorage.setItem(
-      VOUCHER_KEY,
-      JSON.stringify(data)
-    );
-
+    saveOutboundVoucherDocuments(data);
     setVouchers(data);
   };
 
@@ -307,6 +301,8 @@ export default function OutboundManagement({
         ? `Đã xác nhận phiếu ${voucher.code} và cập nhật sổ tồn kiểm thử.`
         : `Đã lưu nháp phiếu ${voucher.code} (demo).`
     );
+
+    await onVoucherSaved?.(voucher);
   };
 
   // MỞ HỘP THOẠI HỦY PHIẾU
@@ -504,6 +500,10 @@ export default function OutboundManagement({
   };
 
   const handleBack = () => {
+    if (mode === "CREATE" && onCreateBack) {
+      onCreateBack();
+      return;
+    }
     setEditingVoucher(null);
     setMessage("");
     setMode("LIST");

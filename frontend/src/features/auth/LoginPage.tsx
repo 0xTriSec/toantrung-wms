@@ -6,6 +6,7 @@ import AuthLayout from './AuthLayout';
 import { BRAND } from './brand';
 import { toApiError, authErrorMessage, isNetworkError, networkMessage } from './authErrors';
 import { ROUTES } from '../../routes/paths';
+import { defaultRouteForUser } from './defaultRoute';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -26,8 +27,7 @@ export default function LoginPage() {
     try {
       const user = await login(v.username.trim(), v.password);
       if (user.mustChangePassword) nav(ROUTES.changePassword);
-      else if ((user.permissions ?? []).includes('journal:view')) nav(ROUTES.inventoryJournal);
-      else nav(ROUTES.dashboard);
+      else nav(defaultRouteForUser(user));
     } catch (e: unknown) {
       if (isNetworkError(e)) {
         setErr(networkMessage());

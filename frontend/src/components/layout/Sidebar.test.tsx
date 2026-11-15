@@ -17,6 +17,11 @@ function renderSidebar(permissions: string[], pathname = '/inventory') {
 }
 
 describe('Sidebar lọc theo permissions', () => {
+  it('chỉ hiển thị một biểu tượng Tổng quan trên thanh chức năng', () => {
+    renderSidebar([], '/dashboard');
+    expect(screen.getAllByRole('link', { name: 'Tổng quan' })).toHaveLength(1);
+  });
+
   it('SALES chỉ thấy Tổng quan/Xuất kho, không thấy Nhập kho/Danh mục/Thiết lập', () => {
     renderSidebar(['outbound:view'], '/inventory');
     const rail = screen.getByRole('complementary', { name: 'Nhóm chức năng' });
@@ -34,6 +39,18 @@ describe('Sidebar lọc theo permissions', () => {
     expect(screen.getByRole('link', { name: 'Danh mục' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Thiết lập' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Danh sách phiếu nhập/ })).toBeInTheDocument();
+  });
+
+  it('tách Nhật ký nhập – xuất thành nhóm riêng, không đặt trong menu Tồn kho', () => {
+    const permissions = ['journal:view', 'stock:view'];
+    const journalView = renderSidebar(permissions, '/journal');
+    expect(screen.getByRole('link', { name: 'Sổ nhật ký' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nhật ký nhập – xuất' })).toBeInTheDocument();
+    journalView.unmount();
+
+    renderSidebar(permissions, '/inventory');
+    expect(screen.getByRole('link', { name: 'Tồn kho' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Nhật ký nhập – xuất' })).not.toBeInTheDocument();
   });
 
   it('chua dang nhap (user null): chi thay Tong quan, khong thay menu nghiep vu', () => {

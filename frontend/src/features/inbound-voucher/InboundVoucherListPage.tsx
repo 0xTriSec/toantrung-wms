@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { INBOUND_PATH } from './inboundPaths';
 import {
   ExclamationOutlined,
@@ -60,8 +60,14 @@ import {
 } from './receiptPermissions';
 const { TextArea } = Input;
 
+interface InboundListLocationState {
+  openImport?: boolean;
+  returnTo?: string;
+}
+
 export default function InboundVoucherListPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const createPath = `${INBOUND_PATH}/create`;
 
   const screens = Grid.useBreakpoint();
@@ -123,7 +129,11 @@ export default function InboundVoucherListPage() {
   const [selectedExcelFile, setSelectedExcelFile] =
     useState<File | null>(null);
 
+  const [importReturnTo, setImportReturnTo] =
+    useState<string>();
+
   const handleOpenFilePicker = () => {
+    setImportReturnTo(undefined);
     fileInputRef.current?.click();
   };
 
@@ -161,11 +171,21 @@ export default function InboundVoucherListPage() {
     navigate(createPath, {
       state: {
         importedReceipt: receipt,
+        returnTo: importReturnTo,
       },
     });
   };
 
   const permissions = useReceiptPermissions();
+  const locationState = location.state as InboundListLocationState | null;
+
+  useEffect(() => {
+    if (!locationState?.openImport || !permissions.canImport) return;
+    setImportReturnTo(locationState.returnTo);
+    setSelectedExcelFile(null);
+    setImportModalOpen(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, locationState?.openImport, locationState?.returnTo, navigate, permissions.canImport]);
   // ==========================================
   // 5. TẢI DỮ LIỆU: API THẬT -> FALLBACK LOCAL
   // BA UC04/UC05 + authorization-matrix: bảng kê thuộc journal:view.
@@ -182,7 +202,7 @@ export default function InboundVoucherListPage() {
       v.lines.map((line, index) => ({
         id: `${v.id}-${index}`,
         receiptId: v.id,
-        documentNumber: (v as unknown as { receiptNumber?: string }).receiptNumber || v.id.slice(0, 8).toUpperCase(),
+        documentNumber: v.receiptNumber || v.id.slice(0, 8).toUpperCase(),
         documentDate: toDisplay(v.receivedDate),
         documentDateIso: v.receivedDate,
         inboundParty: v.supplierId,
@@ -202,9 +222,7 @@ export default function InboundVoucherListPage() {
 
   const mapApiVoucherToSavedReceipt = (v: InboundVoucher): SavedReceipt => ({
     id: v.id,
-    documentNumber:
-      (v as unknown as { receiptNumber?: string }).receiptNumber ||
-      v.id.slice(0, 8).toUpperCase(),
+    documentNumber: v.receiptNumber || v.id.slice(0, 8).toUpperCase(),
     documentDate: v.receivedDate,
     inboundParty: v.supplierId,
     warehouseCode: v.warehouseId,
@@ -496,7 +514,7 @@ export default function InboundVoucherListPage() {
       {contextHolder}
 
       {/* Input chọn file ẩn.
-          Nút Import Excel sẽ kích hoạt input này. */}
+          Nút Import phiếu nhập sẽ kích hoạt input này. */}
       {permissions.canImport && <input
         ref={fileInputRef}
         type="file"
@@ -587,7 +605,7 @@ export default function InboundVoucherListPage() {
               </Button>
             )}
 
-            {/* Import Excel - Chỉ Kế toán kho */}
+            {/* Import phiếu nhập - Chỉ Kế toán kho */}
             {permissions.canImport && (
               <Button
                 icon={
@@ -612,7 +630,7 @@ export default function InboundVoucherListPage() {
                   flex: isMobile ? '1 1 130px' : undefined,
                 }}
               >
-                Import Excel
+                Import phiếu nhập
               </Button>
             )}
 
