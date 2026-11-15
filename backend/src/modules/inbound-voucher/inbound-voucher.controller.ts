@@ -1,35 +1,105 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Req, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiBadRequestResponse, ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { CreateInboundVoucherDto, UpdateInboundVoucherDto, ConfirmInboundVoucherDto, ListInboundVouchersDto, InboundVoucherResponseDto, InboundVoucherListResponseDto } from './inbound-voucher.dto';
-import { InboundAuthenticationGuard, type InboundRequest } from './inbound-voucher.guard';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  CurrentUser,
+  type AuthUser,
+} from '../../common/current-user.decorator';
+import { RequirePermissions } from '../../common/require-permissions.decorator';
+import {
+  ConfirmInboundVoucherDto,
+  CreateInboundVoucherDto,
+  InboundVoucherListResponseDto,
+  InboundVoucherResponseDto,
+  ListInboundVouchersDto,
+  UpdateInboundVoucherDto,
+} from './inbound-voucher.dto';
 import { InboundVoucherService } from './inbound-voucher.service';
 
-@ApiTags('Inbound vouchers')
+@ApiTags('inbound-vouchers')
 @ApiBearerAuth()
-@ApiUnauthorizedResponse({ description: 'Authentication required' })
-@ApiForbiddenResponse({ description: 'Permission denied' })
-@ApiBadRequestResponse({ description: 'Invalid input' })
+@ApiBadRequestResponse({ description: 'INVALID_INPUT' })
+@ApiForbiddenResponse({ description: 'PERMISSION_DENIED' })
+@ApiNotFoundResponse({ description: 'INBOUND_NOT_FOUND' })
+@ApiConflictResponse({
+  description: 'DOCUMENT_EXISTS / TRANSACTION_CONFLICT / REFERENCE_CHANGED',
+})
 @Controller('inbound-vouchers')
-@UseGuards(InboundAuthenticationGuard)
-@UsePipes(new ValidationPipe({transform: true, whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true}))
 export class InboundVoucherController {
-  constructor(@Inject(InboundVoucherService) private readonly service: InboundVoucherService) {}
+  constructor(private readonly service: InboundVoucherService) {}
+
+  // BA UC04/UC05 + authorization-matrix: bảng kê phiếu nhập thuộc nhật ký,
+  // tài khoản có journal:view được xem; ghi/Sửa/xác nhận thuộc inbound:manage.
   @Get()
+  @RequirePermissions('journal:view')
   @ApiOkResponse({ type: InboundVoucherListResponseDto })
-  list(@Req() req: InboundRequest, @Query() query: ListInboundVouchersDto) { return this.service.list(req.inboundActor, query); }
+  @ApiOperation({ summary: 'Danh sách phiếu nhập' })
+  list(@CurrentUser() actor: AuthUser, @Query() query: ListInboundVouchersDto) {
+    return this.service.list(actor, query);
+  }
+
   @Get(':id')
+  @RequirePermissions('journal:view')
   @ApiOkResponse({ type: InboundVoucherResponseDto })
-  @ApiNotFoundResponse()
-  get(@Req() req: InboundRequest, @Param('id') id: string) { return this.service.get(req.inboundActor, id); }
+  @ApiOperation({ summary: 'Chi tiết phiếu nhập' })
+  get(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.service.get(actor, id);
+  }
+
   @Post()
+  @RequirePermissions('inbound:manage')
   @ApiCreatedResponse({ type: InboundVoucherResponseDto })
-  create(@Req() req: InboundRequest, @Body() dto: CreateInboundVoucherDto) { return this.service.create(req.inboundActor, dto); }
+  @ApiOperation({ summary: 'Tạo phiếu nhập nháp; chưa tăng tồn kho' })
+  create(@CurrentUser() actor: AuthUser, @Body() dto: CreateInboundVoucherDto) {
+    return this.service.create(actor, dto);
+  }
+
   @Put(':id')
+  @RequirePermissions('inbound:manage')
   @ApiOkResponse({ type: InboundVoucherResponseDto })
-  @ApiNotFoundResponse() @ApiConflictResponse()
-  update(@Req() req: InboundRequest, @Param('id') id: string, @Body() dto: UpdateInboundVoucherDto) { return this.service.update(req.inboundActor, id, dto); }
-  @Post(':id/confirm') @HttpCode(200)
+  @ApiOperation({ summary: 'Thay toàn bộ phiếu nhập nháp' })
+  update(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: UpdateInboundVoucherDto,
+  ) {
+    return this.service.update(actor, id, dto);
+  }
+
+  @Post(':id/confirm')
+  @RequirePermissions('inbound:manage')
+  @HttpCode(200)
   @ApiOkResponse({ type: InboundVoucherResponseDto })
-  @ApiNotFoundResponse() @ApiConflictResponse()
-  confirm(@Req() req: InboundRequest, @Param('id') id: string, @Body() dto: ConfirmInboundVoucherDto) { return this.service.confirm(req.inboundActor, id, dto); }
+  @ApiOperation({
+    summary: 'Xác nhận phiếu nhập; ghi tăng tồn và tự lên nhật ký nhập – xuất',
+  })
+  confirm(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: ConfirmInboundVoucherDto,
+  ) {
+    return this.service.confirm(actor, id, dto);
+  }
 }

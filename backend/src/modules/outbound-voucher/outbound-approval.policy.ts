@@ -84,7 +84,8 @@ export class OutboundApprovalPolicy implements OutboundPolicyPort {
     if (
       !approver ||
       approver.status !== 'ACTIVE' ||
-      approver.role.code !== 'DIRECTOR' ||
+      (approver.role.code !== 'GENERAL_ACCOUNTANT' &&
+        approver.role.code !== 'DIRECTOR') ||
       !approver.role.permissions.some(
         (row) => row.permission.code === 'outbound:approve',
       )

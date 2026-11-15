@@ -1,6 +1,5 @@
 import type {
   AiInventoryPort,
-  AuditSearchParams,
   AuditSearchResult,
   IssuedByProjectParams,
   IssuedByProjectResult,
@@ -9,7 +8,6 @@ import type {
   PeriodSummaryParams,
   PeriodSummaryResult,
   RecentTransactionsResult,
-  ReusableRecoveredParams,
   ReusableRecoveredResult,
   StockBalanceResult,
   StockCardParams,

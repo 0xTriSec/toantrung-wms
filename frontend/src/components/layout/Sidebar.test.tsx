@@ -56,3 +56,69 @@ describe('Sidebar lọc theo permissions', () => {
     expect(screen.getByRole('link', { name: /Báo cáo Mela AI beta/ })).toBeInTheDocument();
   });
 });
+
+describe('Sidebar nhóm tồn kho không trùng lặp', () => {
+  const ALL_PERMS = [
+    'stock:view', 'journal:view', 'inbound:manage', 'outbound:view',
+    'stocktake:manage', 'catalog:view', 'history:view', 'user:manage',
+  ];
+
+  function sideMenuLabels(): string[] {
+    return Array.from(document.querySelectorAll('.side-menu a')).map(
+      (a) => a.textContent?.replace(/[\u203a›]/g, '').trim() ?? '',
+    );
+  }
+
+  it('mọi route trong nhóm tồn kho đều dùng chung một menu không lặp mục', () => {
+    const inventoryPaths = [
+      '/inventory',
+      '/inventory/journal',
+      '/inventory/lots',
+      '/inventory/stock-card',
+    ];
+
+    for (const path of inventoryPaths) {
+      const { unmount } = renderSidebar(ALL_PERMS, path);
+      const labels = sideMenuLabels();
+      expect(new Set(labels).size, `trùng mục tại ${path}`).toBe(labels.length);
+      expect(labels).toEqual([
+        'Nhật ký nhập – xuất',
+        'Tồn kho theo mã vật tư',
+        'Tồn theo mã lô',
+        'Thẻ kho',
+      ]);
+      unmount();
+    }
+  });
+
+  it('mọi route nhóm tồn kho đều hiển thị cùng một tiêu đề nhóm', () => {
+    for (const path of ['/inventory', '/inventory/journal', '/inventory/lots', '/inventory/stock-card']) {
+      const { unmount } = renderSidebar(ALL_PERMS, path);
+      expect(document.querySelector('.side-group-title')?.textContent, path).toBe('Tồn kho');
+      unmount();
+    }
+  });
+
+  it('rail chỉ có một biểu tượng cho nhóm tồn kho', () => {
+    renderSidebar(ALL_PERMS, '/inventory');
+    const rail = screen.getByRole('complementary', { name: 'Nhóm chức năng' });
+    const stockLinks = Array.from(rail.querySelectorAll('a[aria-label]')).filter((a) =>
+      /Tồn kho|Nhật ký nhập/.test(a.getAttribute('aria-label') ?? ''),
+    );
+    expect(stockLinks).toHaveLength(1);
+    expect(stockLinks[0].getAttribute('aria-label')).toBe('Tồn kho');
+  });
+
+  it('chỉ cần một trong hai quyền vẫn thấy nhóm tồn kho', () => {
+    const { unmount } = renderSidebar(['journal:view'], '/inventory/journal');
+    expect(screen.getByRole('link', { name: 'Tồn kho' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Nhật ký nhập/ })).toBeInTheDocument();
+    // chỉ có journal:view nên không thấy các mục cần stock:view
+    expect(screen.queryByRole('link', { name: /Tồn kho theo mã/ })).not.toBeInTheDocument();
+    unmount();
+
+    renderSidebar(['stock:view'], '/inventory');
+    expect(screen.getByRole('link', { name: 'Tồn kho' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Nhật ký nhập/ })).not.toBeInTheDocument();
+  });
+});

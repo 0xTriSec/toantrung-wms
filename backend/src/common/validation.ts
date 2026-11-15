@@ -8,7 +8,7 @@ import {
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { Prisma } from '@prisma/client';
-import type { AuthUser } from '../../common/current-user.decorator';
+import type { AuthUser } from './current-user.decorator';
 
 export function fail(code: string, message: string): never {
   throw new ConflictException({ statusCode: 409, code, message });
@@ -54,6 +54,7 @@ export function invalid(): never {
     message: 'Dữ liệu không hợp lệ',
   });
 }
+// Số lượng tồn: Decimal(18,3) — tối đa 15 số nguyên + 3 số lẻ, > 0, không qua Number.
 export function quantity(value: string, allowZero = false): Prisma.Decimal {
   if (
     typeof value !== 'string' ||

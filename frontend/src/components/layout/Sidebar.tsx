@@ -13,13 +13,15 @@ interface RailItem {
 }
 
 const railItems: RailItem[] = [
-  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
-  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
+  // Nhóm tồn kho gồm cả nhật ký nhập – xuất, tồn theo mã vật tư, tồn theo mã lô và thẻ kho.
+  // Chỉ hiện khi người dùng có ít nhất một trong hai quyền xem.
+  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, anyPermissions: ['stock:view', 'journal:view'] },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
-  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
+  { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
+  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
 
@@ -160,10 +162,8 @@ const visibleRailItems = isSupplier
     pathname.startsWith(ROUTES.auditLog) ||
     pathname.startsWith(ROUTES.aiSettings);
 
-  // CHỈNH SỬA:
-  // Bổ sung menu riêng cho Nhà cung cấp.
-  // Bổ sung trường hợp Kinh doanh vào /dashboard cũ.
-  // Toàn bộ các nhóm menu khác giữ nguyên.
+  // Giữ menu riêng của Nhà cung cấp.
+  // Đồng thời giữ cập nhật Tồn kho từ develop.
   const rawMenuItems: MenuItem[] = isSupplier ? [
     {
       label: 'Đơn nhập của tôi',
@@ -172,10 +172,16 @@ const visibleRailItems = isSupplier
       permission: 'supplier-order:view-own',
     },
   ] : inventoryActive ? [
+    {
+      label: 'Nhật ký nhập – xuất',
+      to: ROUTES.inventoryJournal,
+      end: true,
+      permission: 'journal:view',
+    },
+
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
-    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, permission: 'stock:view' },
-    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, permission: 'journal:view' },
-    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, permission: 'stock:view' },
+    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, end: true, permission: 'stock:view' },
+    { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, end: true, permission: 'stock:view' },
   ] : inboundActive ? [
     { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
     { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate, permission: 'inbound:manage' },
@@ -238,9 +244,12 @@ const visibleRailItems = isSupplier
   function isRailGroupActive(to: string) {
     if (to === ROUTES.inventory) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
+    if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;
     if (to === ROUTES.reports) return reportsActive;
+    if (to === ROUTES.stocktake) return stocktakeActive;
     if (to === ROUTES.auditLog) return settingsActive;
+    if (to === ROUTES.dashboard) return pathname === ROUTES.dashboard;
     return false;
   }
 
@@ -291,19 +300,22 @@ const visibleRailItems = isSupplier
 
         <nav>
           {visibleRailItems.map((item) => (
-            <NavLink
-              key={item.label}
-              to={item.to}
-              className={({ isActive }) =>
-                isActive || isRailGroupActive(item.to)
-                  ? 'active'
-                  : ''
-              }
-              title={item.label}
-              aria-label={item.label}
-            >
-              <AppIcon name={item.icon} />
-            </NavLink>
+            
+        <NavLink
+          key={item.label}
+          to={item.to}
+          end
+          className={({ isActive }) =>
+            isActive || isRailGroupActive(item.to)
+              ? 'active'
+              : ''
+          }
+          title={item.label}
+          aria-label={item.label}
+        >
+          <AppIcon name={item.icon} />
+        </NavLink>
+
           ))}
         </nav>
 

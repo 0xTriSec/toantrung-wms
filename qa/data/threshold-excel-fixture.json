@@ -1,0 +1,284 @@
+{
+ "description": "Fixture rut gon tu file BA Nguong_canh_bao_nhap_kho.xlsx. Gia tri mong doi lay tu Excel da tinh lai (engine formulas), khong dung cong thuc trong ma nguon.",
+ "source": "Nguong_canh_bao_nhap_kho.xlsx",
+ "monthsObserved": 8.77,
+ "rows": [
+  {
+   "excelRow": 5,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "BỘ XỬ LÝ",
+    "materialCode": "N_A35",
+    "openingStock": 0,
+    "inboundQty": 5,
+    "outboundQty": 4,
+    "closingStock": 1,
+    "actualCount": 1,
+    "manualThreshold": 3
+   },
+   "expected": {
+    "avgOutboundPerMonth": 0.45610034207525657,
+    "groupLabel": "E – Tiêu hao rất chậm",
+    "safetyMonths": 3,
+    "calculatedThreshold": 2,
+    "appliedThreshold": 3,
+    "actualStock": 1,
+    "status": "Dưới ngưỡng",
+    "shortage": 2.0
+   },
+   "manualThresholdSource": "derived-for-test",
+   "manualThresholdNote": "cot S trong file BA de trong; gia tri nay KHAC nguong tinh toan cua dong do de kiem thu co che ghi de co hieu luc"
+  },
+  {
+   "excelRow": 6,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "BỘ XỬ LÝ",
+    "materialCode": "N_A500_1",
+    "openingStock": 0,
+    "inboundQty": 1,
+    "outboundQty": 0,
+    "closingStock": 1,
+    "actualCount": 1,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 0,
+    "groupLabel": "F – Không xuất trong kỳ",
+    "safetyMonths": null,
+    "calculatedThreshold": null,
+    "appliedThreshold": null,
+    "actualStock": 1,
+    "status": "Không xuất trong kỳ – theo dõi",
+    "shortage": null
+   }
+  },
+  {
+   "excelRow": 11,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "BỘ XỬ LÝ",
+    "materialCode": "N_KP2HC_4",
+    "openingStock": 7,
+    "inboundQty": 0,
+    "outboundQty": 7,
+    "closingStock": 3,
+    "actualCount": 3,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 0.798175598631699,
+    "groupLabel": "D – Tiêu hao chậm",
+    "safetyMonths": 2,
+    "calculatedThreshold": 2,
+    "appliedThreshold": 2,
+    "actualStock": 3,
+    "status": "An toàn",
+    "shortage": 0
+   }
+  },
+  {
+   "excelRow": 29,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "CARD",
+    "materialCode": "N_ACG7512_1",
+    "openingStock": 70,
+    "inboundQty": 197,
+    "outboundQty": 253,
+    "closingStock": 14,
+    "actualCount": 14,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 28.84834663625998,
+    "groupLabel": "C – Tiêu hao trung bình",
+    "safetyMonths": 1.5,
+    "calculatedThreshold": 44,
+    "appliedThreshold": 44,
+    "actualStock": 14,
+    "status": "Dưới ngưỡng",
+    "shortage": 30
+   }
+  },
+  {
+   "excelRow": 39,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "CARD",
+    "materialCode": "N_G612C_1",
+    "openingStock": 3,
+    "inboundQty": 0,
+    "outboundQty": 2,
+    "closingStock": 1,
+    "actualCount": 1,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 0.22805017103762829,
+    "groupLabel": "E – Tiêu hao rất chậm",
+    "safetyMonths": 3,
+    "calculatedThreshold": 1,
+    "appliedThreshold": 1,
+    "actualStock": 1,
+    "status": "Sắp chạm ngưỡng",
+    "shortage": 0
+   }
+  },
+  {
+   "excelRow": 47,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "CARD",
+    "materialCode": "N_KR7512_2",
+    "openingStock": 0,
+    "inboundQty": 710,
+    "outboundQty": 528,
+    "closingStock": 182,
+    "actualCount": 193,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 60.205245153933866,
+    "groupLabel": "B – Tiêu hao nhanh",
+    "safetyMonths": 1,
+    "calculatedThreshold": 61,
+    "appliedThreshold": 61,
+    "actualStock": 193,
+    "status": "An toàn",
+    "shortage": 0
+   }
+  },
+  {
+   "excelRow": 81,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "VẬT TƯ KHÁC",
+    "materialCode": "DAUDAYBUS",
+    "openingStock": 271,
+    "inboundQty": 8397,
+    "outboundQty": 6720,
+    "closingStock": 1948,
+    "actualCount": 1948,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 766.2485746864311,
+    "groupLabel": "A – Tiêu hao rất nhanh",
+    "safetyMonths": 1,
+    "calculatedThreshold": 767,
+    "appliedThreshold": 767,
+    "actualStock": 1948,
+    "status": "An toàn",
+    "shortage": 0
+   }
+  },
+  {
+   "excelRow": 113,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "VẬT TƯ KHÁC",
+    "materialCode": "RUOTGA30",
+    "openingStock": null,
+    "inboundQty": 0,
+    "outboundQty": null,
+    "closingStock": 0,
+    "actualCount": 180,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": null,
+    "groupLabel": "G – Thiếu số liệu",
+    "safetyMonths": null,
+    "calculatedThreshold": null,
+    "appliedThreshold": null,
+    "actualStock": 180,
+    "status": "Thiếu số liệu – cần bổ sung",
+    "shortage": null
+   }
+  },
+  {
+   "excelRow": 160,
+   "input": {
+    "warehouseCode": "Kho cty",
+    "warehouseType": "NORMAL",
+    "materialGroup": "VẬT TƯ THU HỒI",
+    "materialCode": "R_A-350AA-5_1",
+    "openingStock": 8,
+    "inboundQty": 0,
+    "outboundQty": 2,
+    "closingStock": 6,
+    "actualCount": 6,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": 0.22805017103762829,
+    "groupLabel": "H – Vật tư thu hồi",
+    "safetyMonths": null,
+    "calculatedThreshold": null,
+    "appliedThreshold": null,
+    "actualStock": 6,
+    "status": "Thu hồi – theo dõi tồn",
+    "shortage": null
+   }
+  },
+  {
+   "excelRow": 161,
+   "input": {
+    "warehouseCode": "Kho thu hồi",
+    "warehouseType": "RETURNS",
+    "materialGroup": "KHO THU HỒI",
+    "materialCode": "N_G612C_1",
+    "openingStock": 8,
+    "inboundQty": null,
+    "outboundQty": null,
+    "closingStock": 8,
+    "actualCount": 58,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": null,
+    "groupLabel": "H – Vật tư thu hồi",
+    "safetyMonths": null,
+    "calculatedThreshold": null,
+    "appliedThreshold": null,
+    "actualStock": 58,
+    "status": "Thu hồi – theo dõi tồn",
+    "shortage": null
+   }
+  },
+  {
+   "excelRow": 171,
+   "input": {
+    "warehouseCode": "Kho thu hồi",
+    "warehouseType": "RETURNS",
+    "materialGroup": "KHO THU HỒI",
+    "materialCode": "R_HDR501_1",
+    "openingStock": 2,
+    "inboundQty": null,
+    "outboundQty": null,
+    "closingStock": 2,
+    "actualCount": 2,
+    "manualThreshold": null
+   },
+   "expected": {
+    "avgOutboundPerMonth": null,
+    "groupLabel": "H – Vật tư thu hồi",
+    "safetyMonths": null,
+    "calculatedThreshold": null,
+    "appliedThreshold": null,
+    "actualStock": 2,
+    "status": "Thu hồi – theo dõi tồn",
+    "shortage": null
+   }
+  }
+ ]
+}
