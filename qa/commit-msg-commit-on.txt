@@ -1,0 +1,8 @@
+﻿chore(qa): add a direct commit helper for chained history rewrites
+
+Add a small script that creates a commit from an explicit tree and parent,
+which is needed when rebuilding a chain of commits whose parents change.
+
+- Use git write-tree for the content and git commit --trailer "Co-authored-by: Cursor <cursoragent@cursor.com>"-tree for the commit.
+- Preserve author and committer as the repository owner.
+- Optionally move a branch ref to the new commit.
