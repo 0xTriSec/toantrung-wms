@@ -38,12 +38,14 @@ qa/data/threshold-excel-anon-report.json
 !qa/data/mapping-template.csv
 !qa/data/mapping-priority-stocktake.csv
 !qa/data/mapping-rest.csv
+!qa/data/mapping-proposal.csv
 !qa/data/catalog-lookup.csv
 # Bao cao 34 ma lech (B4-B) — BA dien nguyen nhan vao 2 cot cuoi, nen COMMIT.
 !qa/data/reconciliation-34-mismatch.csv
 
-# File Excel goc cua BA nam o thu muc goc repo (du lieu that cua cong ty, KHONG commit)
-# Chi danh theo ten de tranh bo sung nham vao file khac cung ten.
+# File Excel goc cua BA: da duoc dua vao database/import-data/2026-09-24/ (co CHECKSUMS).
+# Cac ban goc con nam o goc repo (khong commit) van duoc chan theo ten de tranh bo sung
+# nham vao file khac cung ten.
 /BÁO CÁO KIỂM KHO*.xlsx
 /BẢNG KÊ NHẬP*.xlsx
 /BẢNG KÊ XUẤT*.xlsx
@@ -56,3 +58,9 @@ qa/reports/
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# File bien dich TS trong thu muc scripts/ (sinh khi chay ts-node theo thu muc)
+scripts/**/*.js
+scripts/**/*.js.map
+scripts/**/*.d.ts
+!scripts/jest.config.js

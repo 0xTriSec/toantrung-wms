@@ -17,6 +17,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "ts-node prisma/seed.ts",
+    "import:real": "ts-node scripts/data-import/import-cli.ts",
+    "import:real:test": "jest --config scripts/jest.config.js",
     "format": "prettier --write \"src/**/*.ts\""
   },
   "dependencies": {

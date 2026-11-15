@@ -1,0 +1,317 @@
+/**
+ * Lap ke hoach import tu du lieu Excel da chuan hoa.
+ *
+ * Ke hoach la ket qua thuan tuy: khong truy cap database, khong ghi gi.
+ * Che do kho (dry-run) va che do ghi (apply) deu dung chung ke hoach nay,
+ * nen ket qua kho luon khop voi ket qua ghi.
+ */
+import {
+  ImportDirection,
+  NormalizedVoucher,
+  StocktakeRow,
+  buildSourceId,
+  buildSourceLineKey,
+} from './excel-reader';
+import { MappingTable, MappingStatus, resolveMaterial } from './mapping';
+
+/** Ngay ton dau theo quyet dinh A3. */
+export const OPENING_BALANCE_DATE = '2026-01-01';
+
+/**
+ * Loai chung tu trong he thong.
+ *
+ * `OPENING_BALANCE` va `ADJUSTMENT` la hai loai moi theo quyet dinh A3 va C3.
+ * Chung can migration va chu module inventory-core duyet (xem tai lieu
+ * docs/02-design/data-import-design.md muc 14).
+ */
+export const IMPORT_SOURCE_TYPES = {
+  inbound: 'INBOUND_VOUCHER',
+  outbound: 'OUTBOUND_VOUCHER',
+  openingBalance: 'OPENING_BALANCE',
+  adjustment: 'ADJUSTMENT',
+} as const;
+
+export type ImportSourceType =
+  (typeof IMPORT_SOURCE_TYPES)[keyof typeof IMPORT_SOURCE_TYPES];
+
+/** Ngay chot doi chieu voi bao cao kiem kho (mac dinh kiem chung). */
+export const DEFAULT_CUTOFF = '2026-09-24';
+
+export interface PlannedLine {
+  sourceLineKey: string;
+  materialCode: string;
+  warehouseCode: string;
+  quantity: string;
+  excelRow: number;
+}
+
+export interface PlannedVoucher {
+  direction: ImportDirection;
+  sourceType: ImportSourceType;
+  sourceId: string;
+  docDate: string;
+  docNumber: string;
+  sheet: string;
+  /** Kho cua posting nay. Mot phieu goc co the tach thanh nhieu posting theo kho. */
+  warehouseCode: string;
+  lines: PlannedLine[];
+}
+
+export interface RejectedLine {
+  sourceLineKey: string;
+  sourceId: string;
+  docDate: string;
+  warehouseCode: string;
+  materialCode: string;
+  materialName: string;
+  quantity: string;
+  status: MappingStatus;
+  note: string;
+}
+
+export interface ImportPlan {
+  vouchers: PlannedVoucher[];
+  rejected: RejectedLine[];
+  /** Voucher bi loai vi chi co dong bi loai. */
+  skippedVouchers: number;
+  /** Dong bi loi vi giao dich sau ngay cutoff. */
+  afterCutoffLines: number;
+  /** Dong canh bao khop mo (van ghi nhung co canh bao). */
+  lowConfidenceLines: number;
+  stats: {
+    readLines: number;
+    plannedLines: number;
+    rejectedLines: number;
+    plannedVouchers: number;
+    inboundLines: number;
+    outboundLines: number;
+  };
+}
+
+export interface BuildPlanInput {
+  inbound: NormalizedVoucher[];
+  outbound: NormalizedVoucher[];
+  stocktake: StocktakeRow[];
+  mapping: MappingTable;
+  catalogCodes: Set<string>;
+  cutoff: string;
+  /** Kho duoc dung de ghi ton dau (mac dinh KCTY). */
+  openingWarehouseCode: string;
+  /** Chi doc ma cac dong ton dau khac 0 de lap movement OPENING_BALANCE. */
+  includeOpeningBalance: boolean;
+}
+
+/**
+ * Lap cac posting cho mot danh sach phieu.
+ *
+ * Mot phieu goc co the co phat sinh o NHIEU kho (do: 127 phieu xuat). Vi
+ * `inventory-core` chi ghi mot `sourceId` cho mot kho, moi cap (phieu, kho)
+ * la mot posting rieng voi `sourceId` khac nhau theo kho.
+ */
+function planVouchers(
+  vouchers: NormalizedVoucher[],
+  direction: ImportDirection,
+  sourceType: ImportSourceType,
+  mapping: MappingTable,
+  catalogCodes: Set<string>,
+  cutoff: string,
+  plan: ImportPlan,
+): void {
+  for (const voucher of vouchers) {
+    // Dong duoc ghi theo cap (phieu, kho).
+    const byWarehouse = new Map<string, PlannedLine[]>();
+
+    for (const line of voucher.lines) {
+      plan.stats.readLines += 1;
+
+      // Giao dich sau ngay cutoff khong ghi (chi dung khi BA chot nhap tiep).
+      if (voucher.docDate > cutoff) {
+        plan.afterCutoffLines += 1;
+        continue;
+      }
+
+      const resolved = resolveMaterial(
+        { materialCode: line.materialCode, warehouseCode: line.warehouseCode },
+        mapping,
+        catalogCodes,
+      );
+
+      const warehouseKey = line.warehouseCode || 'UNKNOWN';
+      const sourceId = buildSourceId(
+        direction,
+        voucher.docDate,
+        voucher.docNumber,
+        warehouseKey,
+      );
+
+      if (!resolved.targetCode) {
+        plan.stats.rejectedLines += 1;
+        plan.rejected.push({
+          sourceLineKey: buildSourceLineKey(voucher.sheet, line.excelRow),
+          sourceId,
+          docDate: voucher.docDate,
+          warehouseCode: line.warehouseCode,
+          materialCode: line.materialCode,
+          materialName: line.materialName,
+          quantity: line.quantity,
+          status: resolved.status,
+          note: resolved.note,
+        });
+        continue;
+      }
+
+      if (resolved.status === 'LOW_CONFIDENCE_MATCH') {
+        plan.lowConfidenceLines += 1;
+      }
+
+      const planned = byWarehouse.get(warehouseKey) ?? [];
+      byWarehouse.set(warehouseKey, planned);
+
+      planned.push({
+        sourceLineKey: buildSourceLineKey(voucher.sheet, line.excelRow),
+        materialCode: resolved.targetCode,
+        warehouseCode: line.warehouseCode,
+        quantity: line.quantity,
+        excelRow: line.excelRow,
+      });
+    }
+
+    for (const [warehouseKey, lines] of byWarehouse) {
+      if (!lines.length) continue;
+
+      plan.vouchers.push({
+        direction,
+        sourceType,
+        sourceId: buildSourceId(
+          direction,
+          voucher.docDate,
+          voucher.docNumber,
+          warehouseKey,
+        ),
+        docDate: voucher.docDate,
+        docNumber: voucher.docNumber,
+        sheet: voucher.sheet,
+        warehouseCode: warehouseKey,
+        lines,
+      });
+      plan.stats.plannedLines += lines.length;
+      plan.stats.plannedVouchers += 1;
+      if (direction === 'IN') plan.stats.inboundLines += lines.length;
+      else plan.stats.outboundLines += lines.length;
+    }
+
+    // Phieu ma tat ca dong deu bi loai.
+    if (!byWarehouse.size) {
+      plan.skippedVouchers += 1;
+    }
+  }
+}
+
+/**
+ * Lap ke hoach import day du.
+ *
+ * Thu tu xu ly:
+ * 1. Ton dau (OPENING_BALANCE) ngay 2026-01-01.
+ * 2. Nhap theo thu tu ngay nghiep vu.
+ * 3. Xuat theo thu tu ngay nghiep vu.
+ *
+ * Ton dau phai ghi truoc de xuat khong lam ton am.
+ */
+export function buildImportPlan(input: BuildPlanInput): ImportPlan {
+  const plan: ImportPlan = {
+    vouchers: [],
+    rejected: [],
+    skippedVouchers: 0,
+    afterCutoffLines: 0,
+    lowConfidenceLines: 0,
+    stats: {
+      readLines: 0,
+      plannedLines: 0,
+      rejectedLines: 0,
+      plannedVouchers: 0,
+      inboundLines: 0,
+      outboundLines: 0,
+    },
+  };
+
+  if (input.includeOpeningBalance) {
+    const opening = planOpeningBalance(input.stocktake, input.openingWarehouseCode);
+    if (opening) {
+      plan.vouchers.push(opening);
+      plan.stats.plannedVouchers += 1;
+      plan.stats.plannedLines += opening.lines.length;
+    }
+  }
+
+  planVouchers(
+    input.inbound,
+    'IN',
+    IMPORT_SOURCE_TYPES.inbound,
+    input.mapping,
+    input.catalogCodes,
+    input.cutoff,
+    plan,
+  );
+
+  planVouchers(
+    input.outbound,
+    'OUT',
+    IMPORT_SOURCE_TYPES.outbound,
+    input.mapping,
+    input.catalogCodes,
+    input.cutoff,
+    plan,
+  );
+
+  return plan;
+}
+
+/**
+ * Lap voucher ton dau tu bao cao kiem kho.
+ *
+ * Chi ghi nhung ma co ton dau khac 0. Ma co ton dau am hoac khong hop le bi bo qua
+ * va ghi vao danh sach can BA xac nhan (theo B1/B2).
+ */
+export function planOpeningBalance(
+  stocktake: StocktakeRow[],
+  warehouseCode: string,
+): PlannedVoucher | null {
+  const lines: PlannedLine[] = [];
+
+  for (const row of stocktake) {
+    if (row.warehouseCode !== warehouseCode) continue;
+    const opening = Number(row.opening);
+    if (!Number.isFinite(opening) || opening === 0) continue;
+    if (opening < 0) continue;
+
+    lines.push({
+      sourceLineKey: buildSourceLineKey('OPENING', row.excelRow),
+      materialCode: row.materialCode,
+      warehouseCode: row.warehouseCode,
+      quantity: opening.toFixed(3),
+      excelRow: row.excelRow,
+    });
+  }
+
+  if (!lines.length) return null;
+
+  return {
+    direction: 'IN',
+    sourceType: IMPORT_SOURCE_TYPES.openingBalance,
+    sourceId: `${IMPORT_SOURCE_TYPES.openingBalance}:${OPENING_BALANCE_DATE}:${warehouseCode}`,
+    docDate: OPENING_BALANCE_DATE,
+    docNumber: OPENING_BALANCE_DATE,
+    sheet: 'OPENING',
+    warehouseCode,
+    lines,
+  };
+}
+
+/** Tong hop bao cao theo ma lo (de doc nhanh). */
+export function summarizePlan(plan: ImportPlan): Record<string, number> {
+  const byStatus: Record<string, number> = {};
+  for (const line of plan.rejected) {
+    byStatus[line.status] = (byStatus[line.status] ?? 0) + 1;
+  }
+  return byStatus;
+}

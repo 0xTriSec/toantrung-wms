@@ -1,0 +1,4 @@
+# File Excel du lieu that cua BA: luu dang binary.
+# Khong cho Git tu doi ky tu xuong dong (CRLF) - se lam hong file .xlsx tren Windows.
+*.xlsx binary
+*.xls binary

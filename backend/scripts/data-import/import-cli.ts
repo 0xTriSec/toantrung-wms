@@ -1,0 +1,434 @@
+/**
+ * Cong cu nhap du lieu that — CLI.
+ *
+ * Che do mac dinh la KHO (dry-run): chi doc, khong ghi gi vao database.
+ * Chi khi co --apply moi ghi so, va chi khi database dich duoc chi dinh ro
+ * + co xac nhan bang tham so --confirm.
+ *
+ * Vi du:
+ *   npm run import:real -- --data-dir database/import-data/2026-09-24
+ *   npm run import:real -- --data-dir ... --apply --database toantrung_wms_import_test --confirm IMPORT
+ */
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { PrismaClient } from '@prisma/client';
+import {
+  assertSourceFilesPresent,
+  readCatalog,
+  readLedger,
+  readStocktake,
+  resolveSourceFiles,
+  verifyChecksums,
+} from './excel-reader';
+import { readMappingTable } from './mapping';
+import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, summarizePlan } from './plan-builder';
+import { ApplyResult, applyImportPlan } from './apply-plan';
+import { buildReconciliationReport } from './reconciliation';
+import { writeImportReport } from './report-writer';
+
+interface CliOptions {
+  dataDir: string;
+  mappingPath: string;
+  cutoff: string;
+  openingWarehouse: string;
+  apply: boolean;
+  database: string;
+  confirm: string;
+  actor: string;
+  reportDir: string;
+  skipOpeningBalance: boolean;
+  verify: boolean;
+}
+
+function parseArgs(argv: string[]): CliOptions {
+  const options: CliOptions = {
+    dataDir: process.env.BA_IMPORT_DATA_DIR ?? '',
+    mappingPath: '',
+    cutoff: DEFAULT_CUTOFF,
+    openingWarehouse: 'KCTY',
+    apply: false,
+    database: '',
+    confirm: '',
+    actor: process.env.BA_IMPORT_ACTOR ?? '',
+    reportDir: 'qa/reports/import',
+    skipOpeningBalance: false,
+    verify: false,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const next = (): string => {
+      const value = argv[i + 1];
+      if (value === undefined) throw new Error(`Thieu gia tri cho tham so ${arg}`);
+      i += 1;
+      return value;
+    };
+    switch (arg) {
+      case '--data-dir': options.dataDir = next(); break;
+      case '--mapping': options.mappingPath = next(); break;
+      case '--cutoff': options.cutoff = next(); break;
+      case '--opening-warehouse': options.openingWarehouse = next().toUpperCase(); break;
+      case '--apply': options.apply = true; break;
+      case '--database': options.database = next(); break;
+      case '--confirm': options.confirm = next(); break;
+      case '--actor': options.actor = next(); break;
+      case '--report-dir': options.reportDir = next(); break;
+      case '--skip-opening-balance': options.skipOpeningBalance = true; break;
+      case '--verify': options.verify = true; break;
+      case '--help':
+      case '-h':
+        printHelp();
+        process.exit(0);
+        break;
+      default:
+        throw new Error(`Tham so khong ho tro: ${arg}`);
+    }
+  }
+
+  return options;
+}
+
+function printHelp(): void {
+  console.log(`
+Cong cu nhap du lieu that (import:real)
+
+  Che do mac dinh: KHO (dry-run) — chi doc, khong ghi gi.
+
+  Tham so:
+    --data-dir <duong-dan>       Thu muc chua 5 file Excel + CHECKSUMS.txt
+    --mapping <duong-dan>       File CSV bang anh xa ma do BA dien
+    --cutoff <YYYY-MM-DD>       Ngay chot (mac dinh ${DEFAULT_CUTOFF})
+    --opening-warehouse <ma>    Kho ghi ton dau (mac dinh KCTY)
+    --skip-opening-balance      Khong ghi movement OPENING_BALANCE
+    --report-dir <duong-dan>    Thu muc ghi bao cao tong hop
+    --apply                     Ghi so that (can them database + confirm)
+    --database <ten-db>         Ten database dich (bat buoc khi --apply)
+    --confirm <chuoi>           Xac nhan, phai la "IMPORT"
+    --actor <username>          Tai khoan ghi nhat ky
+
+  Bien moi truong:
+    BA_IMPORT_DATA_DIR          Thay the --data-dir
+    BA_IMPORT_ACTOR             Thay the --actor
+`);
+}
+
+/** Kiem tra database dich co an toan khong. */
+function assertSafeDatabase(database: string): void {
+  if (!database) {
+    throw new Error(
+      'Che do --apply yeu cau --database. Phai chi dinh ro database dich, '
+      + 'vi du --database toantrung_wms_import_test.',
+    );
+  }
+  if (database === 'toantrung_wms') {
+    throw new Error(
+      'Tu choi ghi vao database dev "toantrung_wms". '
+      + 'Moi truong thu nghiem phai dung database rieng ket thuc bang "_test".',
+    );
+  }
+  if (!database.endsWith('_test')) {
+    throw new Error(
+      `Tu choi ghi vao "${database}". Database thu nghiem phai ket thuc bang "_test".`,
+    );
+  }
+}
+
+function buildDatabaseUrl(database: string): string {
+  const base = process.env.DATABASE_URL ?? '';
+  if (!base) {
+    throw new Error('Thieu DATABASE_URL trong moi truong');
+  }
+  const url = new URL(base);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+async function main(): Promise<void> {
+  const options = parseArgs(process.argv.slice(2));
+
+  if (!options.dataDir) {
+    throw new Error('Thieu --data-dir (hoac bien moi truong BA_IMPORT_DATA_DIR)');
+  }
+  const dataDir = resolve(options.dataDir);
+  if (!existsSync(dataDir)) {
+    throw new Error(`Thu muc du lieu khong ton tai: ${dataDir}`);
+  }
+
+  console.log('='.repeat(72));
+  console.log('CONG CU NHAP DU LIEU THAT');
+  console.log('='.repeat(72));
+  console.log(`  Thu muc du lieu : ${dataDir}`);
+  console.log(`  Che do          : ${options.apply ? 'GHI SO (apply)' : 'KHO (dry-run)'}`);
+  console.log(`  Ngay chot      : ${options.cutoff}`);
+  console.log('');
+
+  // 1. Kiem tra CHECKSUMS truoc khi doc.
+  console.log('[1/6] Kiem tra CHECKSUMS ...');
+  const checksums = await verifyChecksums(dataDir);
+  if (!checksums.ok) {
+    console.error('  HASH KHOP KHONG — dung lai.');
+    if (checksums.missing.length) {
+      console.error(`  File thieu: ${checksums.missing.join(', ')}`);
+    }
+    for (const mismatch of checksums.mismatched) {
+      console.error(`  File lech hash: ${mismatch.name}`);
+      console.error(`    expected ${mismatch.expected}`);
+      console.error(`    actual   ${mismatch.actual}`);
+    }
+    process.exit(1);
+  }
+  console.log(`  OK — ${checksums.checked} file khop hash.`);
+  assertSourceFilesPresent(dataDir);
+
+  // 2. Doc Excel.
+  console.log('[2/6] Doc file Excel ...');
+  const sourceFiles = resolveSourceFiles(dataDir);
+  for (const [key, name] of Object.entries(sourceFiles)) {
+    console.log(`  ${key.padEnd(10)} : ${name}`);
+  }
+  const inboundResult = readLedger(join(dataDir, sourceFiles.inbound), 'IN');
+  const outboundResult = readLedger(join(dataDir, sourceFiles.outbound), 'OUT');
+  const catalog = readCatalog(join(dataDir, sourceFiles.catalog));
+  const stocktake = readStocktake(join(dataDir, sourceFiles.stocktake));
+  console.log(`  Bang ke nhap   : ${inboundResult.vouchers.length} phieu`);
+  console.log(`  Bang ke xuat   : ${outboundResult.vouchers.length} phieu`);
+  console.log(`  Danh muc       : ${catalog.size} ma`);
+  console.log(`  Bao cao kiem kho: ${stocktake.length} dong`);
+
+  // 3. Doc bang anh xa.
+  console.log('[3/6] Doc bang anh xa ...');
+  const mappingPath = options.mappingPath
+    ? resolve(options.mappingPath)
+    : join(process.cwd(), 'qa/data/mapping-priority-stocktake.csv');
+  if (!existsSync(mappingPath)) {
+    throw new Error(`Khong tim thay file bang anh xa: ${mappingPath}`);
+  }
+  const mapping = readMappingTable(mappingPath);
+  console.log(`  File           : ${mappingPath}`);
+  console.log(`  Hang da dien   : ${mapping.filled}`);
+  console.log(`  Hang con trong : ${mapping.empty}`);
+  if (mapping.empty > 0) {
+    console.log(
+      `  CANH BAO: ${mapping.empty} ma chua duoc BA anh xa se bi loai khi import.`,
+    );
+  }
+
+  // 4. Lap ke hoach.
+  console.log('[4/6] Lap ke hoach import ...');
+  const plan: ImportPlan = buildImportPlan({
+    inbound: inboundResult.vouchers,
+    outbound: outboundResult.vouchers,
+    stocktake,
+    mapping,
+    catalogCodes: new Set(catalog.keys()),
+    cutoff: options.cutoff,
+    openingWarehouseCode: options.openingWarehouse,
+    includeOpeningBalance: !options.skipOpeningBalance,
+  });
+
+  console.log('');
+  console.log('  TONG HOP KE HOACH');
+  console.log('  ' + '-'.repeat(50));
+  console.log(`  Dong doc       : ${plan.stats.readLines}`);
+  console.log(`  Dong se ghi    : ${plan.stats.plannedLines}`);
+  console.log(`  Phieu se ghi   : ${plan.stats.plannedVouchers}`);
+  console.log(`  Trong do nhap  : ${plan.stats.inboundLines}`);
+  console.log(`  Trong do xuat  : ${plan.stats.outboundLines}`);
+  console.log(`  Dong bi loai   : ${plan.stats.rejectedLines}`);
+  console.log(`  Phieu bi loai  : ${plan.skippedVouchers}`);
+  console.log(`  Sau cutoff     : ${plan.afterCutoffLines}`);
+  console.log(`  Khop mo (canh bao): ${plan.lowConfidenceLines}`);
+  console.log('');
+  const byStatus = summarizePlan(plan);
+  if (Object.keys(byStatus).length) {
+    console.log('  Ly do bi loai:');
+    for (const [status, count] of Object.entries(byStatus).sort((a, b) => b[1] - a[1])) {
+      console.log(`    ${status.padEnd(28)} ${count}`);
+    }
+    console.log('');
+  }
+
+  // 5. Bao cao.
+  console.log('[5/6] Ghi bao cao tong hop ...');
+  console.log(`  Thu muc bao cao: ${options.reportDir}`);
+  console.log(`  (xem file bao cao de xem chi tiet theo dong)`);
+
+  // 6. Ghi so.
+  console.log('[6/6] Ghi so ...');
+  if (!options.apply) {
+    console.log('');
+    console.log('  CHE DO KHO — KHONG GHI GI VAO DATABASE.');
+    console.log('  De ghi that, them --apply --database <db>_test --confirm IMPORT');
+    console.log('');
+    return;
+  }
+
+  assertSafeDatabase(options.database);
+  if (options.confirm !== 'IMPORT') {
+    throw new Error(
+      'Thieu xac nhan. Them --confirm IMPORT de chay che do ghi that.',
+    );
+  }
+  if (!options.actor) {
+    throw new Error('Thieu --actor (tai khoan ghi nhat ky) cho che do ghi.');
+  }
+
+  const databaseUrl = buildDatabaseUrl(options.database);
+  console.log(`  Database dich  : ${options.database}`);
+  console.log(`  Tai khoan ghi  : ${options.actor}`);
+
+  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  try {
+    const actor = await prisma.account.findFirst({
+      where: { username: options.actor, status: 'ACTIVE' },
+      select: { id: true, username: true },
+    });
+    if (!actor) {
+      throw new Error(
+        `Khong tim thay tai khoan ACTIVE "${options.actor}" trong database dich`,
+      );
+    }
+
+    // Tao kho trong he thong neu chua co, theo ma kho trong Excel.
+    const warehouseCodes = new Set<string>();
+    for (const voucher of plan.vouchers) {
+      for (const line of voucher.lines) warehouseCodes.add(line.warehouseCode);
+    }
+    const warehouseByCode = new Map<string, string>();
+    for (const code of warehouseCodes) {
+      if (!code) continue;
+      const existing = await prisma.warehouse.findUnique({
+        where: { warehouseCode: code },
+        select: { id: true },
+      });
+      if (existing) {
+        warehouseByCode.set(code, existing.id);
+        continue;
+      }
+      const created = await prisma.warehouse.create({
+        data: {
+          warehouseCode: code,
+          warehouseName: `Kho ${code}`,
+          warehouseType: code === 'THUHOI' ? 'RECOVERED' : 'NORMAL',
+        },
+        select: { id: true },
+      });
+      warehouseByCode.set(code, created.id);
+      console.log(`  Da tao kho moi: ${code}`);
+    }
+
+    const result: ApplyResult = await applyImportPlan(plan, {
+      prisma,
+      performedById: actor.id,
+      warehouseByCode,
+    });
+
+    console.log('');
+    console.log('  KET QUA GHI SO');
+    console.log('  ' + '-'.repeat(50));
+    console.log(`  Phieu thu     : ${result.attempted}`);
+    console.log(`  Phieu ghi moi : ${result.posted}`);
+    console.log(`  Phieu replay  : ${result.replayed}`);
+    console.log(`  Phieu that bai : ${result.failed}`);
+    console.log(`  Dong ghi so   : ${result.linesPosted}`);
+    console.log(`  Thoi gian     : ${(result.durationMs / 1000).toFixed(2)}s`);
+    if (result.errors.length) {
+      console.log('');
+      console.log('  LOI:');
+      const grouped = new Map<string, number>();
+      for (const error of result.errors) {
+        grouped.set(error.code, (grouped.get(error.code) ?? 0) + 1);
+      }
+      for (const [code, count] of grouped) {
+        console.log(`    ${code.padEnd(28)} ${count}`);
+      }
+      console.log('');
+      console.log('  Chi tiet 10 loi dau:');
+      for (const error of result.errors.slice(0, 10)) {
+        console.log(`    ${error.sourceId} — ${error.code}: ${error.message}`);
+      }
+    }
+    console.log('');
+
+
+
+    // 7. Bao cao doi chieu (neu co --verify).
+
+    if (options.verify) {
+
+      console.log('[7/7] Bao cao doi chieu voi bao cao kiem kho ...');
+
+      const report = await buildReconciliationReport(prisma, dataDir, options.cutoff, mappingPath);
+
+      console.log(`  Cutoff        : ${report.cutoff}`);
+
+      console.log(`  Tong so dong  : ${report.total}`);
+
+      console.log(`  Khop          : ${report.matched}`);
+
+      console.log(`  Khong khop    : ${report.mismatched}`);
+
+      console.log(`  He thong thieu: ${report.missingInSystem}`);
+
+      console.log(`  Ton am        : ${report.negativeStock.length} lan (tong ${report.negativeTotalQuantity})`);
+
+
+
+      if (report.mismatched) {
+
+        console.log('');
+
+        console.log('  10 dong khong khop dau:');
+
+        for (const row of report.rows.filter((r) => !r.matched).slice(0, 10)) {
+
+          console.log(`    ${row.warehouseCode}/${row.materialCode}: he thong ${row.systemClosing} vs bien ban ${row.expectedClosing} (lech ${row.difference})`);
+
+        }
+
+      }
+
+      if (report.negativeStock.length) {
+
+        console.log('');
+
+        console.log('  10 lan ton am dau:');
+
+        for (const row of report.negativeStock.slice(0, 10)) {
+
+          console.log(`    ${row.transactionDate} ${row.warehouseCode}/${row.materialCode}: ${row.quantity} (${row.sourceId})`);
+
+        }
+
+      }
+
+
+
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+      const files = writeImportReport({
+
+        reportDir: resolve(options.reportDir),
+
+        plan,
+
+        reconciliation: report,
+
+        timestamp,
+
+      });
+
+      console.log('');
+      console.log('  File bao cao:');
+      for (const file of files) console.log(`    ${file}`);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((error) => {
+  console.error('');
+  console.error('LOI:', error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});
