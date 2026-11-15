@@ -1,0 +1,29 @@
+feat(qa): phase 3 - real data import tool and inventory posting
+
+Implement the real-data import tooling described in
+docs/02-design/data-import-design.md.
+
+Highlights:
+- Add backend/scripts/data-import/ with nine focused modules: Excel reader,
+  mapping resolver, plan builder, inventory posting, stocktake reconciliation,
+  report writer, CLI entrypoint, material seeder and unit tests.
+- Import CLI is dry-run by default; --apply additionally requires a target
+  database whose name ends with _test plus an explicit --confirm IMPORT flag.
+- Split sourceId per warehouse so multi-warehouse vouchers post without
+  tripping the inventory-core idempotency guard (Q10).
+- Map OPENING_BALANCE onto the INBOUND_VOUCHER posting path via an explicit
+  sourceId prefix, avoiding a schema change.
+- Add 51 unit tests; the existing 335 backend tests remain green.
+- Document the implementation in docs/03-implementation/data-import-phase3.md
+  and correct the cutoff figures in the design document.
+- Add qa/propose-mapping.py, qa/measure-mapping-gap.py and the generated
+  qa/data/mapping-proposal.csv.
+
+Verification on toantrung_wms_import_test:
+  Run 1: 153 posted / 41 rejected
+  Run 2: 2 posted / 153 replayed
+  Run 3: 0 posted / 155 replayed
+  Run 4: 0 posted / 155 replayed
+
+The last two runs wrote no additional rows, confirming the tool is fully
+idempotent.

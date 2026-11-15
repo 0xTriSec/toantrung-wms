@@ -1,0 +1,16 @@
+chore(qa): add repository maintenance helpers for pull requests and commits
+
+Add small, dependency-free scripts that make routine repository upkeep safe
+and repeatable.
+
+- qa/check-pr.py: inspect a pull request, its changed files, CI checks and
+  commit list through the GitHub API.
+- qa/merge-pr.py: merge a pull request with an explicit merge method and
+  report the resulting commit.
+- qa/rewrite-commit-message.py: recreate a commit with a new message while
+  preserving its author, dates and content tree, and stripping any
+  Co-authored-by Cursor trailer.
+- qa/recreate-merge-commit.py: rebuild a merge commit that references a
+  rewritten commit, keeping the repository merge convention intact.
+- qa/commit-msg-phase3.txt: the English commit message used for the phase 3
+  commit.
