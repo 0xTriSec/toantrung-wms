@@ -8,7 +8,9 @@
 import {
   computeThresholdRow,
   DEFAULT_MONTHS_OBSERVED,
+  DAYS_PER_MONTH,
   classifyByAvgOutbound,
+  monthsObservedForPeriod,
   type ThresholdInputRow,
 } from './threshold-rules';
 
@@ -179,6 +181,65 @@ describe('GD5 - Nguyên nhân gốc và thứ tự phân nhóm', () => {
       expect(classifyByAvgOutbound(6).safetyMonths).toBe(1.5);
       expect(classifyByAvgOutbound(0.6).safetyMonths).toBe(2);
       expect(classifyByAvgOutbound(0.1).safetyMonths).toBe(3);
+    });
+  });
+
+  describe('tình trạng khi thiếu số liệu tồn', () => {
+    it('hasStockData = false -> báo thiếu số liệu, không báo HẾT HÀNG giả', () => {
+      const computed = computeThresholdRow(
+        row({ closingStock: 0, outbound: 100, hasStockData: false }),
+      );
+      expect(computed.status).toBe('Thiếu số liệu – cần bổ sung');
+      expect(computed.status).not.toBe('HẾT HÀNG');
+    });
+
+    it('hasStockData mặc định vẫn báo HẾT HÀNG khi tồn bằng 0', () => {
+      const computed = computeThresholdRow(row({ closingStock: 0, outbound: 100 }));
+      expect(computed.status).toBe('HẾT HÀNG');
+    });
+
+    it('hasStockData = false vẫn giữ đúng nhóm và ngưỡng tính toán', () => {
+      const computed = computeThresholdRow(
+        row({ closingStock: 0, outbound: 100, hasStockData: false }),
+      );
+      // 100 / 8.77 = 11.4 xuat/thang -> nhom C, nguong = ceil(11.4 * 1.5) = 18.
+      expect(computed.groupCode).toBe('C');
+      expect(computed.calculatedThreshold).toBe(18);
+    });
+  });
+
+  describe('quy đổi số tháng quan sát', () => {
+    it('kỳ đúng 1 ngày vẫn là tối thiểu 1 tháng', () => {
+      expect(monthsObservedForPeriod('2026-09-24', '2026-09-24')).toBe(1);
+    });
+
+    it('kỳ nhiều ngày chia theo DAYS_PER_MONTH', () => {
+      // 01/01/2026 -> 24/09/2026 = 267 ngay (bao gồm cả hai đầu).
+      const months = monthsObservedForPeriod('2026-01-01', '2026-09-24');
+      expect(months).toBeCloseTo(267 / DAYS_PER_MONTH, 10);
+    });
+
+    it('kỳ ngược (to < from) dùng số tháng mặc định của BA', () => {
+      expect(monthsObservedForPeriod('2026-09-24', '2026-09-23')).toBe(
+        DEFAULT_MONTHS_OBSERVED,
+      );
+    });
+
+    it('ngày không hợp lệ dùng số tháng mặc định của BA', () => {
+      expect(monthsObservedForPeriod('abc', '2026-09-24')).toBe(
+        DEFAULT_MONTHS_OBSERVED,
+      );
+    });
+
+    it('kỳ 1 ngày dùng ngưỡng tính toán theo 1 tháng, không theo 8.77 tháng', () => {
+      const oneMonth = monthsObservedForPeriod('2026-09-24', '2026-09-24');
+      const computed = computeThresholdRow(
+        row({ monthsObserved: oneMonth, outbound: 30 }),
+      );
+      // 30 / 1 = 30 xuat/thang -> nhom C, nguong = ceil(30 * 1.5) = 45.
+      // Neu tinh theo 8.77 thang se ra nhom E va nguong = ceil(3.42 * 3) = 11.
+      expect(computed.groupCode).toBe('C');
+      expect(computed.calculatedThreshold).toBe(45);
     });
   });
 });
