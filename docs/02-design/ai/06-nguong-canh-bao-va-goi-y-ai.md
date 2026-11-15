@@ -5,7 +5,7 @@
 | Mã tài liệu | AI-06 |
 | Phiên bản | 0.2 |
 | Ngày | 13/11/2026 |
-| Nguồn | `e:\UTH-2026\HKDN\DSCV\Nguong_canh_bao_nhap_kho.xlsx` + yêu cầu BA |
+| Nguồn | File BA `Nguong_canh_bao_nhap_kho.xlsx` (đặt trong `qa/data/`, gitignored, không commit) + yêu cầu BA |
 | Trạng thái | Đã triển khai GĐ4 commit `ee7f358`; backend Docker đã map đủ 3 route, migration `20261113000000_ai_threshold_audit` đã apply |
 
 ## 1. Mục tiêu
@@ -27,7 +27,7 @@
 | G - Thiếu số liệu | thiếu SL xuất / kỳ | - | Không tính, báo thiếu DL |
 | H - Thu hồi | kho THUHOI / vật tư thu hồi | - | Không tính ngưỡng nhập, chuyển sang gợi ý tái sử dụng |
 
-Số tháng quan sát mặc định: `8.77` (số liệu 2026 đến 24/09 trong file BA). Khi lên hệ thống thật, thay bằng `(to - from)/30.44`, tối thiểu 1 tháng.
+Số tháng quan sát mặc định: `8.77` (số liệu 2026 đến 24/09 trong file BA - Excel **cố định** số tháng này cho ảnh chụp đó). Hệ thống thật tính theo kỳ từ `from` đến `to` theo `DAYS_PER_MONTH = 30.4375` (hằng số duy nhất), tối thiểu 1 tháng (giữ nguyên hành vi này cho đến khi BA xác nhận).
 
 ## 3. Công thức chuẩn (bắt buộc code đúng)
 

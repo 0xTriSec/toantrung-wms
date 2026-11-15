@@ -204,11 +204,21 @@ export class AiToolExecutor {
         }
         return {
           tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_low_stock_alerts | kỳ: ${r.from ?? 'đầu'}..${r.to} | số tháng quan sát=${r.monthsObserved} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.warehouseCode} ${x.materialCode} tồn ${x.closing} TB xuất/tháng ${x.avgOutboundPerMonth} nhóm ${x.groupCode} ngưỡng ${x.threshold} thiếu ${x.shortage} (${x.status})`).join('\n')}`,
+          block: `[TOOL get_low_stock_alerts | kỳ: ${r.from ?? 'đầu'}..${r.to} | số tháng quan sát=${r.monthsObserved} | asOf=${r.asOf}]\n${r.items.slice(0, 10).map((x) => `${x.warehouseCode} ${x.materialCode} tồn ${x.closing}${x.actualCountDate ? ` (thực kiểm ${x.actualCountDate.slice(0, 10)})` : ''} TB xuất/tháng ${x.avgOutboundPerMonth} nhóm ${x.groupCode} ngưỡng ${x.threshold} thiếu ${x.shortage} (${x.status})`).join('\n')}`,
           table: {
             title: `Cảnh báo tồn thấp ${r.from ?? ''}..${r.to}`,
-            columns: ['Kho', 'Mã VT', 'Tồn', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng'],
-            rows: r.items.slice(0, 20).map((x) => [x.warehouseCode, x.materialCode, x.closing, x.avgOutboundPerMonth, x.groupCode, x.threshold, x.shortage, x.status]),
+            columns: ['Kho', 'Mã VT', 'Tồn', 'Ngày kiểm', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng'],
+            rows: r.items.slice(0, 20).map((x) => [
+              x.warehouseCode,
+              x.materialCode,
+              x.closing,
+              x.actualCountDate ? x.actualCountDate.slice(0, 10) : '',
+              x.avgOutboundPerMonth,
+              x.groupCode,
+              x.threshold,
+              x.shortage,
+              x.status,
+            ]),
           },
         };
       }

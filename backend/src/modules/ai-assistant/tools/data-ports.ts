@@ -1,5 +1,7 @@
 /** Port doc du lieu kho GĐ2 (AI-03 muc 3). Chi doc, khong sua du lieu. */
 
+import type { StockSourceMode } from './threshold-rules';
+
 export const AI_INVENTORY_PORT = Symbol('AI_INVENTORY_PORT');
 
 export interface StockBalanceParams {
@@ -141,6 +143,12 @@ export interface LowStockAlertParams {
   to?: string;
   warehouseCode?: string;
   materialCode?: string;
+  /**
+   * Nguon ton thuc te dung cho canh bao.
+   * - 'LEDGER' (mac dinh): ton cuoi so.
+   * - 'APPROVED_COUNT': thuc kiem da duyet gan nhat (neu co).
+   */
+  actualStockSource?: StockSourceMode;
 }
 
 export interface LowStockAlertItem {
@@ -155,6 +163,8 @@ export interface LowStockAlertItem {
   threshold: string;
   shortage: string;
   status: string;
+  /** Ngay thuc kiem gan nhat (ISO) khi dung nguon thuc kiem; null khi dung ton so. */
+  actualCountDate?: string | null;
 }
 
 export interface LowStockAlertResult {
