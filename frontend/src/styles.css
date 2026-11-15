@@ -144,6 +144,18 @@ button.user-summary { border: 0; border-left: 1px solid var(--border); backgroun
 .journal-toolbar .journal-divider { width: 1px; height: 24px; background: var(--border); flex: none; margin: 0 4px; }
 .journal-toolbar .btn.journal-btn { min-height: 38px; padding: 0 18px; flex: none; white-space: nowrap; margin: 0; }
 .journal-toolbar .btn.journal-btn + .btn.journal-btn { margin-left: 32px !important; }
+/* Nút tạo lệnh nhập dùng xanh lá cây để nổi bật và tách bạch với nút tạo lệnh xuất
+   màu xanh navy, vẫn dùng biến màu chuẩn của ứng dụng.
+   Chỉ thay đổi ngoại hình, không đổi hành vi. */
+.journal-toolbar .btn.journal-btn-inbound {
+  border-color: #0f7a4f;
+  background: linear-gradient(100deg, #1aa873, #127a55);
+  color: #fff;
+  box-shadow: 0 3px 9px rgb(21 151 101 / 30%);
+}
+.journal-toolbar .btn.journal-btn-inbound:hover { background: #127a55; box-shadow: 0 4px 12px rgb(21 151 101 / 38%); }
+.journal-toolbar .btn.journal-btn-inbound:active { box-shadow: 0 1px 4px rgb(21 151 101 / 26%); }
+.journal-toolbar .btn.journal-btn-inbound:focus-visible { outline: 2px solid var(--success); outline-offset: 2px; }
 @media (max-width: 760px) {
   .journal-page .page-head { align-items: stretch; }
   .journal-actions { justify-content: flex-start; }

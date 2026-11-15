@@ -316,7 +316,7 @@ export default function InventoryJournalPage() {
         <span className="journal-mode">{useApi ? 'Dữ liệu trực tiếp' : 'Dữ liệu mock'}</span>
         <span className="journal-divider" aria-hidden="true" style={{ width: 1, height: 24, background: 'var(--border)', display: 'inline-block', margin: '0 4px' }} />
         {canCreateInbound && (
-          <button type="button" className="btn btn-secondary journal-btn" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
+          <button type="button" className="btn btn-secondary journal-btn journal-btn-inbound" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
         )}
         {canCreateOutbound && (
           <button type="button" className="btn btn-primary journal-btn" style={{ marginLeft: 32 }} onClick={() => nav(ROUTES.outbound)}>+ Tạo lệnh xuất</button>
