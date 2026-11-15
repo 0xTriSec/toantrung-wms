@@ -22,6 +22,13 @@ import type {
   StocktakeDiffParams,
   StocktakeDiffResult,
 } from '../data-ports';
+import {
+  DEFAULT_MONTHS_OBSERVED,
+  computeThresholdRow,
+  isRecoveredWarehouse,
+  monthsObservedForPeriod,
+  type StockSourceMode,
+} from '../threshold-rules';
 
 type TxRow = {
   id: string;
@@ -47,6 +54,20 @@ function toVnDate(d: Date): string {
 
 function todayVn(): string {
   return toVnDate(new Date());
+}
+
+/**
+ * Nguon ton thuc te mac dinh cho canh bao nguong BA.
+ *
+ * - `LEDGER` (mac dinh): ton cuoi so.
+ * - `APPROVED_COUNT`: thuc kiem da duyet gan nhat (neu co), kem ngay thuc kiem.
+ *
+ * Chua co quyet dinh cua BA ve nguon mac dinh -> mac dinh TON SO va giu
+ * tham so thuc kiem de bai doi chieu van dung duoc.
+ */
+export function defaultActualStockSource(): StockSourceMode {
+  const raw = String(process.env.AI_THRESHOLD_ACTUAL_STOCK_SOURCE ?? '').trim().toUpperCase();
+  return raw === 'APPROVED_COUNT' ? 'APPROVED_COUNT' : 'LEDGER';
 }
 
 /** Adapter that doc truc tiep bang posted (inventory_transactions + inventories). */
@@ -369,65 +390,99 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       warehouseCode: params.warehouseCode,
       materialCode: params.materialCode,
     });
-    let monthsObserved = 8.77;
+    let monthsObserved = DEFAULT_MONTHS_OBSERVED;
     if (summary.from && summary.to) {
-      const ms = new Date(`${summary.to}T00:00:00+07:00`).getTime() - new Date(`${summary.from}T00:00:00+07:00`).getTime();
-      if (Number.isFinite(ms) && ms > 0) monthsObserved = Math.max(1, ms / 86400000 / 30.44);
+      monthsObserved = monthsObservedForPeriod(summary.from, summary.to);
     }
     const codes = [...new Set(summary.groups.map((g) => g.materialCode))];
-    const [thresholds, materials, warehouses] = await Promise.all([
+    const actualStockSource = params.actualStockSource ?? defaultActualStockSource();
+    const [thresholds, materials, warehouses, approvedCounts] = await Promise.all([
       codes.length
         ? (this.prisma as any).materialThreshold.findMany({ where: { materialCode: { in: codes } } }).catch(() => [])
         : [],
       codes.length
-        ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true } }).catch(() => [])
+        ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true, category: true } }).catch(() => [])
         : [],
       (this.prisma as any).warehouse.findMany({ select: { warehouseCode: true, warehouseType: true } }).catch(() => []),
+      actualStockSource === 'APPROVED_COUNT' && codes.length
+        ? (this.prisma as any).stockTakeDetail
+            .findMany({
+              where: { materialCode: { in: codes } },
+              select: {
+                materialCode: true,
+                actualQuantity: true,
+                countedAt: true,
+                stockTake: { select: { stockTakeDate: true, status: true, warehouseId: true } },
+              },
+              orderBy: { countedAt: 'desc' },
+            })
+            .catch(() => [])
+        : [],
     ]);
     const thMap = new Map((thresholds as any[]).map((t: any) => [t.materialCode ?? t.material_code, t]));
     const unitMap = new Map((materials as any[]).map((m: any) => [m.code, m.unit ?? '']));
+    const groupMap = new Map((materials as any[]).map((m: any) => [m.code, m.category ?? '']));
     const typeMap = new Map((warehouses as any[]).map((w: any) => [w.warehouseCode ?? w.warehouse_code, w.warehouseType ?? w.warehouse_type ?? '']));
+    // Thuc kiem da duyet gan nhat theo (kho, ma vat tu). Chi lay phiieu APPROVED.
+    const warehouseCodeById = new Map(
+      (warehouses as any[]).map((w: any) => [w.id, w.warehouseCode ?? w.warehouse_code]),
+    );
+    const countMap = new Map<string, { qty: number; date: string | null }>();
+    for (const c of approvedCounts as any[]) {
+      if (String(c.stockTake?.status ?? '').toUpperCase() !== 'APPROVED') continue;
+      const stockTakeDate = c.stockTake?.stockTakeDate
+        ? new Date(c.stockTake.stockTakeDate).toISOString()
+        : c.countedAt
+          ? new Date(c.countedAt).toISOString()
+          : null;
+      const whCode = String(warehouseCodeById.get(c.stockTake?.warehouseId) ?? '');
+      const key = `${whCode}|${c.materialCode}`;
+      if (!countMap.has(key)) {
+        countMap.set(key, {
+          qty: Number(c.actualQuantity ?? 0),
+          date: stockTakeDate,
+        });
+      }
+    }
     const items = summary.groups.slice(0, 100).map((g) => {
-      const outbound = Number.parseFloat(g.outbound) || 0;
+      const outboundRaw = g.outbound;
+      const outbound =
+        outboundRaw === null || outboundRaw === undefined
+          ? null
+          : Number.parseFloat(String(outboundRaw));
       const closing = Number.parseFloat(g.closing) || 0;
-      const avg = outbound / monthsObserved;
-      const wtype = String(typeMap.get(g.warehouseCode) ?? '').toUpperCase();
-      const isRecovered = wtype.includes('RETURN') || wtype.includes('THU') || wtype.includes('RECOV');
-      let groupCode = 'F';
-      let safety = 0;
-      if (isRecovered) { groupCode = 'H'; safety = 0; }
-      else if (!summary.from || !(outbound > 0) && outbound === 0) { groupCode = 'F'; safety = 0; }
-      else if (avg >= 500) { groupCode = 'A'; safety = 1; }
-      else if (avg >= 50) { groupCode = 'B'; safety = 1; }
-      else if (avg >= 5) { groupCode = 'C'; safety = 1.5; }
-      else if (avg >= 0.5) { groupCode = 'D'; safety = 2; }
-      else if (avg > 0) { groupCode = 'E'; safety = 3; }
+      const count = countMap.get(`${g.warehouseCode}|${g.materialCode}`);
+      const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined;
+      const actualStock = useCount ? count!.qty : closing;
       const th = thMap.get(g.materialCode) as any;
       const manualRaw = th?.manualThreshold ?? th?.manual_threshold;
-      if (th?.groupCode || th?.group_code) groupCode = String(th.groupCode ?? th.group_code);
-      if (th?.safetyMonths ?? th?.safety_months) safety = Number(th.safetyMonths ?? th.safety_months) || safety;
-      let threshold = groupCode === 'F' || groupCode === 'G' || groupCode === 'H' ? 0 : Math.max(1, Math.ceil(avg * safety));
-      if (manualRaw !== null && manualRaw !== undefined) threshold = Number(manualRaw) || 0;
-      const shortage = Math.max(0, threshold - closing);
-      let status = 'An toàn';
-      if (closing <= 0) status = 'HẾT HÀNG';
-      else if (groupCode === 'F') status = 'F-Không xuất';
-      else if (groupCode === 'G') status = 'G-Thiếu DL';
-      else if (groupCode === 'H') status = 'H-Thu hồi';
-      else if (closing < threshold) status = 'Dưới ngưỡng';
-      else if (closing < threshold * 1.5) status = 'Sắp chạm ngưỡng';
+      const manual = manualRaw === null || manualRaw === undefined ? null : Number(manualRaw);
+      const computed = computeThresholdRow({
+        warehouseCode: g.warehouseCode,
+        warehouseType: typeMap.get(g.warehouseCode) ?? null,
+        materialGroup: groupMap.get(g.materialCode) ?? null,
+        materialCode: g.materialCode,
+        monthsObserved,
+        manualThreshold: manual,
+        closingStock: actualStock,
+        outbound,
+      });
       return {
         materialCode: g.materialCode,
         materialName: g.materialName,
         warehouseCode: g.warehouseCode,
         unit: unitMap.get(g.materialCode) ?? '',
-        closing: g.closing,
-        avgOutboundPerMonth: avg.toFixed(3),
-        groupCode,
-        safetyMonths: String(safety),
-        threshold: String(threshold),
-        shortage: String(shortage),
-        status,
+        closing: useCount ? String(actualStock) : g.closing,
+        avgOutboundPerMonth:
+          computed.avgOutboundPerMonth === null
+            ? ''
+            : computed.avgOutboundPerMonth.toFixed(3),
+        groupCode: computed.groupCode,
+        safetyMonths: String(computed.safetyMonths ?? ''),
+        threshold: String(computed.appliedThreshold ?? ''),
+        shortage: String(computed.shortage ?? ''),
+        status: computed.status,
+        actualCountDate: useCount ? count!.date : null,
       };
     });
     return { from: summary.from, to, asOf: to, monthsObserved: String(Number(monthsObserved.toFixed(2))), items };
@@ -453,11 +508,10 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       },
       orderBy: { closingStock: 'desc' },
     }).catch(() => []);
-    const filtered = (rows as any[]).filter((r: any) => {
-      const t = String(r.warehouse?.warehouseType ?? '').toUpperCase();
-      return t.includes('RETURN') || t.includes('THU') || t.includes('RECOV') || t.includes('RECOVER');
-    });
-    const useRows = (filtered.length ? filtered : (rows as any[]).filter((r: any) => !params.warehouseCode)).slice(0, limit);
+    const filtered = (rows as any[]).filter((r: any) =>
+      isRecoveredWarehouse(r.warehouse?.warehouseType),
+    );
+    const useRows = (filtered.length ? filtered : (rows as any[]).filter(() => !params.warehouseCode)).slice(0, limit);
     const details = useRows.length
       ? await (this.prisma as any).materialReturnDetail.findMany({
         where: { materialCode: { in: [...new Set(useRows.map((r: any) => r.materialCode))] } },
