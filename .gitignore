@@ -18,3 +18,17 @@ target/
 .idea/
 .DS_Store
 Thumbs.db
+
+# QA data (file BA goc khong commit)
+qa/data/*.xlsx
+qa/data/*.xls
+qa/data/*.csv
+# Bao cao sinh khi chay bai kiem tra doi chieu (khong commit)
+qa/data/threshold-excel-report.json
+qa/data/threshold-excel-recalc.json
+# File Excel/JSON phuc vu AN DANH HOA so luong (sinh cuc bo, khong commit):
+# chua so luong thay the sinh tu file BA goc de tinh lai bang engine cong thuc.
+qa/data/*.anonymized.xlsx
+qa/data/*-anon.json
+qa/data/*-anon*.json
+qa/data/threshold-excel-anon-report.json
