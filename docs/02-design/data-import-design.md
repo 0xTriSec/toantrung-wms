@@ -336,16 +336,96 @@ dùng cho **chế độ kiểm chứng**. Cần BA xác nhận cách diễn đ�
 **Khuyến nghị:** công cụ nên có lệnh `--rollback <scope>` riêng, chạy trong transaction,
 và **luôn chạy trên database tạm trước**.
 
+#### 10.3.1 Đã hiện thực (Giai đoạn 4)
+
+Lệnh `--rollback` đã có trong `backend/scripts/data-import/rollback.ts`, gọi qua CLI:
+
+```bash
+npm run import:real -- --rollback all --database <db>_test --confirm ROLLBACK --actor <user>
+npm run import:real -- --rollback voucher --source-id "IN:2026-01-06:MH2601008:KCTY" \
+  --database <db>_test --confirm ROLLBACK --actor <user>
+```
+
+**Khác biệt quan trọng so với bản thiết kế ban đầu:** bản thiết kế dựa trên `sourceType`
+tiền tố `IMPORT_`. Hiện tại tiền tố đó **chưa được phê duyệt** (xem §14 mục 3/4), nên
+công cụ nhận diện movement của mình theo **định dạng `sourceId`**:
+
+- `IN:<yyyy-mm-dd>:<số phiếu>:<mã kho>`
+- `OUT:<yyyy-mm-dd>:<số phiếu>:<mã kho>`
+- `OPENING_BALANCE:<yyyy-mm-dd>:<mã kho>`
+
+Cách này an toàn hơn vì không cần thay đổi schema, và vẫn **không lẫn** với dữ liệu vận
+hành thật (movement thật có `sourceId` là UUID, không theo định dạng trên).
+
+**Tính lại tồn kho — điểm mấu chốt nghiệp vụ:** bảng `inventories` lưu số dư được
+*đọc lại* (`opening_stock`, `total_imported`, `total_exported`, `closing_stock`), không
+phải số dư phái sinh tự động. Nếu chỉ xóa movement mà không tính lại tồn kho thì tồn sẽ
+sai. Vì vậy rollback luôn:
+
+1. Gom các movement cần xóa theo cặp `(kho, mã vật tư, lô)`.
+2. **Tính lại** `total_imported` / `total_exported` / `closing_stock` từ toàn bộ movement
+   còn lại (giữ nguyên `opening_stock`).
+3. Xóa movement.
+
+Toàn bộ ba bước nằm trong **một transaction** — thất bại ở bước nào thì không xóa gì.
+
+**Đã kiểm chứng** trên `toantrung_wms_import_test`: apply 153 phiếu / 156 dòng →
+rollback `all` xóa đúng 156 movement, tính lại 14 dòng tồn, tổng tồn về `0.000`,
+không còn tồn âm; rollback `voucher` xóa đúng 1 movement và tính lại 1 dòng tồn.
+
 ---
 
 ## 11. Quyền và nhật ký kiểm toán
 
-| Mục | Yêu cầu |
-|---|---|
-| **Ai chạy được** | Chỉ vai trí có quyền import (đề xuất: `ADMIN` + `DIRECTOR`) — cần chủ module `authorization` duyệt |
-| **Nhật ký** | Mỗi lần chạy ghi: người chạy, thời điểm, tham số (`--cutoff`, `--mapping`, checksum đã xác minh), số dòng ghi, số dòng lỗi, database đích |
-| **Không chạy tự động** | Công cụ nhập **không** chạy trong CI với chế độ ghi. CI chỉ chạy `--dry-run` |
-| **Tách biệt demo/thật** | Mọi movement import có `sourceType` tiền tố `IMPORT_` → lọc được, không lẫn với dữ liệu mẫu |
+| Mục | Yêu cầu | Trạng thái |
+|---|---|---|
+| **Ai chạy được** | Chỉ vai trò có quyền import (đề xuất: `ADMIN` + `DIRECTOR`) — cần chủ module `authorization` duyệt | ❌ Chờ phê duyệt (§14 mục 7) |
+| **Nhật ký** | Mỗi lần chạy ghi: người chạy, thời điểm, tham số (`--cutoff`, `--mapping`, checksum đã xác minh), số dòng ghi, số dòng lỗi, database đích | ✅ Đã hiện thực |
+| **Không chạy tự động** | Công cụ nhập **không** chạy trong CI với chế độ ghi. CI chỉ chạy `--dry-run` | ✅ Đã hiện thực |
+| **Tách biệt demo/thật** | Mọi movement import có `sourceType` tiền tố `IMPORT_` → lọc được, không lẫn với dữ liệu mẫu | ❌ Chờ phê duyệt (§14 mục 3/4) |
+
+### 11.1 Nhật ký kiểm toán — đã hiện thực
+
+Dùng bảng `AuditLog` **có sẵn** trong schema (`action = 'data-import.run'`, `detail` kiểu
+`Json`) — không cần migration, không cần sửa `schema.prisma`.
+
+| Chế độ | Nơi ghi | Nội dung |
+|---|---|---|
+| `apply` / `rollback` | Bảng `audit_logs` trong database đích | Người chạy, thời điểm, database đích, cutoff, file mapping, số file checksum đã xác minh, số dòng đọc/ghi/loại, số phiếu ghi/replay/lỗi, mã lỗi gom theo số lượng, thời gian chạy |
+| `dry-run` | File `qa/reports/import/import-audit-<timestamp>.json` | Cùng bộ thông tin ở dạng file, vì chế độ khô không kết nối database |
+
+Ví dụ bản ghi sau khi apply:
+
+```json
+{
+  "mode": "apply",
+  "actorName": "ketoantonghop_admin",
+  "database": "toantrung_wms_import_test",
+  "cutoff": "2026-09-24",
+  "checksumFilesVerified": 5,
+  "readLines": 6590,
+  "postedLines": 156,
+  "rejectedLines": 5969,
+  "postedVouchers": 153,
+  "errorCodes": [
+    { "code": "INSUFFICIENT_STOCK", "count": 40 },
+    { "code": "MATERIAL_NOT_FOUND", "count": 1 }
+  ]
+}
+```
+
+### 11.2 CI chỉ chạy chế độ khô — đã hiện thực
+
+Workflow `.github/workflows/data-import-dry-run.yml`:
+
+- Chạy trên `pull_request` (khi đụng `backend/scripts/data-import/**`,
+  `database/import-data/**`, `qa/data/mapping-*.csv`) và `push` lên `develop`.
+- **Không có PostgreSQL service** — chế độ khô không ghi gì vào database.
+- Các bước: unit test → ESLint → chạy import ở chế độ khô với dữ liệu thật trong repo →
+  upload báo cáo làm artifact.
+
+Mục đích: bắt lỗi khi đọc Excel, lệch checksum, mapping thay đổi làm kế hoạch sai —
+**trước khi** đụng tới database thật.
 
 ---
 
@@ -496,4 +576,7 @@ Với 6628 dòng giao dịch:
 | 34 mã lệch — BA ghi nguyên nhân | ⏳ **chờ BA** |
 | Schema change (8 mục §14) | ⏳ **chờ chủ module** |
 | Chế độ `--apply` + kiểm chứng DB tạm | ✅ **đã làm** — xem `docs/03-implementation/data-import-phase3.md` |
-| Tách demo/thật + CI (Giai đoạn 4) | ❌ chưa làm |
+| Hoàn tác `--rollback all` / `--rollback voucher` | ✅ **đã làm** — §10.3.1 |
+| Nhật ký kiểm toán mỗi lần chạy | ✅ **đã làm** — §11.1 |
+| CI chạy chế độ khô (`--dry-run`) | ✅ **đã làm** — §11.2 |
+| Tách demo/thật bằng `sourceType` tiền tố `IMPORT_` | ⏳ **chờ chủ module `inventory-core`** — §14 mục 3/4 |

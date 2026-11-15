@@ -1,0 +1,5 @@
+chore(qa): add pull request creation helper
+
+Add a small script that creates a pull request through the GitHub API using
+the token from Git Credential Manager, so pull requests can be opened without
+the gh CLI on the PATH.

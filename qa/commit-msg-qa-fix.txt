@@ -1,0 +1,5 @@
+chore(qa): correct the commit helper usage note
+
+The helper builds commits with git commit-tree, not git commit --trailer.
+Remove the stale co-author trailer example from the sample message so it no
+longer suggests adding that trailer.
