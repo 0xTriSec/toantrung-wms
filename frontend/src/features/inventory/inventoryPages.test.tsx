@@ -147,6 +147,41 @@ describe('inventory pages', () => {
     await act(async () => root.unmount());
   });
 
+  it('highlights the clear-filters button only while a filter is active', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
+
+    const actions = container.querySelector('.journal-filter-actions');
+    const clearButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Xóa lọc');
+    expect(clearButton).toBeDefined();
+
+    // Chưa có tiêu chí lọc: nút ở trạng thái nền trắng và bị vô hiệu hóa.
+    expect(actions?.classList.contains('journal-filter-actions--active')).toBe(false);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(false);
+    expect(clearButton?.disabled).toBe(true);
+
+    const warehouse = container.querySelector<HTMLSelectElement>('select[aria-label="Kho"]');
+    await act(async () => {
+      if (!warehouse) return;
+      warehouse.value = 'KHOTP';
+      warehouse.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // Có tiêu chí lọc: nút nổi bật và sẵn sàng để xóa.
+    expect(container.querySelector('.journal-filter-actions')?.classList.contains('journal-filter-actions--active')).toBe(true);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(true);
+    expect(clearButton?.disabled).toBe(false);
+    expect(container.textContent).toContain('1 bộ lọc đang dùng');
+
+    await act(async () => clearButton?.click());
+    expect(container.querySelector('.journal-filter-actions')?.classList.contains('journal-filter-actions--active')).toBe(false);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(false);
+    expect(clearButton?.disabled).toBe(true);
+    await act(async () => root.unmount());
+  });
+
   it('explains why a filter combination returns no rows instead of showing a blank table', async () => {
     const container = document.createElement('div');
     const root = createRoot(container);
