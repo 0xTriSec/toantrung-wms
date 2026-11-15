@@ -64,6 +64,275 @@ INBOUND_PREFIXES = ["MH", "PN"]
 OUTBOUND_PREFIXES = ["PX", "BH", "CH"]
 KNOWN_ODD_PREFIXES = {"00", "0P", "0B"}
 
+# ---------------------------------------------------------------------------
+# Bản dịch tiêu đề (tiếng Việt -> tiếng Anh)
+# ---------------------------------------------------------------------------
+# Chỉ áp dụng cho TIÊU ĐỀ mục (##, ###) và TIÊU ĐỀ BẢNG (dòng "A | B | C").
+# Phần giải thích/nội dung bên dưới giữ nguyên tiếng Việt.
+SECTION_TITLES: dict[str, str] = {
+    "## 0. File nguồn": "## 0. Source Files",
+    "## a. Quy mô": "## a. Data Volume",
+    "## b. Mã lô": "## b. Lot / Batch Codes",
+    "## c. Mã kho": "## c. Warehouse Codes",
+    "## d. Hai hệ mã & mã không khớp danh mục": "## d. Dual Code Systems & Codes Missing from the Catalog",
+    "### d.1. Mức độ giao giữa danh mục ↔ bảng kê (phát hiện quan trọng)": (
+        "### d.1. Catalog ↔ Ledger Overlap (Key Finding)"
+    ),
+    "### d.2. Khớp mã theo bảng kê": "### d.2. Code Matching per Ledger",
+    "## e. Số chứng từ trùng khác ngày": "## e. Duplicate Voucher Numbers Across Different Dates",
+    "## f. Tiền tố số chứng từ": "## f. Voucher Number Prefixes",
+    "## g. Đối chiếu báo cáo kiểm kho 24/09 (kho KCTY, giao dịch đến hết 24/09/2026)": (
+        "## g. Reconciliation with the 24/09 Stocktake Report (KCTY, transactions up to 24/09/2026)"
+    ),
+    "## h. Kho thu hồi": "## h. Recovered Warehouse",
+    "## i. File phân loại CCDC": "## i. CCDC Classification File",
+    "## j. Tồn đầu": "## j. Opening Balances",
+    "## k. Giao dịch sau 24/09/2026": "## k. Transactions After 24/09/2026",
+    "## L. Lỗi nhập liệu (tên trống, trùng mã)": "## L. Data Entry Errors (Blank Names, Duplicate Codes)",
+    "## M. TỔNG HỢP CÂU HỎI CHO BA": "## M. SUMMARY OF QUESTIONS FOR THE BA",
+    "## KẾT LUẬN GIAI ĐOẠN 1": "## PHASE 1 CONCLUSION",
+    "# GIAI ĐOẠN 1 — BÁO CÁO ĐO CHẤT LƯỢNG DỮ LIỆU THẬT": (
+        "# PHASE 1 — REAL DATA QUALITY MEASUREMENT REPORT"
+    ),
+    "### Ba rủi ro lớn nhất nếu import ngay": "### Top 3 Risks if We Import Now",
+}
+
+# Tiêu đề bảng: khóa là tiêu đề tiếng Việt, giá trị là tiêu đề tiếng Anh.
+TABLE_HEADERS: dict[str, str] = {
+    # 0. File nguồn
+    "| Tệp | Kích thước (bytes) |": "| File | Size (bytes) |",
+    # a. Quy mô
+    "| Chỉ số | Nhập | Xuất |": "| Metric | Inbound | Outbound |",
+    "| LOẠI VẬT TƯ | Số mã |": "| MATERIAL CATEGORY | Code Count |",
+    # b. Ma lo
+    "| Nguồn | Cột Mã lô | Số dòng có giá trị | Tỉ lệ |": (
+        "| Source | Has Batch Column | Rows With Value | Fill Rate |"
+    ),
+    # c. Ma kho
+    "| Mã kho | Nhập (dòng) | Xuất (dòng) |": "| Warehouse Code | Inbound (rows) | Outbound (rows) |",
+    # d. Hai he ma
+    "| Chỉ số | Giá trị |": "| Metric | Value |",
+    "| Bảng kê | Số dòng | Mã hợp đồng (KHOTP) | Dòng mã VT thật | Khớp | Không khớp | Mã không khớp (khác nhau) |": (
+        "| Ledger | Rows | Contract-Like Codes (KHOTP) | Real Material-Code Rows | Matched | Unmatched | Unmatched Distinct Codes |"
+    ),
+    "| Bảng kê | Cách khớp | Số dòng |": "| Ledger | Match Mode | Rows |",
+    "| Bảng kê | Số dòng | Khớp được | Tỉ lệ | Mã vẫn không khớp |": (
+        "| Ledger | Rows | Matched | Rate | Still Unmatched |"
+    ),
+    # e. Trung chung tu
+    "| Bảng kê | Số chứng từ | Trùng khác ngày | Trùng cùng ngày (nhiều dòng) |": (
+        "| Ledger | Distinct Vouchers | Duplicate Across Dates | Same-Date Multi-Line |"
+    ),
+    "| Trường | Đề xuất |": "| Field | Proposal |",
+    # f. Tien to
+    "| Bảng kê | Tiền tố | Số dòng |": "| Ledger | Prefix | Rows |",
+    "| Tiền tố | Nhận định | Loại chứng từ hệ thống đề xuất |": (
+        "| Prefix | Interpretation | Proposed System Voucher Type |"
+    ),
+    # g. Doi chieu
+    "| Nguyên nhân | Số mã |": "| Reason | Code Count |",
+    "| Mã | Tồn đầu | Nhập | Xuất | Tồn cuối (file) | Tồn cuối (tính) | Lệch |": (
+        "| Code | Opening | Inbound | Outbound | Closing (file) | Closing (computed) | Difference |"
+    ),
+    # h. Kho thu hoi
+    "| Chỉ số | Giá trị |": "| Metric | Value |",
+    # i. CCDC
+    "| Sheet | Nhóm | Số mã | Khớp mã gốc danh mục | Có trong biên bản kiểm kho |": (
+        "| Sheet | Group | Code Count | Matches Catalog Base Code | In Stocktake Report |"
+    ),
+    # j. Ton dau
+    "| Chỉ số | Giá trị |": "| Metric | Value |",
+    "| Mã | Tên | Kho | Nhóm | Tồn đầu | SL nhập | SL xuất | Tồn cuối |": (
+        "| Code | Name | Warehouse | Group | Opening | Inbound Qty | Outbound Qty | Closing |"
+    ),
+    "| Mã | Tên | Kho | Nhóm | SL nhập | SL xuất | Tồn cuối |": (
+        "| Code | Name | Warehouse | Group | Inbound Qty | Outbound Qty | Closing |"
+    ),
+    "| Kết quả | Số mã |": "| Result | Code Count |",
+    "| Mã | File ngưỡng | Báo cáo kiểm kho |": "| Code | Threshold File | Stocktake Report |",
+    # j. Ton dau - bang quy trinh
+    "| Bước | Nội dung |": "| Step | Description |",
+    # k. Sau cutoff
+    "| Bảng kê | Số dòng | Số phiếu | Từ ngày | Đến ngày | Tổng số lượng |": (
+        "| Ledger | Rows | Vouchers | From Date | To Date | Total Quantity |"
+    ),
+    "| Bảng kê | Mã kho | Số dòng sau cutoff |": "| Ledger | Warehouse Code | Rows After Cutoff |",
+    # L. Loi nhap lieu
+    "| Bảng kê | Số dòng | Dòng trống 'Tên Vt' | Mã có nhiều tên khác nhau |": (
+        "| Ledger | Rows | Rows With Blank 'Tên Vt' | Codes With Multiple Names |"
+    ),
+    # M. Cau hoi + ket luan
+    "| Hạng mục | Kết quả |": "| Item | Result |",
+    "| Trường | Đề xuất |": "| Field | Proposal |",
+    "| Kết quả | Số mã |": "| Result | Code Count |",
+}
+
+# Nhãn cột đầu tiên (giá trị của ô hàng dữ liệu đầu tiên trong bảng).
+# Khoá là nhãn tiếng Việt; giá trị là nhãn tiếng Anh tương ứng.
+ROW_LABELS: dict[str, str] = {
+    "**Tổng**": "**Total**",
+    "Bảng kê nhập": "Inbound ledger",
+    "Bảng kê xuất": "Outbound ledger",
+    "Báo cáo kiểm kho (sheet 'Kho cty')": "Stocktake report (sheet 'Kho cty')",
+    "Nhập": "Inbound",
+    "Xuất": "Outbound",
+    "Có": "Yes",
+    "**Không có cột**": "**No column**",
+    # Động: khớp theo tiền tố -> thay thế phần đầu, giữ phần còn lại
+    "Mã khác nhau trong danh mục": "Distinct codes in catalog",
+    "Mã khác nhau trong bảng kê (nhập + xuất)": "Distinct codes in ledger (inbound + outbound)",
+    "**Mã khớp TRỰC TIẾP** (chuỗi y hệt)": "**Directly matching codes** (identical string)",
+    "Mã khớp sau chuẩn hóa (bỏ khoảng trắng/`_`/`-`/hoa thường)": (
+        "Codes matching after normalization (strip spaces/`_`/`-`/case)"
+    ),
+    "Mã trong danh mục **không** dùng trong bảng kê": "Catalog codes **not used** in the ledger",
+    "Mã trong bảng kê **không có** trong danh mục": "Ledger codes **missing from** the catalog",
+    "Mã trong báo cáo (KCTY)": "Codes in the report (KCTY)",
+    "Mã có giao dịch ở KCTY đến cutoff": "Codes with KCTY transactions up to cutoff",
+    "**Khớp cả nhập và xuất**": "**Matching both inbound and outbound**",
+    "Chỉ khớp nhập": "Inbound only",
+    "Chỉ khớp xuất": "Outbound only",
+    "Không khớp mã nào": "Neither matched",
+    "Mã có giao dịch nhưng không có trong báo cáo": "Codes with transactions but absent from the report",
+    "Số dòng": "Rows",
+    "Số phiếu (số chứng từ khác nhau)": "Vouchers (distinct document numbers)",
+    "Ngày nhỏ nhất": "Earliest date",
+    "Ngày lớn nhất": "Latest date",
+    "Tổng số lượng": "Total quantity",
+    "Dòng thiếu ngày": "Rows missing a date",
+    "Dòng giao dịch kho THUHOI trong bảng kê nhập": "THUHOI warehouse rows in the inbound ledger",
+    "Dòng giao dịch kho THUHOI trong bảng kê xuất": "THUHOI warehouse rows in the outbound ledger",
+    "Dòng trong sheet 'Kho thu hồi'": "Rows in sheet 'Kho thu hồi'",
+    "Dòng có `SL nhập` khác 0/trống trong sheet 'Kho thu hồi'": (
+        "Rows with non-zero/blank `SL nhập` in sheet 'Kho thu hồi'"
+    ),
+    "Dòng có `SL xuất` khác 0/trống trong sheet 'Kho thu hồi'": (
+        "Rows with non-zero/blank `SL xuất` in sheet 'Kho thu hồi'"
+    ),
+    "Số mã có tồn đầu khác 0": "Codes with non-zero opening",
+    "Tổng tồn đầu (tổng các giá trị khác 0)": "Total opening (sum of non-zero values)",
+    "**Mã tồn đầu ÂM**": "**Codes with NEGATIVE opening**",
+    "**Mã tồn đầu TRỐNG**": "**Codes with BLANK opening**",
+    "Dòng không tự nhất quán (Tồn cuối ≠ Tồn đầu + Nhập − Xuất)": (
+        "Rows failing self-consistency (Closing ≠ Opening + Inbound − Outbound)"
+    ),
+    "Giống nhau": "Identical",
+    "**Khác nhau**": "**Different**",
+    "Chỉ có trong file ngưỡng": "Only in the threshold file",
+    "Chỉ có trong báo cáo kiểm kho": "Only in the stocktake report",
+    "khớp cả hai": "both matched",
+    "khớp xuất, lệch nhập": "outbound matched, inbound differs",
+    "khớp nhập, lệch xuất": "inbound matched, outbound differs",
+    "lệch cả nhập và xuất": "both inbound and outbound differ",
+    "không có giao dịch trong bảng kê đến cutoff nhưng báo cáo có số liệu": (
+        "no ledger transaction up to cutoff but the report has figures"
+    ),
+    "mã thu hồi nằm trong nhóm 'VẬT TƯ THU HỒI' của sheet Kho cty": (
+        "recovered code in the 'VẬT TƯ THU HỒI' group of sheet Kho cty"
+    ),
+    "a. Quy mô": "a. Data Volume",
+    # Bang tong hop ket luan
+    "b. Mã lô": "b. Lot / Batch Codes",
+    "c. Mã kho": "c. Warehouse Codes",
+    "d. Hai hệ mã": "d. Dual Code Systems",
+    "e. Trùng chứng từ": "e. Duplicate Vouchers",
+    "f. Tiền tố": "f. Prefixes",
+    "g. Đối chiếu 24/09": "g. 24/09 Reconciliation",
+    "h. Kho thu hồi": "h. Recovered Warehouse",
+    "i. CCDC": "i. CCDC",
+    "j. Tồn đầu": "j. Opening Balances",
+    "k. Sau cutoff": "k. After Cutoff",
+    "L. Lỗi nhập liệu": "L. Data Entry Errors",
+}
+
+# Nhãn cột đầu tiên có phần "còn lại" (ví dụ "| Nhập | 895 | ...").
+ROW_LABEL_PREFIXES: list[tuple[str, str]] = [
+    ("Nhập |", "Inbound |"),
+    ("Xuất |", "Outbound |"),
+    ("Mã |", "Code |"),
+    ("Tên |", "Name |"),
+    ("Kho |", "Warehouse |"),
+    ("Nhóm |", "Group |"),
+    ("Bước |", "Step |"),
+    ("Nội dung |", "Description |"),
+    ("Mã kho |", "Warehouse Code |"),
+    ("Số dòng |", "Rows |"),
+    ("Từ ngày |", "From Date |"),
+    ("Đến ngày |", "To Date |"),
+    ("Tổng số lượng |", "Total Quantity |"),
+    ("Nhóm vật tư |", "Material Group |"),
+]
+
+# Nhãn ở CÁC CỘT KHÁC (không phải cột đầu tiên), dịch theo giá trị ô.
+CELL_LABELS: dict[str, str] = {
+    "Có": "Yes",
+    "**Không có cột**": "**No column**",
+    "Có |": "Yes |",
+    "**Không có cột** |": "**No column** |",
+}
+
+# Tiêu đề 12 câu hỏi cho BA -> tiếng Anh.
+QUESTION_TITLES_EN: dict[str, str] = {
+    "Bảng ánh xạ mã vật tư (quan trọng nhất — chặn toàn bộ Giai đoạn 2)": (
+        "Material Code Mapping Table (Most Important — Blocks All of Phase 2)"
+    ),
+    "Tồn đầu âm `DAYMANG CAT5E` = -31": "Negative Opening Balance `DAYMANG CAT5E` = -31",
+    "7 mã tồn đầu bị để trống": "7 Codes With a Blank Opening Balance",
+    "Tồn đầu kho thu hồi không có nguồn đối chiếu máy": (
+        "Recovered Warehouse Opening Balance Has No Machine-Verifiable Source"
+    ),
+    "35 mã CCDC không có trong biên bản kiểm kho": (
+        "35 CCDC Codes Missing From the Stocktake Report"
+    ),
+    "Khoá idempotent cho số chứng từ trùng": "Idempotent Key for Duplicate Voucher Numbers",
+    "Tiền tố số chứng từ lạ ở bảng kê xuất": "Unusual Voucher Number Prefixes in the Outbound Ledger",
+    "Đối chiếu 24/09 còn lệch 34 mã — nguyên nhân": (
+        "24/09 Reconciliation Still Off by 34 Codes — Root Cause"
+    ),
+    "Giao dịch sau mốc chốt 24/09/2026": "Transactions After the 24/09/2026 Cut-off",
+    "Mã lô: không có cột, số lô nằm trong 'Diễn giải'": (
+        "Lot/Batch Codes: No Column Available — They Sit Inside 'Diễn giải' (Description)"
+    ),
+    "63 dòng xuất trống 'Tên Vt' + mã trùng cho cùng vật tư": (
+        "63 Outbound Rows With a Blank 'Tên Vt' (Material Name) + Duplicate Codes for the Same Item"
+    ),
+    "Cột 'Mã lô' trong báo cáo kiểm kho và khoá dòng chi tiết": (
+        "'Mã lô' Column in the Stocktake Report and the Detail-Row Key"
+    ),
+}
+
+
+def translate_line(line: str) -> str:
+    """Dịch một dòng markdown sang tiếng Anh (tiêu đề mục / tiêu đề bảng / nhãn cột).
+
+    Chỉ dịch những chuỗi đã biết trong bảng tra cứu; mọi nội dung khác giữ nguyên.
+    """
+    if line in SECTION_TITLES:
+        return SECTION_TITLES[line]
+    if line in TABLE_HEADERS:
+        return TABLE_HEADERS[line]
+
+    # Nhãn cột đầu tiên: "|<nhãn>|" hoặc "|<nhãn>| <phần còn lại>"
+    if line.startswith("|"):
+        parts = line.split("|")
+        if len(parts) >= 3:
+            first = parts[1].strip()
+            if first in ROW_LABELS:
+                parts[1] = f" {ROW_LABELS[first]} "
+            else:
+                # Khớp theo tiền tố cho nhãn động
+                for prefix, replacement in ROW_LABEL_PREFIXES:
+                    if first.startswith(prefix.rstrip("|").strip()) and prefix in first:
+                        parts[1] = f" {first.replace(prefix, replacement, 1)} "
+                        break
+            # Dịch các ô còn lại nếu là nhãn đã biết
+            for idx in range(2, len(parts)):
+                cell = parts[idx].strip()
+                if cell in CELL_LABELS:
+                    parts[idx] = f" {CELL_LABELS[cell]} "
+            return "|".join(parts)
+    return line
+
 
 # ---------------------------------------------------------------------------
 # Tiện ích
@@ -1934,7 +2203,8 @@ def build_markdown(m: Measurements, cutoff: date, files: dict[str, Path], folder
     A("")
     questions = build_questions(d)
     for q in questions:
-        A(f"### {q['id']}. {q['title']}")
+        title = QUESTION_TITLES_EN.get(q["title"], q["title"])
+        A(f"### {q['id']}. {title}")
         A("")
         A(f"**Vấn đề:** {q['issue']}")
         A("")
@@ -1985,6 +2255,12 @@ def main() -> int:
     ap.add_argument("--dir", default=os.environ.get("BA_IMPORT_DATA_DIR", ""), help="Thư mục chứa 5 file .xlsx (mặc định lấy từ biến môi trường BA_IMPORT_DATA_DIR)")
     ap.add_argument("--out-dir", default="qa/reports/data-quality", help="Thư mục ghi báo cáo")
     ap.add_argument("--cutoff", default=DEFAULT_CUTOFF.isoformat(), help="Ngày chốt đối chiếu (YYYY-MM-DD)")
+    ap.add_argument(
+        "--lang",
+        choices=["en", "vi"],
+        default="en",
+        help="en = dịch tiêu đề mục & tiêu đề bảng sang tiếng Anh (mặc định); vi = giữ nguyên tiếng Việt",
+    )
     args = ap.parse_args()
 
     if not args.dir:
@@ -2077,6 +2353,9 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     md = build_markdown(m, cutoff, files, folder)
+    # Dịch tiêu đề mục + tiêu đề bảng sang tiếng Anh (nội dung giữ tiếng Việt).
+    if args.lang == "en":
+        md = "\n".join(translate_line(line) for line in md.split("\n"))
     md_path = out_dir / "data-quality-report.md"
     md_path.write_text(md, encoding="utf-8")
     print(f"Đã ghi: {md_path}")
