@@ -101,6 +101,13 @@ export interface ThresholdInputRow {
   closingStock: number;
   /** So luong xuat trong ky; null = chua co so lieu xuat. */
   outbound?: number | null;
+  /**
+   * Co so lieu ton thuc te hay khong.
+   *
+   * Mac dinh `true`. Dat `false` khi ton so khong doc duoc (NaN) de tranh
+   * bao canh bao "HET HANG" gia - khi do phai bao "thieu so lieu".
+   */
+  hasStockData?: boolean;
 }
 
 export interface ThresholdComputation {
@@ -202,7 +209,7 @@ export function computeThresholdRow(row: ThresholdInputRow): ThresholdComputatio
     groupCode,
     closing,
     appliedThreshold,
-    hasStockData: Number.isFinite(closing),
+    hasStockData: row.hasStockData ?? Number.isFinite(closing),
   });
 
   return {
@@ -246,11 +253,14 @@ export function deriveStatus(args: {
  * Excel cua BA dung so thang CO DINH 8.77 cho anh chup 24/09/2026.
  * He thong chay that tinh theo ky that; hanh vi toi thieu 1 thang giu nguyen
  * cho den khi BA xac nhan.
+ *
+ * Ky cung ngay (from == to) van la 1 ngay quan sat -> it nhat 1 thang.
+ * Chi khi `to` nam TRUOC `from` (ky khong hop le) moi dung so thang mac dinh.
  */
 export function monthsObservedForPeriod(from: string, to: string): number {
   const start = new Date(`${from}T00:00:00+07:00`).getTime();
   const end = new Date(`${to}T00:00:00+07:00`).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
     return DEFAULT_MONTHS_OBSERVED;
   }
   const days = (end - start) / 86400000 + 1;
