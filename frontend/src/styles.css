@@ -137,7 +137,7 @@ button.user-summary { border: 0; border-left: 1px solid var(--border); backgroun
 .journal-actions .journal-mode { margin-right: 4px; flex: none; }
 .journal-actions .journal-divider { width: 1px; height: 24px; background: var(--border); flex: none; margin: 0 6px; }
 .journal-actions .btn.journal-btn { min-height: 38px; padding: 0 18px; flex: none; white-space: nowrap; margin: 0; }
-/* 用显式外边距保证两按钮之间一定有间隔，不再依赖 gap 是否生效 */
+/* Use an explicit margin so the two buttons always stay separated, without relying on gap support. */
 .journal-actions .btn.journal-btn + .btn.journal-btn { margin-left: 16px !important; }
 .journal-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; column-gap: 32px; row-gap: 10px; margin: 0 0 12px; }
 .journal-toolbar .journal-mode { margin-right: 4px; flex: none; }
