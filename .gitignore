@@ -32,10 +32,15 @@ qa/data/*.anonymized.xlsx
 qa/data/*-anon.json
 qa/data/*-anon*.json
 qa/data/threshold-excel-anon-report.json
-# Bang ANH XA ma vật tu do BA lap (Q1) — KHONG phai du lieu thay the, nen COMMIT
+# Bang ANH XA ma vật tu do BA lap (A1) — KHONG phai du lieu thay the, nen COMMIT
 # de ca team dung chung va de doi chieu trong review.
 !qa/data/mapping.csv
 !qa/data/mapping-template.csv
+!qa/data/mapping-priority-stocktake.csv
+!qa/data/mapping-rest.csv
+!qa/data/catalog-lookup.csv
+# Bao cao 34 ma lech (B4-B) — BA dien nguyen nhan vao 2 cot cuoi, nen COMMIT.
+!qa/data/reconciliation-34-mismatch.csv
 
 # File Excel goc cua BA nam o thu muc goc repo (du lieu that cua cong ty, KHONG commit)
 # Chi danh theo ten de tranh bo sung nham vao file khac cung ten.

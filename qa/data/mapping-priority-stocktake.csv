@@ -1,0 +1,157 @@
+﻿ledger_code,catalog_code,priority,ten_vat_tu_bang_ke,so_luong_nhap,so_luong_xuat,ton_dau_bien_ban,ton_cuoi_bien_ban,thuc_kiem,co_giao_dich,can_map,note
+6P_DOMINO,,1,Domino 6P-30A Hanyong,32,20,0,14,14,co,bat_buoc,
+ALU 0.07,,1,Alu lưng 0.07,222,221.5,0,0.5,1,co,bat_buoc,
+BSTDDEN,,1,Bột sơn tĩnh điện màu đen,125,135,10,2,22,co,bat_buoc,
+BSTDTRANG,,1,Bột sơn tĩnh điện màu trắng,25,37,12,0,11,co,bat_buoc,
+BSTDXAM,,1,Bột sơn tĩnh điện màu xám,50,10,0,40,20,co,bat_buoc,
+C10,,1,Modul C10,0,0,,0,40,khong,uu_tien,M24101650YS
+CAP1.5DENLION,,1,Dây cáp điện Vcm 1.5 màu đen Lion,1500,2386.84,1060.9,1512.56,300,co,bat_buoc,Chênh lệch từ ban đầu
+CAP1.5DOLION,,1,Dây cáp điện Vcm 1.5 màu đỏ Lion,1500,2261.84,1038.4,1493.06,400,co,bat_buoc,Chênh lệch từ ban đầu
+CAP2.5DEN,,1,Dây cáp điện CV2.5 màu đen Cadivi,1200,1301.1,0,205,200,co,bat_buoc,
+CAP2.5MAUDO,,1,Dây cáp điện đơn 2.5 màu đỏ Cadivi,3500,3671.36,0,532,500,co,bat_buoc,
+CAP2.5MAUTE,,1,Dây cáp điện CV2.5 màu Te Cadivi,2700,2973.9,0,853,600,co,bat_buoc,
+CAP2.5VANG,,1,Dây cáp điện đơn 2.5 màu vàng,1500,1778.6,306,61,300,co,bat_buoc,
+CAP2.5XANH,,1,Dây cáp điện đơn 2.5 màu xanh,3100,3299.3,305.5,500,500,co,bat_buoc,
+CAP4MAUDO,,1,Dây cáp điện đơn 4.0 màu đỏ Cadivi,400,555,,20,20,co,bat_buoc,
+CAP8VANG,,1,Dây cáp điện đơn 8.0 màu vàng,100,75,0,25,25,co,bat_buoc,
+CAUDAO1P32A,,1,Cầu dao tự động 1P 32A-A9K27132,0,9,8,1,1,co,bat_buoc,
+CAUDAO1P40A,,1,Cầu dao tự động 1P 40A-A9K24140,0,0,9,9,9,khong,uu_tien,
+CAUDAO1P63A,,1,Cầu dao tự động 1P 63A - A9K24163,0,4,8,4,7,co,bat_buoc,
+CAUDAO2P25A,,1,Cầu dao tự động 2P 25A,0,8,11,3,8,co,bat_buoc,
+CAUDAO2P63A,,1,Cầu dao tự động 2P 63A,0,2,10,8,15,co,bat_buoc,
+CAUDAO3P32A,,1,Cầu dao tự động 3P 32A,4,4,1,3,,co,bat_buoc,
+CAUDAOTĐ3P32A,,1,Cầu dao tự động 3P 32A-A9K24332,0,1,1,0,0,co,bat_buoc,
+CONHOM,,1,Co nhôm,45,76,36,7,7,co,bat_buoc,
+DAUCOS,,1,Đầu Cos kẹp nối dây chữ U,2000,1224,0,1060,1060,co,bat_buoc,
+DAUDAYBUS,,1,Đầu dây bus 16 TH,8400,6871,274,1954,1954,co,bat_buoc,
+DAUMANGRJ45,,1,Đầu bấm mạng RJ45 CAT5E,1000,540,0,530,530,co,bat_buoc,
+DAYDAI1507,,1,Dây đai nhựa PP 15mm - 0.7mm,0,62,1710,1654,1654,co,bat_buoc,
+DAYMANG1M5,,1,Dây mạng 1m5,300,329,135,190,246,co,bat_buoc,
+DAYMANG1MET,,1,Dây mạng 1m,600,1094,681,244,246,co,bat_buoc,
+DAYMANGCAT5E,,1,Dây cáp mạng CAT 5E 305m,7792,6779,-31,1672,1672,co,bat_buoc,
+DAYRUT100X3,,1,Dây rút 100X3 trắng,10,9,5,6,6,co,bat_buoc,
+DAYRUT200X5,,1,Dây rút 200x5 trắng,10,4,0,6,6,co,bat_buoc,
+DECARD,,1,Đế card indoor,478,648,170,0,,co,bat_buoc,
+DNPHICHCAM,,1,Dây Nguồn liền phích cắm,72,62,7,22,22,co,bat_buoc,
+HNCBCOC,,1,Hộp nổi dùng cho CB Cóc,0,2,9,7,5,co,bat_buoc,
+HNCBTEP,,1,Hộp nổi dùng cho CB Tép,0,4,10,6,2,co,bat_buoc,
+HOP25X15X10,,1,Hộp giấy 25x15x10,60,35,0,25,25,co,bat_buoc,
+HOP25X15X5,,1,Hộp giấy 25x15x5,20,14,0,6,6,co,bat_buoc,
+HOP35X25X15,,1,Hộp giấy 35x25x15,40,0,0,40,40,co,bat_buoc,Làm bảng Ariang
+INOX VUÔNG 50,,1,Inox vuông 50,0,0,,0,4,khong,uu_tien,Thực kiểm
+INOX VUÔNG 50x100,,1,Inox vuông 50x100,0,0,,0,3,khong,uu_tien,Thực kiểm
+JACKBO,,1,Jack xương cá gắn card,10000,4866,2450,7888,7888,co,bat_buoc,
+KEGOCVANG,,1,Ke góc vàng,197,23,0,176,176,co,bat_buoc,
+LRD218,,1,Rờ le nhiệt 12 - 18A,0,8,10,2,4,co,bat_buoc,
+LRD232,,1,Rờ le nhiệt 23 -32A,3,5,4,2,2,co,bat_buoc,
+LRD340,,1,Rờ le nhiệt 30-40A,0,0,7,7,7,khong,uu_tien,
+LRD624,,1,Rờ le nhiệt 16 - 24A,0,0,6,6,6,khong,uu_tien,
+MANGPE,,1,Màng căng công nghiệp PE,808.6,830.83,380,371.55,372,co,bat_buoc,15 cuộn
+MCCB2P40ALS,,1,Cầu dao tự động 2P 40A Hiệu LS,0,1,6,6,6,co,bat_buoc,Hãng LS
+NAMCHAMDINHLUN,,1,Nam châm đính lùn,22572,19746,4444,7998,7998,co,bat_buoc,
+NHOMTHANH,,1,Nhôm thanh,156,168,,0,9,co,bat_buoc,Thực kiểm
+N_5A - 75E_2,,1,Card thu 5A-75E cololight _2,5,3,0,2,1,co,bat_buoc,1 Cái gửi bảo hành
+N_A-200AF-5_1,,1,Nguồn A-200AF-5_1,0,0,1,1,1,khong,uu_tien,CL5V-40A
+N_A-300AB-5_3,,1,Nguồn A-300AB-5_3,0,0,3,3,1,khong,uu_tien,
+N_A-350AK-5_15,,1,Nguồn A-350AK-5_15,500,322,0,140,140,co,bat_buoc,
+N_A-LDK-200-5_1,,1,Nguồn A-200AF-5_2,52,61,32,24,24,co,bat_buoc,
+N_A35,,1,Bộ xử lý Colorlight A35,8,6,0,1,1,co,bat_buoc,
+N_A500_1,,1,Máy xử lý dữ liệu hình ảnh tự động Colorlight A500,1,0,0,1,1,co,bat_buoc,
+N_ACG7508_1,,1,Card hình ảnh ACG 7508 cololight,0,12,17,5,5,co,bat_buoc,Thay thế cho mã card E80
+N_ACG7512_1,,1,Card hình ảnh ACG 7512 cololight,200,270,73,20,20,co,bat_buoc,Thay thế cho mã card E120
+N_ACG7512_2,,1,Card hình ảnh ACG 7512 cololight_2,108,56,0,76,76,co,bat_buoc,
+N_ACG7516_1,,1,Card hình ảnh ACG 7516 cololight,0,48,96,48,48,co,bat_buoc,Kỹ thuật mượn đi Ctr
+N_CABINET_1,,1,Cabinet nhôm đúc 640*480mm,0,0,1,1,1,khong,uu_tien,
+N_CAMBIENANHSANG_2,,1,Cảm biến ánh sáng_2,0,4,8,4,4,co,bat_buoc,LINSN
+N_CARD4G,,1,Card 4G L610,0,0,7,7,7,khong,uu_tien,
+N_CBAS_1,,1,Cảm biến ánh sáng_1,0,3,6,3,3,co,bat_buoc,
+N_DH7516_1,,1,Card DH7516_1,0,0,4,4,4,khong,uu_tien,CGV
+N_DH7516_2,,1,Card DH7516_2,0,0,6,6,6,khong,uu_tien,CGV
+N_E120_1,,1,Card thu E120 cololight,0,6,105,99,99,co,bat_buoc,
+N_EX902D_1,,1,Card EX902D_1,0,0,5,5,5,khong,uu_tien,
+N_G612C_1,,1,Card G612C_1,0,14,3,1,1,co,bat_buoc,
+N_G616C_1,,1,Card G616C_1,4,3,4,5,5,co,bat_buoc,
+N_G616_4,,1,Card G616_4,0,71,72,1,1,co,bat_buoc,
+N_G628C_1,,1,Card G628C_1,0,0,23,23,23,khong,uu_tien,
+N_G628_2,,1,Card G628_2,12,8,0,4,4,co,bat_buoc,
+N_HD-W63_6,,1,N_Card HD W63_36,0,0,1,1,1,khong,uu_tien,
+N_HDR501_1,,1,Card HDR501_1,0,0,1,1,1,khong,uu_tien,
+N_HDT901_1,,1,Card HDT901_1,0,0,3,3,2,khong,uu_tien,
+N_HSP-300-5_1,,1,Nguồn HSP-300-5_1,0,0,1,1,1,khong,uu_tien,
+N_KLS2C_5,,1,Bộ xử lý KOMMANDER KLS2C_5,20,19,0,1,1,co,bat_buoc,Đang gửi bảo hành
+N_KLS4U_2,,1,Bộ xử lý KOMMANDER KLS4U đợt 2,0,0,0,1,1,khong,uu_tien,
+N_KP1_12,,1,Bộ xử lý KP1_12,12,11,0,1,1,co,bat_buoc,
+N_KP2HC_4,,1,Bộ xử lý KP2HC_4,0,7,10,3,3,co,bat_buoc,
+N_KP2H_4,,1,Bộ xử lý KP2H_4,0,2,5,4,4,co,bat_buoc,
+N_KP4HC_3,,1,Bộ xử lý KP4HC_3,5,3,0,2,2,co,bat_buoc,
+N_KP4H_4,,1,Bộ xử lý KP4H_4,0,0,6,6,6,khong,uu_tien,
+N_KPB08_1,,1,Bộ xử lý KPB08_1,0,0,2,2,2,khong,uu_tien,Anh Út mượn 1 bộ
+N_KPB12_6,,1,Bộ xử lý KPB12_6,15,13,0,3,3,co,bat_buoc,2 bộ ở bảng thi đấu và bảng chỉ dẫn Showroom
+N_KR7512_2,,1,Card KR7512_2,713,577,0,185,188,co,bat_buoc,
+N_KR7516_2,,1,Card KR7516_2,300,260,0,120,120,co,bat_buoc,
+N_LRS-35-12_1,,1,Nguồn LRS-35-12_1,0,1,4,3,0,co,bat_buoc,MW12V-3A
+N_LRS-350-5-6,,1,Nguồn LRS-350-5-6,5,2,0,3,3,co,bat_buoc,
+N_LRS-450-5_4,,1,Bộ nguồn dạng tĩnh LRS-450-5,0,0,1,1,1,khong,uu_tien,Trưng bày SR
+N_LS2_2,,1,Bộ xử lý LS2_2,0,1,1,1,1,co,bat_buoc,
+N_LS4P_1,,1,Bộ xử lý LS4 Pro_1,0,0,1,1,1,khong,uu_tien,
+N_MFC630_2,,1,Card MFC630_2,0,0,8,8,8,khong,uu_tien,Cảm biến ánh sáng
+N_MFN300_1,,1,N_Card MFN 300_1,0,3,4,1,1,co,bat_buoc,
+N_MRV208_1,,1,Card MRV208_1,0,0,33,33,33,khong,uu_tien,
+N_MRV316_1,,1,Card MRV316_1,0,0,4,4,4,khong,uu_tien,
+N_MRV336_1,,1,Card  MRV336_1,0,1,2,1,1,co,bat_buoc,
+N_MRV366_1,,1,Card MRV366_1,0,0,13,13,13,khong,uu_tien,
+N_MSD300_1,,1,Card MSD300_1,0,1,9,8,8,co,bat_buoc,
+N_P2I_1,,1,Module P2 in_1,0,0,14,14,20,khong,uu_tien,CGV-GKGD
+N_P2I_2,,1,Module P2 in_2,0,0,10,10,19,khong,uu_tien,CGV-GKGD
+N_P2S_1,,1,Bộ xử lý P2S_1,0,0,5,5,5,khong,uu_tien,
+N_P3.91PO_1,,1,Module P3.91  Pro out_1,0,0,59,59,,khong,uu_tien,"Độ sáng: 4000cd/m2, M23080245, IC:DP3256S+DP32020A"
+N_P3.91PO_2,,1,Module P3.91  Pro out_2,0,0,64,64,,khong,uu_tien,"Độ sáng: 5000cd/m2, M23080244, IC:DP3256S+DP32020A"
+N_P4.75I_1,,1,Module P4.75 IN _1,0,4,20,16,16,co,bat_buoc,
+N_P7.62I_1,,1,"Module P7,62 IN 3 màu_1",0,0,41,41,41,khong,uu_tien,Miếng đôi
+N_Q1.5PI_1,,1,Module Q1.5 Pro in_1,0,123,155,32,32,co,bat_buoc,
+N_Q2.5PI_13,,1,Module Q2.5 Pro in_13,0,0,10,10,0,khong,uu_tien,Hàng mẫu Núi Cúi - mặt nạ vàng
+N_Q2.6GOB_1,,1,Module Q2.6GOB_1,464,460,0,4,4,co,bat_buoc,
+N_Q3.0EI_1,,1,Module Q3.0 E in_1,0,0,3,3,3,khong,uu_tien,
+N_Q3.0PO_2,,1,Module Q3.0 Pro out_2,0,4,12,8,8,co,bat_buoc,
+N_Q3.0PO_TANG,,1,Module Q3.0 Pro out_hàng nhà máy gửi tặng,0,0,18,18,18,khong,uu_tien,M25020642 - Hàng nhà máy gửi tặng
+N_Q3.9POĐB,,1,Module Q3.9 Pro out đền bù,0,0,14,14,14,khong,uu_tien,"M25031439,SM16395+DP32020A-B"
+N_Q4PO_5,,1,Module Q4 Pro out_5,0,0,28,28,39,khong,uu_tien,"M22081423, IC: 16380SC+5158C"
+N_Q4PO_6,,1,Module Q4 Pro out_6,0,4,12,8,0,co,bat_buoc,M23121414; IC: DP3368+DP32020A
+N_Q4POĐB,,1,Module Q4 Pro out đền bù,421,146,11,286,286,co,bat_buoc,"M25030453, C8325QP + DP32020A-B"
+N_Q5PO_6,,1,Module Q5 Pro out_6,143,105,0,38,38,co,bat_buoc,Hàng được đền bù M22040619 IC16169S+DP32019A
+N_R12_5,,1,Card R12_5,0,216,218,13,13,co,bat_buoc,
+N_ROUTER,,1,Bộ Router TP-Link Archer C54,0,0,1,1,1,khong,uu_tien,
+N_RS-25-5_2,,1,Nguồn RS-25-5_2,0,12,25,13,13,co,bat_buoc,MW5V5A
+N_TIMER_2,,1,Timer 24H Selec,21,16,3,9,6,co,bat_buoc,
+N_U2_2,,1,Bộ xử lý U2_2,0,0,1,1,1,khong,uu_tien,
+N_U4_1,,1,Bộ xử lý U4_1,0,0,2,2,2,khong,uu_tien,Showroom
+N_VP9000_1,,1,Bộ xử lý VP9000_1,0,0,1,1,1,khong,uu_tien,
+N_VP9001_1,,1,Bộ xử lý VP9001_1,0,0,1,1,1,khong,uu_tien,
+N_VP909_1,,1,Bộ xử lý VP909_1,0,0,1,1,1,khong,uu_tien,
+N_X2M_1,,1,Bộ xử lý Colorlight X2M,10,7,3,7,7,co,bat_buoc,
+N_X4M_1,,1,Bộ xử lý Colorlight X4M,0,1,7,6,6,co,bat_buoc,
+OCCONGNGHIEP,,1,Ổ cắm công nghiệp,1,0,0,1,1,co,bat_buoc,
+OCDEN,,1,Ốc đen,0,306,3864,3574,3574,co,bat_buoc,
+PG11,,1,PG11,48,29,0,19,19,co,bat_buoc,
+PHICHCAM,,1,Phích cắm cái,114,118,7,9,9,co,bat_buoc,
+PNHUA,,1,Pát nhựa vuông màu trắng,5000,3566,0,3074,3074,co,bat_buoc,
+Q2.5,,1,"Modul Q2,5 out",0,0,0,0,16,khong,uu_tien,Modul tiết kiệm năng lượng
+QUAT12X12CM-5V,,1,Quạt 12x12Cm-5V,0,489,667,282,450,co,bat_buoc,
+QUAT50X50X20,,1,Quạt sò 50x50x20mm-12V,30,0,0,30,30,co,bat_buoc,
+RUOTGA30,,1,Ống luồn ruột gà phi 30,165,7,,0,175,co,bat_buoc,Thực kiểm 7 cuộn
+R_A-350AA-5_1,,1,R_Nguồn A-350AA-5_1,0,2,8,6,6,co,bat_buoc,Thu hồi VCN
+SAT20X20X1,,1,Sắt hộp 20x20x1,411,410,90,0,33,co,bat_buoc,Hàng kiểm thực tế
+SAT30X60X1.2,,1,Sắt hộp 30x60x1.2,80,72,0,4,4,co,bat_buoc,
+SAT40X80X1.4,,1,Sắt hộp 40x80x1.4,9,8,0,1,1,co,bat_buoc,
+SATVUOG30 1.4MM,,1,Sắt vuông 30 1.4 ly,2,1,0,1,1,co,bat_buoc,
+SATVUONG30,,1,Sắt vuông 30,0,0,,0,1,khong,uu_tien,Thực kiểm
+SILICONDEN,,1,Silicon đen,60,53,4,7,7,co,bat_buoc,
+SILICONTRANG,,1,Silicon Trắng,10,11,1,7,,co,bat_buoc,Không còn hàng thực tế
+SONA300,,1,Sơn xịt A300 màu bạc,24,18,0,9,6,co,bat_buoc,
+SONXIT,,1,Sơn xịt,26,26,0,0,4,co,bat_buoc,Thực kiểm
+TOL1MM_1,,1,Tole 1 ly_1,30,31,6,0,6,co,bat_buoc,
+VIT1P3,,1,Vít dù 1p3,21000,24996,8719,5680,6000,co,bat_buoc,
+VIT3P,,1,Vít dù 3 phân,3500,8920,5336,-84,1000,co,bat_buoc,
+VIT6P,,1,Vít gỗ 6 phân,6500,3159,614,5125,,co,bat_buoc,
+VITDU,,1,Vít dù 4p,3500,3500,0,99,,co,bat_buoc,
+VITTON,,1,Vít ton,2400,1680,1706,2538,2500,co,bat_buoc,

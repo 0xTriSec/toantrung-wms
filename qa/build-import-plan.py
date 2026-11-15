@@ -69,6 +69,49 @@ def is_contract_like(code: str) -> bool:
 #: Phiếu điều chỉnh giá: số lượng = 0 nhưng thành tiền khác 0 (Q7).
 ADJUSTMENT_PREFIX = "CHENHLECH"
 
+# ---------------------------------------------------------------------------
+# Quyết định BA đã chốt (15/11/2026) — nguồn nghiệp vụ cho Giai đoạn 2b
+# ---------------------------------------------------------------------------
+
+#: A3-A — Tồn đầu ghi bằng movement riêng, tách khỏi phiếu nhập thật.
+OPENING_SOURCE_TYPE = "OPENING_BALANCE"
+
+#: C3-A — Phiếu CHENHLECH tạo loại chứng từ ADJUSTMENT (điều chỉnh giá trị,
+#: không đổi số lượng). Thông tin điều chỉnh giá phải giữ lại cho kế toán.
+ADJUSTMENT_SOURCE_TYPE = "ADJUSTMENT"
+
+#: E3-C — Mã tạm hoãn, chờ kế toán kho xác nhận kho trước khi import.
+HELD_CODES: dict[str, str] = {
+    "N_G612C_1": "Tạm hoãn theo E3-C: tồn đầu lệch (8 so với 3), có xuất 12 ở THUHOI "
+    "nhưng chưa đủ căn cứ chọn kho — chờ kế toán kho xác nhận",
+}
+
+#: B2-A — 7 mã tồn đầu để trống: tồn đầu = 0, đưa vào danh sách đối chiếu thủ công.
+BLANK_OPENING_CODES: dict[str, str] = {
+    "CAP4MAUDO": "Tồn đầu trống — đối chiếu thủ công",
+    "RUOTGA30": "Tồn đầu trống — đối chiếu thủ công",
+    "INOX VUÔNG 50": "Tồn đầu trống — đối chiếu thủ công",
+    "INOX VUÔNG 50x100": "Tồn đầu trống — đối chiếu thủ công",
+    "SATVUONG30": "Tồn đầu trống — đối chiếu thủ công",
+    "NHOMTHANH": "Tồn đầu trống — đối chiếu thủ công",
+    "C10": "Tồn đầu trống — đối chiếu thủ công",
+}
+
+#: B1-A — Tồn đầu âm: đặt 0, ghi chênh lệch vào biên bản điều chỉnh.
+NEGATIVE_OPENING_CODES: dict[str, float] = {
+    "DAYMANG CAT5E": -31.0,
+}
+
+#: B3-A — Kho thu hồi giữ riêng, không dùng làm căn cứ đối chiếu.
+RECOVERED_WAREHOUSE = "THUHOI"
+
+#: C2-A — Giữ toàn bộ dòng tiền tố lạ trong OUTBOUND_VOUCHER (không loại dòng nào).
+#: BA rà sau; chỉ ghi cảnh báo.
+ODD_PREFIX_POLICY = "Giữ trong OUTBOUND_VOUCHER theo C2-A (BA rà sau)"
+
+#: E2-A — Nhóm vật tư CCDC (tách riêng tồn CCDC, chờ đợt kiểm kê riêng).
+CCDC_FLAG_NAME = "isCcdc"
+
 FILE_NAMES = {
     "inbound": "BẢNG KÊ NHẬP.xlsx",
     "outbound": "BẢNG KÊ XUẤT.xlsx",
@@ -115,6 +158,8 @@ class ImportPlan:
     lines: list[LedgerLine] = field(default_factory=list)
     excluded: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[dict[str, Any]] = field(default_factory=list)
+    #: Phiếu điều chỉnh giá (C3-A) — giữ riêng, không sinh movement.
+    adjustments: list[LedgerLine] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -359,6 +404,201 @@ def read_catalog(path: Path) -> list[dict[str, str]]:
 
 
 # ---------------------------------------------------------------------------
+# Đọc tồn đầu (biên bản kiểm kho) + danh sách CCDC
+# ---------------------------------------------------------------------------
+#: Nhóm CCDC trong file phân loại -> ghi nhận để đặt cờ `isCcdc` (E2-A).
+CCDC_GROUP_MARKERS = (
+    "CÔNG CỤ DỤNG CỤ THEO SỔ",
+    "VẬT TƯ XUẤT DÙNG NỘI BỘ",
+    "ĐỒNG PHỤC",
+    "VẬT TƯ TỒN KHO CÓ TÍNH",
+)
+
+#: Kho suy ra từ tên sheet của báo cáo kiểm kho.
+SHEET_WAREHOUSE_HINTS = (
+    ("thu hồi", RECOVERED_WAREHOUSE),
+    ("thu hoi", RECOVERED_WAREHOUSE),
+    ("otp", "KHOTP"),
+    ("công ty", "KCTY"),
+    ("cong ty", "KCTY"),
+    ("cty", "KCTY"),
+)
+
+
+def warehouse_from_sheet_name(sheet_name: str) -> str:
+    """Suy ra mã kho từ tên sheet (ưu tiên hơn dòng tiêu đề bị copy chéo)."""
+    text = sheet_name.strip().lower()
+    for hint, code in SHEET_WAREHOUSE_HINTS:
+        if hint in text:
+            return code
+    return ""
+
+
+@dataclass
+class OpeningBalance:
+    """Tồn đầu kỳ của một mã tại một kho (nguồn: biên bản kiểm kho)."""
+
+    warehouse: str
+    code: str
+    name: str
+    unit: str
+    opening: float | None  # None = để trống trong biên bản
+    closing: float
+    actual: float | None
+    diff: float | None
+    note: str
+    sheet: str = ""
+    excel_row: int = 0
+
+
+def read_opening_balances(path: Path) -> list[OpeningBalance]:
+    """Đọc tồn đầu từ biên bản kiểm kho (sheet 'Kho cty' + 'Kho thu hồi')."""
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    result: list[OpeningBalance] = []
+
+    for sheet_name in wb.sheetnames:
+        if sheet_name == "ĐỀ XUẤT":
+            continue
+        ws = wb[sheet_name]
+        header_row = find_header_row(ws, ["Mã Vt", "Tồn cuối"])
+        headers = next(ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True))
+        idx = build_header_index(headers)
+
+        col_code = pick(idx, "mã vt", "ma vt")
+        col_name = pick(idx, "tên vt", "ten vt")
+        col_unit = pick(idx, "đvt", "dvt")
+        col_open = pick(idx, "tồn đầu", "ton dau")
+        col_close = pick(idx, "tồn cuối", "ton cuoi")
+        col_actual = pick(idx, "thực kiểm", "thuc kiem")
+        col_diff = pick(idx, "chênh lệch", "chenh lech")
+        col_note = pick(idx, "ghi chú sp", "ghi chú", "ghi chu")
+
+        warehouse = ""
+        for _row, values in enumerate(ws.iter_rows(min_row=1, max_row=header_row, values_only=True), 1):
+            for value in values:
+                m = re.search(r"mã kho:\s*\[([^\]]+)\]", norm_text(value), re.IGNORECASE)
+                if m:
+                    warehouse = m.group(1).strip().upper()
+                    break
+            if warehouse:
+                break
+        sheet_wh = warehouse_from_sheet_name(sheet_name)
+        if sheet_wh:
+            warehouse = sheet_wh
+
+        for offset, values in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True)):
+            excel_row = header_row + 1 + offset
+
+            def cell(col: int | None) -> Any:
+                if col is None or col >= len(values):
+                    return None
+                return values[col]
+
+            code = norm_code(cell(col_code))
+            if not code:
+                continue
+
+            opening_raw = cell(col_open)
+            opening = to_float(opening_raw) if norm_text(opening_raw) else None
+            actual_raw = cell(col_actual)
+            actual = to_float(actual_raw) if norm_text(actual_raw) else None
+            diff_raw = cell(col_diff)
+            diff = to_float(diff_raw) if norm_text(diff_raw) else None
+
+            result.append(
+                OpeningBalance(
+                    warehouse=warehouse,
+                    code=code,
+                    name=norm_text(cell(col_name)),
+                    unit=norm_text(cell(col_unit)),
+                    opening=opening,
+                    closing=to_float(cell(col_close)),
+                    actual=actual,
+                    diff=diff,
+                    note=norm_text(cell(col_note)),
+                    sheet=sheet_name,
+                    excel_row=excel_row,
+                )
+            )
+
+    wb.close()
+    return result
+
+
+@dataclass
+class CcdcItem:
+    """Một mã CCDC kèm nhóm phân loại (E2-A: đặt cờ isCcdc, tồn đầu = 0)."""
+
+    group: str
+    code: str
+    name: str
+    unit: str
+    opening: float | None
+    closing: float
+    sheet: str = ""
+    excel_row: int = 0
+
+
+def read_ccdc_items(path: Path) -> list[CcdcItem]:
+    """Đọc danh sách vật tư CCDC từ file phân loại theo mẫu kiểm kho."""
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    result: list[CcdcItem] = []
+
+    for sheet_name in wb.sheetnames:
+        if sheet_name == "ĐỀ XUẤT":
+            continue
+        ws = wb[sheet_name]
+        header_row = find_header_row(ws, ["Mã Vt", "Tồn cuối"])
+        headers = next(ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True))
+        idx = build_header_index(headers)
+
+        col_code = pick(idx, "mã vt", "ma vt")
+        col_name = pick(idx, "tên vt", "ten vt")
+        col_unit = pick(idx, "đvt", "dvt")
+        col_open = pick(idx, "tồn đầu", "ton dau")
+        col_close = pick(idx, "tồn cuối", "ton cuoi")
+
+        current_group = ""
+        for offset, values in enumerate(ws.iter_rows(min_row=header_row + 1, values_only=True)):
+            excel_row = header_row + 1 + offset
+
+            def cell(col: int | None) -> Any:
+                if col is None or col >= len(values):
+                    return None
+                return values[col]
+
+            code = norm_code(cell(col_code))
+            if not code:
+                # Dòng tiêu đề nhóm (vd 'CÔNG CỤ DỤNG CỤ THEO SỔ ...')
+                for value in values:
+                    text = norm_text(value).upper()
+                    for marker in CCDC_GROUP_MARKERS:
+                        if marker in text:
+                            current_group = norm_text(value)
+                            break
+                    if current_group:
+                        break
+                continue
+
+            opening_raw = cell(col_open)
+            result.append(
+                CcdcItem(
+                    group=current_group,
+                    code=code,
+                    name=norm_text(cell(col_name)),
+                    unit=norm_text(cell(col_unit)),
+                    opening=to_float(opening_raw) if norm_text(opening_raw) else None,
+                    closing=to_float(cell(col_close)),
+                    sheet=sheet_name,
+                    excel_row=excel_row,
+                )
+            )
+
+    wb.close()
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Bộ khớp mã (Q1)
 # ---------------------------------------------------------------------------
 def normalize_key(code: str) -> str:
@@ -585,6 +825,20 @@ def build_plan(
     seen_source_ids: dict[str, int] = defaultdict(int)
 
     for line in lines:
+        # --- 0. Mã tạm hoãn theo E3-C ---
+        if line.material_code in HELD_CODES:
+            plan.excluded.append(
+                {
+                    "row": line.excel_row,
+                    "reason": "HELD_PENDING_CONFIRMATION",
+                    "detail": HELD_CODES[line.material_code],
+                    "docNo": line.doc_no,
+                    "materialCode": line.material_code,
+                    "warehouse": line.warehouse,
+                }
+            )
+            continue
+
         # --- 1. Kiểm tra kho ---
         if not line.warehouse:
             plan.excluded.append(
@@ -598,22 +852,18 @@ def build_plan(
             )
             continue
 
-        # --- 2. Kiểm tra số lượng ---
+        # --- 2. Số lượng = 0: phiếu điều chỉnh giá (C3-A) ---
         if line.quantity <= 0:
             voucher_type, issue = classify_voucher(line)
-            if voucher_type == "ADJUSTMENT":
-                # Phiếu điều chỉnh giá: không đổi số lượng -> tách riêng, không import
-                # vào phiếu nhập/xuất. Cần BA quyết (Q7 phương án A).
-                plan.excluded.append(
-                    {
-                        "row": line.excel_row,
-                        "reason": "PRICE_ADJUSTMENT_VOUCHER",
-                        "detail": "Phiếu CHENHLECH: số lượng = 0, thành tiền khác 0 — chờ BA quyết (Q7)",
-                        "docNo": line.doc_no,
-                        "materialCode": line.material_code,
-                        "amount": line.amount,
-                    }
-                )
+            if voucher_type == ADJUSTMENT_SOURCE_TYPE:
+                # C3-A: tạo loại chứng từ ADJUSTMENT — điều chỉnh giá trị,
+                # không đổi số lượng. Giữ lại thông tin điều chỉnh cho kế toán.
+                # Dòng này KHÔNG sinh movement (số lượng = 0) nhưng vẫn phải
+                # được giữ trong kế hoạch để không mất dữ liệu.
+                line.raw["voucherType"] = ADJUSTMENT_SOURCE_TYPE
+                line.raw["adjustmentAmount"] = line.amount
+                line.raw["adjustmentUnitPrice"] = line.unit_price
+                plan.adjustments.append(line)
                 continue
             if line.quantity < 0:
                 plan.excluded.append(
@@ -626,7 +876,7 @@ def build_plan(
                     }
                 )
                 continue
-            # quantity == 0, không phải điều chỉnh -> bỏ (không có tác động tồn)
+            # quantity == 0, không phải điều chỉnh -> không có tác động tồn kho
             plan.excluded.append(
                 {
                     "row": line.excel_row,
@@ -638,13 +888,13 @@ def build_plan(
             )
             continue
 
-        # --- 3. Kiểm tra tiền tố ---
+        # --- 3. Tiền tố lạ: C2-A giữ toàn bộ trong OUTBOUND_VOUCHER ---
         if line.prefix and line.prefix not in expected:
             plan.warnings.append(
                 {
                     "row": line.excel_row,
-                    "reason": "UNEXPECTED_PREFIX",
-                    "detail": f"Tiền tố `{line.prefix}` ngoài dự kiến {sorted(expected)} — cần BA giải thích (Q7)",
+                    "reason": "ODD_PREFIX_KEPT",
+                    "detail": f"Tiền tố `{line.prefix}` ngoài dự kiến {sorted(expected)} — {ODD_PREFIX_POLICY}",
                     "docNo": line.doc_no,
                     "materialCode": line.material_code,
                 }
@@ -671,7 +921,7 @@ def build_plan(
                 {
                     "row": line.excel_row,
                     "reason": "UNMATCHED_MATERIAL_CODE",
-                    "detail": f"Không khớp danh mục (phương pháp: {method}) — chặn bởi Q1",
+                    "detail": f"Không khớp danh mục (phương pháp: {method}) — chặn bởi A1",
                     "docNo": line.doc_no,
                     "materialCode": line.material_code,
                 }
@@ -683,21 +933,22 @@ def build_plan(
                 {
                     "row": line.excel_row,
                     "reason": "LOW_CONFIDENCE_MATCH",
-                    "detail": f"Khớp mã bằng quy tắc suy đoán ({method}) — cần BA xác nhận (Q1 phương án D)",
+                    "detail": f"Khớp mã bằng quy tắc suy đoán ({method}) — cần BA xác nhận",
                     "docNo": line.doc_no,
                     "materialCode": line.material_code,
                     "catalogCode": catalog_code,
                 }
             )
 
-        # --- 5. Khoá idempotent ---
+        # --- 6. Khoá idempotent (C1-A + C4-A) ---
         source_id = make_source_id(direction, line.doc_date, line.doc_no)
         source_line_key = make_source_line_key(line)
         seen_source_ids[source_id] += 1
 
+        line.raw["catalogCode"] = catalog_code
+        line.raw["matchMethod"] = method
         plan.lines.append(line)
 
-    # Ghi lại khoá vào raw để bước sau dùng
     return plan
 
 
@@ -706,6 +957,158 @@ def attach_keys(plan: ImportPlan) -> None:
     for line in plan.lines:
         line.raw["sourceId"] = make_source_id(line.direction, line.doc_date, line.doc_no)
         line.raw["sourceLineKey"] = make_source_line_key(line)
+
+
+# ---------------------------------------------------------------------------
+# Kế hoạch tồn đầu (A3-A, B1-A, B2-A, B3-A, E2-A)
+# ---------------------------------------------------------------------------
+@dataclass
+class OpeningPlanRow:
+    """Một dòng movement tồn đầu sẽ ghi vào WMS."""
+
+    warehouse: str
+    material_code: str
+    material_name: str
+    unit: str
+    quantity: float
+    unit_price: float
+    source_id: str
+    source_line_key: str
+    opening_date: date
+    origin: str
+    note: str
+    is_ccdc: bool = False
+    reconciliation_required: bool = False
+    adjustment_note: str = ""
+
+
+def build_opening_plan(
+    openings: list[OpeningBalance],
+    ccdc_items: list[CcdcItem],
+    matcher: CodeMatcher,
+) -> tuple[list[OpeningPlanRow], list[dict[str, Any]]]:
+    """Dựng danh sách movement `OPENING_BALANCE` theo quyết định BA.
+
+    - A3-A: tồn đầu = movement riêng ngày 01/01/2026, tách khỏi phiếu nhập thật.
+    - B1-A: tồn đầu âm -> đặt 0, ghi chênh lệch vào biên bản điều chỉnh.
+    - B2-A: tồn đầu trống -> 0, đưa vào danh sách đối chiếu thủ công.
+    - B3-A: kho thu hồi giữ riêng, tồn đầu nhập tay có căn cứ, không đối chiếu.
+    - E2-A: vật tư CCDC tồn đầu = 0, đặt cờ `isCcdc`.
+    """
+    ccdc_codes = {item.code for item in ccdc_items}
+    rows: list[OpeningPlanRow] = []
+    manual_reconciliation: list[dict[str, Any]] = []
+    adjustments: list[dict[str, Any]] = []
+
+    for item in openings:
+        # Bỏ dòng tiêu đề nhóm trong biên bản (vd 'BỘ XỬ LÝ') — không phải mã vật tư.
+        if not item.name and item.opening in (None, 0.0) and item.closing == 0.0 and item.actual is None:
+            continue
+
+        # --- E3-C: mã tạm hoãn ---
+        if item.code in HELD_CODES:
+            manual_reconciliation.append(
+                {
+                    "warehouse": item.warehouse,
+                    "code": item.code,
+                    "name": item.name,
+                    "reason": "HELD_PENDING_CONFIRMATION",
+                    "detail": HELD_CODES[item.code],
+                }
+            )
+            continue
+
+        # --- B2-A: tồn đầu để trống ---
+        if item.opening is None:
+            manual_reconciliation.append(
+                {
+                    "warehouse": item.warehouse,
+                    "code": item.code,
+                    "name": item.name,
+                    "reason": "BLANK_OPENING_MANUAL_RECONCILIATION",
+                    "detail": BLANK_OPENING_CODES.get(
+                        item.code, "Tồn đầu trống trong biên bản kiểm kho — đặt 0, cần đối chiếu thủ công"
+                    ),
+                }
+            )
+            quantity = 0.0
+            origin = "BIEN_BAN_KIEM_KHO"
+            note = "Tồn đầu trống trong biên bản kiểm kho — đặt 0 theo B2-A, cần đối chiếu thủ công"
+            recon_required = True
+        # --- B1-A: tồn đầu âm ---
+        elif item.opening < 0:
+            quantity = 0.0
+            origin = "BIEN_BAN_KIEM_KHO"
+            note = (
+                f"Tồn đầu âm {item.opening:g} trong biên bản kiểm kho — đặt 0 theo B1-A, "
+                "ghi chênh lệch vào biên bản điều chỉnh"
+            )
+            recon_required = True
+            adjustments.append(
+                {
+                    "warehouse": item.warehouse,
+                    "code": item.code,
+                    "name": item.name,
+                    "openingInReport": item.opening,
+                    "openingUsed": 0.0,
+                    "difference": item.opening,
+                    "detail": note,
+                }
+            )
+        else:
+            quantity = item.opening
+            origin = "BIEN_BAN_KIEM_KHO"
+            note = "Lấy theo biên bản kiểm kho 24/09/2026"
+            recon_required = False
+
+        # --- E2-A: vật tư CCDC tồn đầu = 0 ---
+        is_ccdc = item.code in ccdc_codes
+        if is_ccdc:
+            quantity = 0.0
+            note = (
+                "Vật tư CCDC — tồn đầu đặt 0 theo E2-A, chờ đợt kiểm kê CCDC riêng "
+                "(showroom, tổ điện, văn phòng)"
+            )
+            recon_required = True
+
+        catalog_code, method = matcher.match(item.code, count=False)
+        if catalog_code is None:
+            manual_reconciliation.append(
+                {
+                    "warehouse": item.warehouse,
+                    "code": item.code,
+                    "name": item.name,
+                    "reason": "UNMATCHED_MATERIAL_CODE",
+                    "detail": f"Không khớp danh mục (phương pháp: {method}) — chặn bởi A1",
+                }
+            )
+            continue
+
+        source_id = f"OPENING:{item.warehouse}:{catalog_code}"
+        rows.append(
+            OpeningPlanRow(
+                warehouse=item.warehouse,
+                material_code=catalog_code,
+                material_name=item.name,
+                unit=item.unit,
+                quantity=quantity,
+                unit_price=0.0,
+                source_id=source_id,
+                source_line_key=f"OPENING:{item.warehouse}:{catalog_code}",
+                opening_date=OPENING_DATE,
+                origin=origin,
+                note=note,
+                is_ccdc=is_ccdc,
+                reconciliation_required=recon_required,
+                adjustment_note=(
+                    f"Chênh lệch tồn đầu {item.opening:g} ghi vào biên bản điều chỉnh"
+                    if item.opening is not None and item.opening < 0
+                    else ""
+                ),
+            )
+        )
+
+    return rows, manual_reconciliation
 
 
 # ---------------------------------------------------------------------------
@@ -860,6 +1263,123 @@ def write_markdown(
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def write_opening_plan_csv(out_path: Path, rows: list[OpeningPlanRow]) -> None:
+    """Xuất kế hoạch movement tồn đầu (A3-A) cho bước ghi dữ liệu."""
+    with out_path.open("w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            [
+                "sourceType",
+                "sourceId",
+                "sourceLineKey",
+                "date",
+                "warehouse",
+                "materialCode",
+                "materialName",
+                "unit",
+                "quantity",
+                "unitPrice",
+                "isCcdc",
+                "reconciliationRequired",
+                "origin",
+                "note",
+                "adjustmentNote",
+            ]
+        )
+        for r in rows:
+            writer.writerow(
+                [
+                    OPENING_SOURCE_TYPE,
+                    r.source_id,
+                    r.source_line_key,
+                    r.opening_date.isoformat(),
+                    r.warehouse,
+                    r.material_code,
+                    r.material_name,
+                    r.unit,
+                    f"{r.quantity:g}",
+                    f"{r.unit_price:g}",
+                    "true" if r.is_ccdc else "false",
+                    "true" if r.reconciliation_required else "false",
+                    r.origin,
+                    r.note,
+                    r.adjustment_note,
+                ]
+            )
+
+
+def write_manual_reconciliation_csv(out_path: Path, rows: list[dict[str, Any]]) -> None:
+    """Xuất danh sách mã cần BA đối chiếu thủ công (B2-A, E3-C)."""
+    with out_path.open("w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            [
+                "warehouse",
+                "materialCode",
+                "materialName",
+                "reason",
+                "detail",
+                "openingUsed",
+                "baConfirmedOpening",
+                "baNote",
+            ]
+        )
+        for r in rows:
+            writer.writerow(
+                [
+                    r.get("warehouse", ""),
+                    r.get("code", ""),
+                    r.get("name", ""),
+                    r.get("reason", ""),
+                    r.get("detail", ""),
+                    "0",
+                    "",
+                    "",
+                ]
+            )
+
+
+def write_adjustment_csv(out_path: Path, plans: dict[str, ImportPlan]) -> int:
+    """Xuất phiếu điều chỉnh giá (C3-A) — giữ thông tin cho kế toán."""
+    count = 0
+    with out_path.open("w", encoding="utf-8-sig", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            [
+                "sourceType",
+                "sourceId",
+                "sourceLineKey",
+                "date",
+                "docNo",
+                "materialCode",
+                "warehouse",
+                "adjustmentAmount",
+                "unitPrice",
+                "description",
+                "note",
+            ]
+        )
+        for direction, plan in plans.items():
+            for line in plan.adjustments:
+                writer.writerow(
+                    [
+                        ADJUSTMENT_SOURCE_TYPE,
+                        make_source_id(direction, line.doc_date, line.doc_no),
+                        make_source_line_key(line),
+                        line.doc_date.isoformat(),
+                        line.doc_no,
+                        line.material_code,
+                        line.warehouse,
+                        f"{line.raw.get('adjustmentAmount', 0.0):g}",
+                        f"{line.raw.get('adjustmentUnitPrice', 0.0):g}",
+                        line.description,
+                        "Phiếu điều chỉnh giá (CHENHLECH) — điều chỉnh giá trị, không đổi số lượng",
+                    ]
+                )
+                count += 1
+    return count
+
+
 def write_mapping_template(out_path: Path, catalog: list[dict[str, str]], unmatched: list[str]) -> None:
     """Sinh mẫu bảng ánh xạ mã cho BA điền."""
     with out_path.open("w", encoding="utf-8-sig", newline="") as fh:
@@ -934,6 +1454,19 @@ def main() -> int:
 
     summaries = [summarize(plans[d], matcher, cutoff) for d in ("INBOUND", "OUTBOUND")]
 
+    # --- Kế hoạch tồn đầu (A3-A, B1-A, B2-A, B3-A, E2-A) ---
+    print("Đọc biên bản kiểm kho (tồn đầu) ...")
+    openings = read_opening_balances(files["stocktake"])
+    print(f"  -> {len(openings)} dòng")
+
+    print("Đọc danh sách vật tư CCDC ...")
+    ccdc_items = read_ccdc_items(files["ccdc"])
+    print(f"  -> {len(ccdc_items)} mã")
+
+    opening_rows, manual_reconciliation = build_opening_plan(openings, ccdc_items, matcher)
+    print(f"  -> {len(opening_rows)} movement OPENING_BALANCE")
+    print(f"  -> {len(manual_reconciliation)} mã cần đối chiếu thủ công")
+
     # --- Xuất ---
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
@@ -951,6 +1484,56 @@ def main() -> int:
         "summaries": summaries,
         "excluded": {d: plans[d].excluded for d in plans},
         "warnings": {d: plans[d].warnings for d in plans},
+        "adjustments": {
+            d: [
+                {
+                    "sourceId": make_source_id(d, l.doc_date, l.doc_no),
+                    "sourceLineKey": make_source_line_key(l),
+                    "date": l.doc_date.isoformat(),
+                    "docNo": l.doc_no,
+                    "materialCode": l.material_code,
+                    "adjustmentAmount": l.raw.get("adjustmentAmount"),
+                    "unitPrice": l.raw.get("adjustmentUnitPrice"),
+                    "warehouse": l.warehouse,
+                    "voucherType": ADJUSTMENT_SOURCE_TYPE,
+                }
+                for l in plans[d].adjustments
+            ]
+            for d in plans
+        },
+        "openingBalance": {
+            "sourceType": OPENING_SOURCE_TYPE,
+            "date": OPENING_DATE.isoformat(),
+            "rows": [
+                {
+                    "sourceId": r.source_id,
+                    "sourceLineKey": r.source_line_key,
+                    "warehouse": r.warehouse,
+                    "materialCode": r.material_code,
+                    "materialName": r.material_name,
+                    "unit": r.unit,
+                    "quantity": r.quantity,
+                    "origin": r.origin,
+                    "isCcdc": r.is_ccdc,
+                    "reconciliationRequired": r.reconciliation_required,
+                    "note": r.note,
+                    "adjustmentNote": r.adjustment_note,
+                }
+                for r in opening_rows
+            ],
+        },
+        "manualReconciliation": manual_reconciliation,
+        "ccdcItems": [
+            {
+                "code": c.code,
+                "name": c.name,
+                "unit": c.unit,
+                "group": c.group,
+                "openingInReport": c.opening,
+                "closing": c.closing,
+            }
+            for c in ccdc_items
+        ],
         "lines": {
             d: [
                 {
@@ -997,6 +1580,21 @@ def main() -> int:
     write_mapping_template(template_path, catalog, unmatched)
     print(f"Đã ghi: {template_path} ({len(unmatched)} mã chưa khớp)")
     print(f"  (bỏ qua {contract_like} dòng mã dạng số hợp đồng — không phải mã vật tư)")
+
+    # Kế hoạch tồn đầu (A3-A) — CSV cho bước ghi dữ liệu
+    opening_csv = out_dir / "opening-balance-plan.csv"
+    write_opening_plan_csv(opening_csv, opening_rows)
+    print(f"Đã ghi: {opening_csv} ({len(opening_rows)} dòng tồn đầu)")
+
+    # Danh sách đối chiếu thủ công (B2-A, E3-C) + biên bản điều chỉnh (B1-A)
+    recon_csv = out_dir / "manual-reconciliation.csv"
+    write_manual_reconciliation_csv(recon_csv, manual_reconciliation)
+    print(f"Đã ghi: {recon_csv} ({len(manual_reconciliation)} mã cần BA xác nhận)")
+
+    # Phiếu điều chỉnh giá (C3-A)
+    adjustment_csv = out_dir / "adjustment-vouchers.csv"
+    adjustment_count = write_adjustment_csv(adjustment_csv, plans)
+    print(f"Đã ghi: {adjustment_csv} ({adjustment_count} dòng CHENHLECH)")
 
     # --- Tóm tắt ra màn hình ---
     print()

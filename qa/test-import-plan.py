@@ -385,6 +385,290 @@ class TestFullPlan(unittest.TestCase):
             self.assertEqual(len(set(keys1)), len(keys1))  # không trùng lặp
 
 
+class TestBAApprovedDecisions(unittest.TestCase):
+    """Quyết định BA đã chốt (15/11/2026) — nhóm A, B, C, E."""
+
+    def _opening(self, **kwargs) -> mod.OpeningBalance:
+        defaults = {
+            "warehouse": "KCTY",
+            "code": "A35",
+            "name": "Adapter",
+            "unit": "Cái",
+            "opening": 10.0,
+            "closing": 10.0,
+            "actual": None,
+            "diff": None,
+            "note": "",
+        }
+        defaults.update(kwargs)
+        return mod.OpeningBalance(**defaults)
+
+    def _matcher(self):
+        catalog = [
+            {"code": "A35", "name": "Adapter", "category": "Bộ xử lý"},
+            {"code": "CCDC1", "name": "Dụng cụ", "category": "CCDC"},
+        ]
+        return mod.CodeMatcher(catalog)
+
+    # --- A3-A: tồn đầu = movement OPENING_BALANCE ngày 01/01/2026 ---
+    def test_opening_uses_opening_balance_source_type(self):
+        self.assertEqual(mod.OPENING_SOURCE_TYPE, "OPENING_BALANCE")
+        self.assertEqual(mod.OPENING_DATE, date(2026, 1, 1))
+
+    def test_opening_row_uses_opening_date_and_warehouse_key(self):
+        rows, _ = mod.build_opening_plan([self._opening()], [], self._matcher())
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].opening_date, date(2026, 1, 1))
+        self.assertEqual(rows[0].source_id, "OPENING:KCTY:A35")
+        self.assertEqual(rows[0].quantity, 10.0)
+
+    def test_opening_source_id_is_idempotent(self):
+        rows1, _ = mod.build_opening_plan([self._opening()], [], self._matcher())
+        rows2, _ = mod.build_opening_plan([self._opening()], [], self._matcher())
+        self.assertEqual(
+            [(r.source_id, r.source_line_key) for r in rows1],
+            [(r.source_id, r.source_line_key) for r in rows2],
+        )
+
+    # --- B1-A: tồn đầu âm -> 0, ghi chênh lệch vào biên bản điều chỉnh ---
+    def test_negative_opening_becomes_zero(self):
+        rows, _ = mod.build_opening_plan(
+            [self._opening(code="A35", name="Adapter", opening=-31.0)], [], self._matcher()
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].quantity, 0.0)
+        self.assertIn("-31", rows[0].note)
+        self.assertTrue(rows[0].reconciliation_required)
+
+    def test_negative_opening_code_is_known(self):
+        self.assertIn("DAYMANG CAT5E", mod.NEGATIVE_OPENING_CODES)
+        self.assertEqual(mod.NEGATIVE_OPENING_CODES["DAYMANG CAT5E"], -31.0)
+
+    # --- B2-A: tồn đầu trống -> 0, đối chiếu thủ công ---
+    def test_blank_opening_becomes_zero_and_needs_manual_check(self):
+        rows, manual = mod.build_opening_plan(
+            [self._opening(code="A35", name="Adapter", opening=None)], [], self._matcher()
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].quantity, 0.0)
+        self.assertTrue(rows[0].reconciliation_required)
+        self.assertEqual(len(manual), 1)
+        self.assertEqual(manual[0]["reason"], "BLANK_OPENING_MANUAL_RECONCILIATION")
+
+    def test_seven_blank_opening_codes_are_declared(self):
+        self.assertEqual(len(mod.BLANK_OPENING_CODES), 7)
+        for code in ("CAP4MAUDO", "RUOTGA30", "INOX VUÔNG 50", "NHOMTHANH", "C10"):
+            self.assertIn(code, mod.BLANK_OPENING_CODES)
+
+    # --- B3-A: kho thu hồi giữ riêng ---
+    def test_recovered_warehouse_is_declared(self):
+        self.assertEqual(mod.RECOVERED_WAREHOUSE, "THUHOI")
+
+    def test_recovered_warehouse_keeps_manual_opening(self):
+        rows, _ = mod.build_opening_plan(
+            [self._opening(warehouse="THUHOI", code="A35", opening=43.0)],
+            [],
+            self._matcher(),
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].warehouse, "THUHOI")
+        self.assertEqual(rows[0].quantity, 43.0)
+
+    # --- C3-A: phiếu điều chỉnh giá tách riêng ---
+    def test_adjustment_source_type(self):
+        self.assertEqual(mod.ADJUSTMENT_SOURCE_TYPE, "ADJUSTMENT")
+
+    def test_chenhlech_goes_to_adjustments_not_excluded(self):
+        line = mod.LedgerLine(
+            direction="OUTBOUND",
+            sheet="Sheet1",
+            excel_row=10,
+            doc_date=date(2026, 3, 1),
+            doc_no="CHENHLECH2603001",
+            material_code="A35",
+            material_name="Adapter",
+            description="",
+            unit="Cái",
+            quantity=0.0,
+            unit_price=100.0,
+            amount=47085188.0,
+            cost=0.0,
+            warehouse="KCTY",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="CHENHLECH",
+        )
+        plan = mod.build_plan("OUTBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        self.assertEqual(len(plan.adjustments), 1)
+        self.assertEqual(len(plan.excluded), 0)
+        self.assertEqual(len(plan.lines), 0)
+        self.assertEqual(plan.adjustments[0].raw["voucherType"], "ADJUSTMENT")
+        self.assertEqual(plan.adjustments[0].raw["adjustmentAmount"], 47085188.0)
+
+    # --- C2-A: giữ toàn bộ dòng tiền tố lạ ---
+    def test_odd_prefix_lines_are_kept_with_warning(self):
+        line = mod.LedgerLine(
+            direction="OUTBOUND",
+            sheet="Sheet1",
+            excel_row=11,
+            doc_date=date(2026, 3, 1),
+            doc_no="000123",
+            material_code="A35",
+            material_name="Adapter",
+            description="",
+            unit="Cái",
+            quantity=1.0,
+            unit_price=10.0,
+            amount=10.0,
+            cost=0.0,
+            warehouse="KCTY",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="000",
+        )
+        plan = mod.build_plan("OUTBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        self.assertEqual(len(plan.lines), 1)
+        self.assertEqual(len(plan.excluded), 0)
+        self.assertEqual(plan.warnings[0]["reason"], "ODD_PREFIX_KEPT")
+
+    # --- E2-A: vật tư CCDC tồn đầu = 0, đặt cờ isCcdc ---
+    def test_ccdc_items_get_zero_opening_and_flag(self):
+        ccdc = mod.CcdcItem(
+            group="VẬT TƯ TỒN KHO CÓ TÍNH CHẤT CCDC",
+            code="CCDC1",
+            name="Dụng cụ",
+            unit="Cái",
+            opening=99.0,
+            closing=99.0,
+        )
+        rows, _ = mod.build_opening_plan(
+            [self._opening(code="CCDC1", name="Dụng cụ", opening=99.0)], [ccdc], self._matcher()
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].quantity, 0.0)
+        self.assertTrue(rows[0].is_ccdc)
+
+    # --- E3-C: mã tạm hoãn ---
+    def test_held_code_is_excluded_and_flagged(self):
+        line = mod.LedgerLine(
+            direction="OUTBOUND",
+            sheet="Sheet1",
+            excel_row=12,
+            doc_date=date(2026, 10, 1),
+            doc_no="PXK2610001",
+            material_code="N_G612C_1",
+            material_name="Card G612C_1",
+            description="",
+            unit="Cái",
+            quantity=12.0,
+            unit_price=10.0,
+            amount=120.0,
+            cost=0.0,
+            warehouse="THUHOI",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="PXK",
+        )
+        plan = mod.build_plan("OUTBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        self.assertEqual(len(plan.lines), 0)
+        self.assertEqual(len(plan.excluded), 1)
+        self.assertEqual(plan.excluded[0]["reason"], "HELD_PENDING_CONFIRMATION")
+
+    def test_held_code_has_documented_reason(self):
+        self.assertIn("N_G612C_1", mod.HELD_CODES)
+        self.assertIn("E3-C", mod.HELD_CODES["N_G612C_1"])
+
+    # --- D1-A: giai đoạn này không dùng lô ---
+    def test_batch_is_not_used_in_phase_two(self):
+        """D1-A — cột 'Mã lô' trống 100%, giai đoạn 2 không dùng batch/lot."""
+        line = mod.LedgerLine(
+            direction="INBOUND",
+            sheet="Sheet1",
+            excel_row=13,
+            doc_date=date(2026, 1, 5),
+            doc_no="MH2601001",
+            material_code="A35",
+            material_name="Adapter",
+            description="",
+            unit="Cái",
+            quantity=10.0,
+            unit_price=10.0,
+            amount=100.0,
+            cost=0.0,
+            warehouse="KCTY",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="MH",
+        )
+        plan = mod.build_plan("INBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        self.assertEqual(len(plan.lines), 1)
+        # Không có trường batch nào được sinh ra trong kế hoạch import.
+        self.assertNotIn("batchCode", plan.lines[0].raw)
+
+    # --- D2-A: tên vật tư lấy theo danh mục ---
+    def test_catalog_code_is_recorded_on_each_line(self):
+        line = mod.LedgerLine(
+            direction="INBOUND",
+            sheet="Sheet1",
+            excel_row=14,
+            doc_date=date(2026, 1, 5),
+            doc_no="MH2601001",
+            material_code="A35",
+            material_name="Tên trên bảng kê (sẽ bị thay)",
+            description="",
+            unit="Cái",
+            quantity=10.0,
+            unit_price=10.0,
+            amount=100.0,
+            cost=0.0,
+            warehouse="KCTY",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="MH",
+        )
+        plan = mod.build_plan("INBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        self.assertEqual(plan.lines[0].raw["catalogCode"], "A35")
+
+    # --- E1-A: nhập toàn bộ 01/01 -> 31/10 ---
+    def test_import_range_covers_full_year(self):
+        self.assertEqual(mod.DEFAULT_CUTOFF, date(2026, 9, 24))
+        # Cutoff chỉ dùng để báo cáo đối chiếu, KHÔNG chặn import (E1-A).
+        line = mod.LedgerLine(
+            direction="INBOUND",
+            sheet="Sheet1",
+            excel_row=15,
+            doc_date=date(2026, 10, 13),
+            doc_no="MH2610131",
+            material_code="A35",
+            material_name="Adapter",
+            description="",
+            unit="Cái",
+            quantity=10.0,
+            unit_price=10.0,
+            amount=100.0,
+            cost=0.0,
+            warehouse="KCTY",
+            supplier_code="",
+            contract_code="",
+            project_code="",
+            batch_code="",
+            prefix="MH",
+        )
+        plan = mod.build_plan("INBOUND", [line], self._matcher(), mod.DEFAULT_CUTOFF)
+        # Dòng sau ngày kiểm kho vẫn được giữ trong kế hoạch import.
+        self.assertEqual(len(plan.lines), 1)
+
+
 class TestValidateMapping(unittest.TestCase):
     """Kiểm tra chất lượng bảng ánh xạ BA cung cấp."""
 

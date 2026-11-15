@@ -14,6 +14,34 @@
 
 ---
 
+## QUYẾT ĐỊNH ĐÃ CHỐT (BA, 15/11/2026)
+
+> Nguyên tắc nghiệp vụ: **một đầu mối nhập – xuất – tồn**; **tồn khớp kiểm kho**; **tách 3 loại tồn** (vật tư, CCDC, thu hồi); **không làm mất dữ liệu**.
+
+| Nhóm | Câu | Chọn | Quyết định rút gọn | Ảnh hưởng Phase 2b |
+|---|---|---|---|---|
+| A | A1 | A | BA lập bảng ánh xạ; chỉ map mã có phát sinh; ưu tiên 156 mã kiểm kho 24/09 | Cần template ánh xạ ưu tiên 156 mã gửi BA |
+| A | A2 | A | Giữ 287 mã cũ, đánh dấu "chưa sử dụng" | Không xoá danh mục cũ |
+| A | A3 | A | Tồn đầu = movement `OPENING_BALANCE` ngày 2026-01-01 | Tách movement tồn đầu khỏi phiếu nhập thật |
+| B | B1 | A | `DAYMANG CAT5E` tồn đầu = 0; chênh lệch -31 vào biên bản điều chỉnh | Không ghi movement âm; sinh biên bản điều chỉnh |
+| B | B2 | A | 7 mã tồn đầu = 0; đưa vào danh sách đối chiếu thủ công | BA có thể gửi bổ sung sau (theo B) |
+| B | B3 | A | Kho THUHOI giữ riêng, tồn đầu nhập tay có căn cứ, không đối chiếu | Không gộp THUHOI vào KCTY |
+| B | B4 | B | Dev xuất báo cáo chi tiết 34 mã lệch để BA đánh dấu nguyên nhân | Sinh báo cáo chi tiết 34 mã |
+| B | B5 | A | Vật tư tiêu hao không kiểm kê nhưng vẫn nhập bình thường | 406 mã ngoài kiểm kho vẫn import |
+| C | C1 | A | `sourceId = {IN\|OUT}:{yyyy-MM-dd}:{doc_no}` | Khoá idempotent có ngày |
+| C | C2 | A | Giữ toàn bộ 10 dòng tiền tố lạ trong `OUTBOUND_VOUCHER` | Không loại dòng nào |
+| C | C3 | A | Tạo loại chứng từ `ADJUSTMENT` cho 38 dòng `CHENHLECH` | Cần loại chứng từ mới trong schema |
+| C | C4 | A | `sourceLineKey = {sheet}:{excel_row}` | Không sửa file gốc sau import |
+| D | D1 | A | Giai đoạn này không dùng lô/batch | Bỏ trống Mã lô; đề xuất thêm cột cho giai đoạn sau |
+| D | D2 | A | Tên vật tư lấy theo danh mục; mã trùng gộp qua ánh xạ A1 | Cần cột tên chuẩn trong ánh xạ |
+| E | E1 | A | Nhập toàn bộ 01/01 → 31/10/2026 | Kiểm kho 24/09 chỉ dùng đối chiếu |
+| E | E2 | A | Material CCDC với `isCcdc = true`, tồn đầu = 0 | Chờ đợt kiểm kê CCDC riêng sau |
+| E | E3 | C | Tạm hoãn `N_G612C_1`, hỏi lại kế toán kho | Loại khỏi phạm vi import, ghi vào danh sách tạm hoãn |
+| F | F1 | A | Tự sinh báo cáo đối chiếu sau import cho KCTY, KHOTP, THUHOI | Báo cáo 3 kho |
+| F | F2 | A | Chạy thử trên dev, đối chiếu xong mới chạy thật | Có bước dry-run bắt buộc |
+
+---
+
 ## NHÓM A — CHẶN TOÀN BỘ (bắt buộc trả lời để bắt đầu Giai đoạn 2b)
 
 ### A1. Bảng ánh xạ mã vật tư (quan trọng nhất)
@@ -29,7 +57,7 @@
 | C | ☐ Tạo `Material` mới từ mã bảng kê và xoá 287 mã danh mục cũ | Cần BA xác nhận danh mục cũ đã lỗi thời |
 | D | ☐ Chuẩn hoá bằng quy tắc bỏ tiền tố `N_`/`R_` + hậu tố `_n` | Rủi ro cao: chỉ khớp ~7%, dễ gộp nhầm vật tư |
 
-**Trả lời:**
+**Trả lời:** A - BA lap bang anh xa. Chi map ma co phat sinh giao dich. Uu tien truoc 156 ma co trong bien ban kiem kho 24/09, phan con lai map sau.
 
 ---
 
@@ -43,7 +71,7 @@
 | B | ☐ Xoá hẳn 287 mã cũ | Mất dữ liệu tham chiếu (tên chuẩn, nhóm vật tư, đơn giá) |
 | C | ☐ Gộp: dùng luôn 287 mã cũ, map mã bảng kê về chúng | Chỉ khả thi nếu A1 chọn phương án A |
 
-**Trả lời:**
+**Trả lời:** A - Giu 287 ma cu, danh dau chua su dung.
 
 ---
 
@@ -56,7 +84,7 @@
 | **A** | ☐ Ghi tồn đầu = movement nhập ngày 01/01/2026, `sourceType` riêng (`OPENING_BALANCE`), `sourceId` = `OPENING:{kho}:{mã}` | **Khuyến nghị.** Tách biệt với giao dịch thật, chạy lại không ghi trùng. |
 | B | ☐ Ghi tồn đầu như 1 phiếu nhập thường (dùng `sourceType` nhập) | Rò rỉ vào báo cáo phiếu nhập, khó phân biệt với giao dịch thật |
 
-**Trả lời:**
+**Trả lời:** A - Ton dau la movement OPENING_BALANCE ngay 01/01/2026, tach khoi phieu nhap that.
 
 ---
 
@@ -73,7 +101,7 @@
 | C | ☐ Tạo movement nhập bằng giá trị tuyệt đối (31) | Tồn cuối lệch 62 |
 | D | ☐ Không nhập mã này vào WMS | |
 
-**Trả lời:**
+**Trả lời:** A - Ton dau DAYMANG CAT5E = 0, ghi chenh lech -31 vao bien ban dieu chinh. Ton cuoi 1.672 van khop kiem kho.
 
 ---
 
@@ -89,7 +117,7 @@
 | B | ☐ BA cung cấp số tồn đầu đúng cho 7 mã (từ sổ cái 2025 hoặc biên bản kiểm kho cuối năm) | Chính xác nhất |
 | C | ☐ Suy ra tồn đầu = 'Tồn thực tế' 24/09 − SL nhập + SL xuất | Cần kiểm chứng lại từng mã |
 
-**Trả lời:**
+**Trả lời:** A - Ton dau = 0, dua 7 ma vao danh sach doi chieu thu cong. BA se bo sung so dung tu so cai 2025 neu tim duoc ( tuc B ) va gui sau.
 
 ---
 
@@ -103,7 +131,7 @@
 | B | ☐ BA cung cấp bảng kê riêng cho kho thu hồi (nếu hệ thống cũ tách riêng sổ) | |
 | C | ☐ Gộp kho thu hồi vào KCTY, quản lý thu hồi bằng cờ `stockType = RECOVERED` | Cần xem lại thiết kế |
 
-**Trả lời:**
+**Trả lời:** A - Ton dau kho thu hoi la so nhap tay co can cu, giu o kho THUHOI rieng, khong dung de doi chieu. Khong gop vao KCTY vi bao cao phai tach rieng ton kho thu hoi.
 
 ---
 
@@ -117,7 +145,7 @@
 | B | ☐ Tôi xuất báo cáo chi tiết từng mã lệch (số sổ vs báo cáo, lệch bao nhiêu) để BA đánh dấu nguyên nhân | Tôi có thể làm ngay, không cần BA quyết trước |
 | C | ☐ Chấp nhận sai số chênh lệch, ghi biên bản điều chỉnh sau khi import | |
 
-**Trả lời:**
+**Trả lời:** B - Dev xuat bao cao chi tiet 34 ma lech, BA danh dau nguyen nhan. Sau do lap bien ban dieu chinh.
 
 ---
 
@@ -130,7 +158,7 @@
 | **A** | ☐ Đây là bình thường — vật tư tiêu hao không kiểm kê, vẫn nhập vào hệ thống bình thường | **Khuyến nghị.** |
 | B | ☐ Cần BA xác nhận danh sách mã nào được loại trừ khỏi kiểm kê | Cần BA cung cấp danh sách |
 
-**Trả lời:**
+**Trả lời:** A - Binh thuong, vat tu tieu hao khong kiem ke nhung van nhap he thong.
 
 ---
 
@@ -146,7 +174,7 @@
 | B | ☐ `sourceId = {số chứng từ}`, `sourceLineKey = {ngày}:{dòng Excel}` | Tương đương (A) |
 | C | ☐ Sinh số chứng từ mới trong hệ thống, giữ số cũ ở trường tra cứu | Cần thêm cột mapping |
 
-**Trả lời:**
+**Trả lời:** A - sourceId co ngay. So chung tu cu trung o nhieu ngay la thuc te van hanh, khong sua.
 
 ---
 
@@ -160,7 +188,7 @@
 | B | ☐ Loại các dòng tiền tố lạ khỏi phạm vi import (chỉ nhập `PXK`/`BH`/`PNK`/`MH`) | Cần BA xác nhận không bỏ sót giao dịch |
 | C | ☐ BA giải thích cụ thể từng tiền tố lạ | |
 
-**Trả lời:**
+**Trả lời:** A - Giu toan bo, khong loai dong nao de tranh sot giao dich. Chi co 10 dong, BA ra sau va bao lai neu can phan loai.
 
 ---
 
@@ -174,7 +202,7 @@
 | B | ☐ Nhập như phiếu xuất thường (số lượng 0) | Hệ thống sẽ từ chối (movement phải > 0) |
 | C | ☐ Bỏ qua các dòng này | Mất thông tin điều chỉnh giá |
 
-**Trả lời:**
+**Trả lời:** A - Tao loai chung tu ADJUSTMENT (dieu chinh gia tri, khong doi so luong). Thong tin dieu chinh gia can duoc giu lai cho ke toan.
 
 ---
 
@@ -188,7 +216,7 @@
 | B | ☐ BA thêm cột STT chi tiết vào file xuất từ hệ thống kế toán | Bền vững hơn nhưng cần thay đổi quy trình xuất file |
 | C | ☐ Khoá nội dung (`{mã vt}\|{số lượng}\|{đơn giá}\|{thành tiền}\|{số ct}`) | Không ổn định nếu có dòng trùng nội dung |
 
-**Trả lời:**
+**Trả lời:** A - sourceLineKey = {sheet}:{dong Excel}. Quy uoc: sau khi import khong chinh sua file goc. Ve lau dai se can ngh them cot STT (B).
 
 ---
 
@@ -204,7 +232,7 @@
 | B | ☐ Tôi viết quy tắc tách số lô từ 'Diễn giải' (regex), BA duyệt mẫu trước khi áp dụng | Tôi có thể làm, cần BA xác nhận mẫu |
 | C | ☐ BA xuất lại bảng kê có cột 'Mã lô' điền sẵn | Sạch nhất nhưng cần thay đổi quy trình xuất file |
 
-**Trả lời:**
+**Trả lời:** A - Giai doan nay chua dung lo vi cot Ma lo dang trong 100%. De lai cho giai doan sau, kem de xuat ke toan kho nhap ma lo vao cot rieng tu nay (huong C).
 
 ---
 
@@ -218,7 +246,7 @@
 | B | ☐ Tạo bảng gộp mã trùng (canonical code) do BA duyệt, dùng làm khoá ghi trùng | Cần bảng gộp riêng |
 | C | ☐ Giữ nguyên từ bảng kê, đánh dấu 63 dòng trống tên là dữ liệu không hợp lệ và báo cáo sau khi import | |
 
-**Trả lời:**
+**Trả lời:** A - Ten vat tu lay theo danh muc. Cap ma trung/tuong duong (TOLE1MM - TOL1MM_1, NHOMTHANH - NHOMTHANH) se duoc gop qua bang anh xa o A1.
 
 ---
 
@@ -234,7 +262,7 @@
 | B | ☐ Chỉ nhập đến 24/09/2026, phần sau để giai đoạn sau | |
 | C | ☐ Nhập đến 31/10/2026 (trọn bộ kỳ kế toán 10 tháng) | |
 
-**Trả lời:**
+**Trả lời:** A - Nhap toan bo 01/01 - 31/10/2026. Bao cao kiem kho 24/09 chi dung de doi chieu.
 
 ---
 
@@ -248,7 +276,7 @@
 | B | ☐ Tạm chưa nhập nhóm CCDC, chỉ nhập vật tư KCTY có trong biên bản kiểm kho | |
 | C | ☐ BA bổ sung đợt kiểm kê CCDC (showroom, tổ điện, văn phòng) rồi nhập sau | |
 
-**Trả lời:**
+**Trả lời:** A - Tao Material CCDC voi isCcdc = true, ton dau = 0. Yeu cau nghiep vu co tach rieng ton CCDC, nen can dot kiem ke CCDC rieng (showroom, to dien, van phong) sau.
 
 ---
 
@@ -262,7 +290,7 @@
 | B | ☐ Sửa thành kho KCTY | Cần BA xác nhận — ảnh hưởng tồn 2 kho |
 | C | ☐ Tạm hoãn, hỏi lại kế toán kho | |
 
-**Trả lời:**
+**Trả lời:** C - Tam hoan ma N_G612C_1, hoi lai ke toan kho. Ton dau dang lech (8 so voi 3) ma van co xuat 12 o THUHOI, chua du can cu de chon kho.
 
 ---
 
@@ -277,7 +305,7 @@
 | **A** | ☐ Có — tự sinh báo cáo đối chiếu sau import, gồm cả 3 kho | **Khuyến nghị.** |
 | B | ☐ Không — tôi tự xuất báo cáo đối chiếu bằng script sau khi import | |
 
-**Trả lời:**
+**Trả lời:** A - Tu sinh bao cao doi chieu sau import cho ca 3 kho (KCTY, KHOTP, thu hoi).
 
 ---
 
@@ -290,7 +318,7 @@
 | **A** | ☐ Có — chạy thử dev, đối chiếu xong rồi mới chạy thật | **Khuyến nghị.** |
 | B | ☐ Chạy thẳng production, có phương án rollback | |
 
-**Trả lời:**
+**Trả lời:** A - Chay thu tren dev, doi chieu xong moi chay that.
 
 ---
 
@@ -300,17 +328,40 @@
 |---|---|
 | Khoá idempotent (`sourceId` / `sourceLineKey`) | Đã thiết kế theo C1-A + C4-A, vừa khớp `VARCHAR(100)` và `@@unique` sẵn có |
 | Công cụ lập kế hoạch import | Đã xong (`qa/build-import-plan.py`), chạy lại được sau khi có bảng ánh xạ |
-| File mẫu bảng ánh xạ | `qa/reports/import-plan/mapping-template.csv` — 565 mã cần map |
+| Báo cáo đối chiếu 34 mã lệch (B4-B) | Đã xong (`qa/generate-reconciliation-report.py`) — **34 mã lệch** khớp đúng con số BA nêu, kèm CSV để BA điền nguyên nhân |
+| Bảng ánh xạ ưu tiên 156 mã (A1-A) | Đã xong (`qa/generate-mapping-table.py`) — 156 mã trong biên bản kiểm kho (ưu tiên) + 774 mã còn lại (làm sau) |
+| Kế hoạch tồn đầu `OPENING_BALANCE` (A3-A) | Đã xong — `qa/reports/import-plan/opening-balance-plan.csv`, ngày 01/01/2026, tách khỏi phiếu nhập thật |
+| Danh sách đối chiếu thủ công (B2-A, E3-C) | Đã xong — `qa/reports/import-plan/manual-reconciliation.csv` |
+| Phiếu điều chỉnh giá `ADJUSTMENT` (C3-A) | Đã xong — 38 dòng `CHENHLECH` trong `qa/reports/import-plan/adjustment-vouchers.csv` |
+| Vật tư CCDC (E2-A) | Đã xong — 49 mã đọc từ file phân loại, đặt cờ `isCcdc`, tồn đầu = 0 |
 | Tách mã hợp đồng khỏi mã vật tư | Đã làm — `00101/2026/HDCCTB` không đưa vào bảng ánh xạ |
-| Tách phiếu điều chỉnh giá | Đã làm — `CHENHLECH` đang chờ quyết định C3 |
-| Kiểm thử | 49 test case, chạy trong CI, không cần file của BA |
+| Kiểm thử | 67 test case, chạy trong CI, không cần file của BA |
+
+---
+
+## VIỆC CẦN BA LÀM TIẾP
+
+| # | Việc | File | Ghi chú |
+|---|---|---|---|
+| 1 | **Điền bảng ánh xạ 156 mã ưu tiên** | `qa/data/mapping-priority-stocktake.csv` | A1-A — điền trước. Mỗi mã bảng kê map tới **một** mã danh mục |
+| 2 | **Điền bảng ánh xạ phần còn lại** | `qa/data/mapping-rest.csv` | A1-A — làm sau. 774 mã chỉ có giao dịch |
+| 3 | **Tra cứu mã danh mục** | `qa/data/catalog-lookup.csv` | 287 mã danh mục (mã, tên, loại) |
+| 4 | **Điền nguyên nhân 34 mã lệch** | `qa/reports/reconciliation/reconciliation-detail.csv` | B4-B — cột *Nguyen nhan (BA dien)* và *Ghi chu (BA dien)* |
+| 5 | **Xác nhận 7 mã tồn đầu trống** | `qa/reports/import-plan/manual-reconciliation.csv` | B2-A — BA bổ sung số đúng từ sổ cái 2025 nếu tìm được |
+| 6 | **Hỏi kế toán kho về `N_G612C_1`** | — | E3-C — tồn đầu lệch (8 so với 3), có xuất 12 ở THUHOI |
 
 ---
 
 ## TÓM TẮT ƯU TIÊN
 
-**Trả lời trước (chặn Giai đoạn 2b):** A1, A2, A3, B1, B2, B3, C1, C4, D1, E1
+**Đã BA trả lời đủ 22/22 câu (15/11/2026).** Giai đoạn 2b có thể bắt đầu ngay khi BA gửi bảng ánh xạ.
 
-**Trả lời sau (để tôi chuẩn bị song song):** B4, B5, C2, C3, D2, E2, E3, F1, F2
+**Còn lại, chờ BA:**
 
-> Mỗi câu BA chỉ cần ghi `A` (đồng ý khuyến nghị) hoặc `B`/`C`/`D` + ghi chú ngắn. Trả lời theo thứ tự nhóm A → F.
+| Mục | Phụ thuộc | Lý do |
+|---|---|---|
+| Bảng ánh xạ mã | A1-A | Chặn toàn bộ — 2 hệ mã tách biệt, giao nhau 0/884 |
+| Nguyên nhân 34 mã lệch | B4-B | Chặn biên bản điều chỉnh |
+| Số tồn đầu 7 mã | B2-A | Không ảnh hưởng import — đặt 0, đối chiếu sau |
+| Kho cho `N_G612C_1` | E3-C | Chặn riêng 1 mã, không ảnh hưởng các mã khác |
+
