@@ -247,7 +247,7 @@ export default function AiReportPage() {
             <strong style={{ fontSize: 14 }}>Gợi ý nhập kho theo ngưỡng BA (A–H)</strong>
             <p style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{low.summary}</p>
             {low.highlights.length > 0 && (<ul style={{ marginTop: 8, paddingLeft: 18 }}>{low.highlights.map((h, i) => (<li key={i}>{h}</li>))}</ul>)}
-            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>Nguồn: backend tính từ inventories / inventory_transactions · {appliedLabel} · Tình trạng: HẾT HÀNG / Dưới ngưỡng / Sắp chạm ngưỡng / An toàn / F-Không xuất / H-Thu hồi.</p>
+            <p style={{ color: MUTED, fontSize: 12, marginTop: 8 }}>Nguồn: backend tính từ inventories / inventory_transactions · {appliedLabel} · Tình trạng: HẾT HÀNG / Dưới ngưỡng / Sắp chạm ngưỡng / An toàn / Không xuất trong kỳ – theo dõi / Thiếu số liệu – cần bổ sung / Thu hồi – theo dõi tồn.</p>
           </section>
           <section style={{ ...boxStyle, overflow: 'hidden' }}>
             <div style={{ padding: '14px 15px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
@@ -262,7 +262,7 @@ export default function AiReportPage() {
                   {filteredRows.map((r, ri) => {
                     const st = r[r.length - 1] ?? '';
                     const bg = st.includes('Dưới ngưỡng') || st.includes('HẾT') ? '#fef2f2' : st.includes('Sắp chạm') ? '#fffbeb' : undefined;
-                    return (<tr key={ri} style={bg ? { background: bg } : undefined}>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: ci === r.length - 1 && (st.includes('Dưới') || st.includes('HẾT')) ? '#b91c1c' : '#355575', fontSize: 12, fontWeight: ci === r.length - 1 ? 700 : 400 }}>{cell}</td>))}</tr>);
+                    return (<tr key={ri} style={bg ? { background: bg } : undefined}>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: ci === r.length - 1 && (st.includes('Dưới') || st.includes('HẾT')) ? '#b91c1c' : '#355575', fontSize: 12, fontWeight: ci === r.length - 1 ? 700 : 400 }}>{cell === '' ? '—' : cell}</td>))}</tr>);
                   })}
                   {(!lowTable || filteredRows.length === 0) && (<tr><td colSpan={8} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra kho thật: không có mã dưới ngưỡng trong kỳ này.</td></tr>)}
                 </tbody>
