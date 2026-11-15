@@ -351,14 +351,44 @@ nếu `manualThreshold == calculatedThreshold` thì **không** chứng minh đư
 | `frontend/src/features/ai-assistant/AiReportPage.tsx` (dòng mô tả nguồn) | `F-Không xuất / H-Thu hồi` | `Không xuất trong kỳ – theo dõi / Thiếu số liệu – cần bổ sung / Thu hồi – theo dõi tồn` |
 | `docs/02-design/ai/06-nguong-canh-bao-va-goi-y-ai.md` | `(to - from)/30.44` | `DAYS_PER_MONTH = 30.4375` + ghi rõ Excel cố định 8.77 tháng cho ảnh chụp 24/09/2026, hệ thống thật tính theo kỳ, tối thiểu 1 tháng |
 
+### 5.5. Bug phát hiện khi rà soát lại (đã sửa)
+
+Rà soát toàn diện sau khi tách commit đã phát hiện và sửa 5 lỗi. Mỗi lỗi đều
+được tái hiện bằng bài kiểm tra **đỏ trước khi sửa** rồi chuyển **xanh sau khi sửa**.
+
+| # | Triệu chứng | Nguyên nhân | Cách sửa | Bài kiểm tra |
+|---|---|---|---|---|
+| 1 | Thực kiểm của các kho khác nhau bị gộp chung một giá trị | Query `warehouse` chỉ chọn `warehouseCode`, `warehouseType` mà **không chọn `id`**, trong khi `warehouseCodeById` lại map theo `w.id` → `whCode` luôn rỗng → key khớp thành `|MÃ_VT` cho mọi kho | Bổ sung `id: true` vào `select` của query `warehouse` | `query warehouse phải chọn cả id để khớp thực kiểm theo kho` |
+| 2 | Lấy **nhầm phiếu đếm cũ** khi có nhiều phiếu đã duyệt | `orderBy: { countedAt: 'desc' }` của Prisma chỉ sắp xếp **trong phạm vi một phiếu kiểm**, không sắp xếp toàn cục; `countMap` giữ **bản ghi đầu tiên** đọc được | So sánh `countedAt` ở cấp khóa `(kho, mã vật tư)` và giữ phiếu **mới nhất** | `lấy thực kiểm gần nhất khi có nhiều phiếu đã duyệt` |
+| 3 | Tồn số không đọc được (`NaN`) bị báo **"HẾT HÀNG"** giả | `Number.parseFloat(g.closing) || 0` quy `NaN` thành `0`, rồi `deriveStatus` xem `closing <= 0` là "HẾT HÀNG" | Thêm cờ `hasStockData` vào `computeThresholdRow`; khi thiếu số liệu tồn thì báo **"Thiếu số liệu – cần bổ sung"** | `hasStockData = false → báo thiếu số liệu, không báo HẾT HÀNG giả` |
+| 4 | Số lượng `Decimal` của Prisma có thể thành `NaN` | `Number(c.actualQuantity ?? 0)` trên `Prisma.Decimal` không an toàn | Dùng `new Prisma.Decimal(...).toNumber()` như phần còn lại của adapter đã làm | `chuyển số lượng Decimal của Prisma thành number một cách an toàn` |
+| 5 | Kỳ **đúng 1 ngày** dùng số tháng **8.77** của file Excel thay vì 1 tháng | Điều kiện `end <= start` loại cả trường hợp `end === start`, khiến kỳ 1 ngày rơi về `DEFAULT_MONTHS_OBSERVED` | Đổi thành `end < start` (chỉ loại kỳ ngược); kỳ 1 ngày = 1/30.4375 tháng → làm tròn tối thiểu 1 tháng | `kỳ đúng 1 ngày vẫn là tối thiểu 1 tháng` |
+
+Ngoài ra còn sửa:
+
+- **Lỗi lint có sẵn**: `NotFoundException` import thừa trong
+  `backend/src/modules/inbound-voucher/prisma-inbound-repository.adapter.ts` (lỗi tồn
+  tại từ commit gốc `3766ebe`) → `npm run lint:check` của backend nay **sạch hoàn toàn**.
+- **Chú thích tiếng Trung** trong `frontend/src/styles.css` → chuyển sang tiếng Anh.
+- **Thiếu khả năng truy vết**: khi dùng nguồn `APPROVED_COUNT`, ngày thực kiểm
+  (`actualCountDate`) chưa hiển thị ra bảng. Bổ sung cột **"Ngày kiểm"** vào
+  bảng cảnh báo tồn thấp (backend `data-executor.ts` + frontend `AiReportPage.tsx`),
+  để BA luôn biết con số tồn đang lấy từ đâu.
+
+Bộ kiểm tra sau khi sửa: **35/35 suite, 335/335 test** backend (tăng 20 test so với
+trước rà soát) và **23/23 file, 122/122 test** frontend; bảng đếm 180 dòng vẫn
+khớp 100% so với file BA.
+
 ## 6. File liên quan
 
 | Tệp | Vai trò |
 |---|---|
 | `backend/src/modules/ai-assistant/tools/threshold-rules.ts` | Hàm tính thuần túy dùng chung (production + test) |
 | `backend/src/modules/ai-assistant/tools/threshold-excel.spec.ts` | Bài kiểm tra đối chiếu 180 dòng + bảng đếm cố định |
-| `backend/src/modules/ai-assistant/tools/threshold-rules.spec.ts` | Test thứ tự ưu tiên H→G→F, ánh xạ kho, xuất TB/tháng |
+| `backend/src/modules/ai-assistant/tools/threshold-rules.spec.ts` | Test thứ tự ưu tiên H→G→F, ánh xạ kho, xuất TB/tháng, quy đổi số tháng, thiếu số liệu tồn |
 | `backend/src/modules/ai-assistant/tools/adapters/prisma-inventory.adapter.ts` | Tool `get_low_stock_alerts` gọi hàm chung; nguồn tồn cấu hình được |
+| `backend/src/modules/ai-assistant/tools/adapters/prisma-inventory.adapter.spec.ts` | Test adapter: khớp thực kiểm theo kho, chọn phiếu mới nhất, Decimal an toàn, nguồn tồn mặc định |
+| `backend/src/modules/ai-assistant/tools/data-executor.ts` | Xuất bảng cảnh báo tồn thấp (kèm cột "Ngày kiểm") |
 | `qa/data/threshold-excel-fixture.json` | Fixture rút gọn 11 dòng (commit) — số lượng đã ẩn danh hóa |
 | `qa/recalc-excel-with-formulas.py` | Tính lại file BA bằng engine công thức |
 | `qa/build-threshold-fixture.py` | Sinh fixture từ file BA (kèm `warehouseType`) |
