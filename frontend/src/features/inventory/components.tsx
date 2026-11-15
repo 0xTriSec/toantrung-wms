@@ -67,14 +67,18 @@ export function FilterSelect({
   value: string;
   onChange: (value: string) => void;
   label: string;
-  options: Array<{ value: string; label: string; disabled?: boolean }>;
+  options: Array<{ value: string; label: string; disabled?: boolean; count?: number }>;
   showLabel?: boolean;
 }) {
   return (
     <label className={showLabel ? 'filter-select filter-select--labelled' : 'filter-select'}>
       {showLabel ? <span className="filter-select__label">{label}</span> : <span className="sr-only">{label}</span>}
       <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
-        {options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}{typeof option.count === 'number' ? ` (${option.count})` : ''}
+          </option>
+        ))}
       </select>
     </label>
   );
