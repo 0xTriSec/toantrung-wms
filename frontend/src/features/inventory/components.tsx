@@ -34,20 +34,25 @@ export function SearchBox({
   value,
   onChange,
   placeholder,
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
+  label?: string;
 }) {
   return (
-    <label className="inventory-search">
-      <AppIcon name="search" size={16} />
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
-      />
+    <label className={label ? 'inventory-search inventory-search--labelled' : 'inventory-search'}>
+      {label && <span className="inventory-search__label">{label}</span>}
+      <span className="inventory-search__control">
+        <AppIcon name="search" size={16} />
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={label ?? placeholder}
+        />
+      </span>
     </label>
   );
 }
@@ -57,17 +62,23 @@ export function FilterSelect({
   onChange,
   label,
   options,
+  showLabel = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
-  options: Array<{ value: string; label: string; disabled?: boolean }>;
+  options: Array<{ value: string; label: string; disabled?: boolean; count?: number }>;
+  showLabel?: boolean;
 }) {
   return (
-    <label className="filter-select">
-      <span className="sr-only">{label}</span>
+    <label className={showLabel ? 'filter-select filter-select--labelled' : 'filter-select'}>
+      {showLabel ? <span className="filter-select__label">{label}</span> : <span className="sr-only">{label}</span>}
       <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
-          {options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}{typeof option.count === 'number' ? ` (${option.count})` : ''}
+          </option>
+        ))}
       </select>
     </label>
   );

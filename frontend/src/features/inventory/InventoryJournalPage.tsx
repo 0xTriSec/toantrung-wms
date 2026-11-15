@@ -143,10 +143,22 @@ export default function InventoryJournalPage() {
   const canViewJournal = permissions.includes('journal:view');
   const allTransactions = useMemo(() => getAllStockTransactions(), []);
   const journalRecords = useMemo(() => buildJournalRecords(allTransactions), [allTransactions]);
-  const availableWarehouses = useMemo(() => new Set(allTransactions.map((item) => item.warehouse)), [allTransactions]);
-  const availableStockTypes = useMemo(() => new Set(allTransactions.map((item) => item.stockType)), [allTransactions]);
-  const availableOperations = useMemo(() => new Set(allTransactions.map((item) => item.operationType)), [allTransactions]);
   const hasLotData = useMemo(() => allTransactions.some((item) => Boolean(item.lotCode)), [allTransactions]);
+  const warehouseCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    allTransactions.forEach((item) => counts.set(item.warehouse, (counts.get(item.warehouse) ?? 0) + 1));
+    return counts;
+  }, [allTransactions]);
+  const stockTypeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    allTransactions.forEach((item) => counts.set(item.stockType, (counts.get(item.stockType) ?? 0) + 1));
+    return counts;
+  }, [allTransactions]);
+  const operationCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    allTransactions.forEach((item) => counts.set(item.operationType, (counts.get(item.operationType) ?? 0) + 1));
+    return counts;
+  }, [allTransactions]);
   const [query, setQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -256,6 +268,26 @@ export default function InventoryJournalPage() {
     .filter(Boolean)
     .length;
 
+  const emptyMessage = useMemo(() => {
+    if (invalidPeriod) return 'Khoảng ngày không hợp lệ. Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.';
+    if (!activeFilterCount) {
+      return useApi ? 'Chưa có giao dịch nào trong hệ thống.' : 'Chưa có giao dịch trong dữ liệu mẫu.';
+    }
+    const reasons: string[] = [];
+    if (warehouse !== 'KCTY' && warehouse !== 'all') reasons.push(`kho ${warehouse}`);
+    if (stockType !== 'all') reasons.push(`loại tồn ${stockType}`);
+    if (operationType !== 'all') reasons.push(`nghiệp vụ ${operationType}`);
+    if (type !== 'all') reasons.push(type === 'in' ? 'chiều nhập kho' : 'chiều xuất kho');
+    if (materialCode.trim()) reasons.push(`mã vật tư “${materialCode.trim()}”`);
+    if (lotCode.trim()) reasons.push(`mã lô “${lotCode.trim()}”`);
+    if (projectCode.trim()) reasons.push(`công trình/SPCT “${projectCode.trim()}”`);
+    if (query.trim()) reasons.push(`từ khóa “${query.trim()}”`);
+    const scope = reasons.length ? ` (${reasons.join(', ')})` : '';
+    return useApi
+      ? `Không có giao dịch đã ghi sổ phù hợp với bộ lọc${scope}.`
+      : `Không có giao dịch mẫu phù hợp với bộ lọc${scope}. Dữ liệu mẫu hiện chỉ có ${allTransactions.length} giao dịch tại kho KCTY.`;
+  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse]);
+
   const clearFilters = () => {
     setQuery('');
     setFrom('');
@@ -316,7 +348,7 @@ export default function InventoryJournalPage() {
         <span className="journal-mode">{useApi ? 'Dữ liệu trực tiếp' : 'Dữ liệu mock'}</span>
         <span className="journal-divider" aria-hidden="true" style={{ width: 1, height: 24, background: 'var(--border)', display: 'inline-block', margin: '0 4px' }} />
         {canCreateInbound && (
-          <button type="button" className="btn btn-secondary journal-btn" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
+          <button type="button" className="btn btn-secondary journal-btn journal-btn-inbound" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
         )}
         {canCreateOutbound && (
           <button type="button" className="btn btn-primary journal-btn" style={{ marginLeft: 32 }} onClick={() => nav(ROUTES.outbound)}>+ Tạo lệnh xuất</button>
@@ -324,22 +356,24 @@ export default function InventoryJournalPage() {
       </div>
       <section className="card table-card">
         <div className="filters journal-filters">
-          <SearchBox value={query} onChange={setQuery} placeholder="Mã vật tư, chứng từ, đối tượng..." />
+          <SearchBox label="Tìm nhanh" value={query} onChange={setQuery} placeholder="Mã vật tư, chứng từ, đối tượng..." />
           <JournalField label="Từ ngày"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></JournalField>
           <JournalField label="Đến ngày"><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></JournalField>
           <FilterSelect
             label="Kho"
+            showLabel
             value={warehouse}
             onChange={setWarehouse}
             options={[
-              { value: 'all', label: 'Tất cả kho' },
-              { value: 'KCTY', label: 'KCTY · Kho công ty', disabled: !useApi && !availableWarehouses.has('KCTY') },
-              { value: 'KHOTP', label: availableWarehouses.has('KHOTP') || useApi ? 'KHOTP · Kho thành phẩm' : 'KHOTP · Chưa có giao dịch mẫu', disabled: !useApi && !availableWarehouses.has('KHOTP') },
-              { value: 'THUHOI', label: availableWarehouses.has('THUHOI') || useApi ? 'THUHOI · Kho thu hồi' : 'THUHOI · Chưa có giao dịch mẫu', disabled: !useApi && !availableWarehouses.has('THUHOI') },
+              { value: 'all', label: 'Tất cả kho', count: allTransactions.length },
+              { value: 'KCTY', label: 'KCTY · Kho công ty', count: warehouseCounts.get('KCTY') ?? 0 },
+              { value: 'KHOTP', label: 'KHOTP · Kho thành phẩm', count: warehouseCounts.get('KHOTP') ?? 0 },
+              { value: 'THUHOI', label: 'THUHOI · Kho thu hồi', count: warehouseCounts.get('THUHOI') ?? 0 },
             ]}
           />
           <FilterSelect
             label="Chiều giao dịch"
+            showLabel
             value={type}
             onChange={(value) => setType(value as JournalTransactionType)}
             options={[{ value: 'all', label: 'Nhập và xuất' }, { value: 'in', label: 'Nhập kho' }, { value: 'out', label: 'Xuất kho' }]}
@@ -348,17 +382,17 @@ export default function InventoryJournalPage() {
         <div className="journal-filter-details">
           <JournalField label="Loại tồn">
             <select value={stockType} onChange={(event) => setStockType(event.target.value as JournalStockType)} aria-label="Loại tồn">
-              <option value="all">Tất cả loại tồn</option>
-              <option value="MATERIAL" disabled={!useApi && !availableStockTypes.has('MATERIAL')}>Vật tư</option>
-              <option value="TOOL" disabled={!useApi && !availableStockTypes.has('TOOL')}>{availableStockTypes.has('TOOL') || useApi ? 'Công cụ dụng cụ' : 'Công cụ dụng cụ · Chưa có giao dịch mẫu'}</option>
-              <option value="RECOVERED" disabled={!useApi && !availableStockTypes.has('RECOVERED')}>{availableStockTypes.has('RECOVERED') || useApi ? 'Vật tư thu hồi' : 'Vật tư thu hồi · Chưa có giao dịch mẫu'}</option>
+              <option value="all">Tất cả loại tồn ({allTransactions.length})</option>
+              <option value="MATERIAL">Vật tư ({stockTypeCounts.get('MATERIAL') ?? 0})</option>
+              <option value="TOOL">Công cụ dụng cụ ({stockTypeCounts.get('TOOL') ?? 0})</option>
+              <option value="RECOVERED">Vật tư thu hồi ({stockTypeCounts.get('RECOVERED') ?? 0})</option>
             </select>
           </JournalField>
           <JournalField label="Loại nghiệp vụ">
             <select value={operationType} onChange={(event) => setOperationType(event.target.value as JournalOperationType)} aria-label="Loại nghiệp vụ">
-              <option value="all">Tất cả nghiệp vụ</option>
+              <option value="all">Tất cả nghiệp vụ ({allTransactions.length})</option>
               {(Object.entries(operationLabels) as Array<[StockTransaction['operationType'], string]>).map(([value, label]) => (
-                <option key={value} value={value} disabled={!useApi && !availableOperations.has(value)}>{label}</option>
+                <option key={value} value={value}>{label} ({operationCounts.get(value) ?? 0})</option>
               ))}
             </select>
           </JournalField>
@@ -366,14 +400,21 @@ export default function InventoryJournalPage() {
             <input value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} placeholder="Nhập mã vật tư" aria-label="Mã vật tư" />
           </JournalField>
           <JournalField label="Mã lô">
-            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder={hasLotData || useApi ? 'Nhập mã lô' : 'Chưa có mã lô trong dữ liệu mẫu'} aria-label="Mã lô" disabled={!hasLotData && !useApi} />
+            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder={hasLotData || useApi ? 'Nhập mã lô' : 'Nhập mã lô (chưa có trong dữ liệu mẫu)'} aria-label="Mã lô" />
           </JournalField>
           <JournalField label="Mã công trình / SPCT">
             <input value={projectCode} onChange={(event) => setProjectCode(event.target.value)} placeholder="Nhập mã công trình hoặc SPCT" aria-label="Mã công trình" />
           </JournalField>
-          <div className="journal-filter-actions">
+          <div className={activeFilterCount ? 'journal-filter-actions journal-filter-actions--active' : 'journal-filter-actions'}>
             <span>{activeFilterCount ? `${activeFilterCount} bộ lọc đang dùng` : 'Chưa áp dụng bộ lọc'}</span>
-            <button type="button" className="btn btn-secondary" onClick={clearFilters} disabled={activeFilterCount === 0}>Xóa lọc</button>
+            <button
+              type="button"
+              className={activeFilterCount ? 'btn journal-btn-clear' : 'btn btn-secondary'}
+              onClick={clearFilters}
+              disabled={activeFilterCount === 0}
+            >
+              Xóa lọc
+            </button>
           </div>
         </div>
         {invalidPeriod && <div className="journal-validation" role="alert">Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.</div>}
@@ -389,7 +430,7 @@ export default function InventoryJournalPage() {
         <DataTable
           headers={['Ngày CT', 'Số CT', 'Chiều', 'Loại nghiệp vụ', 'Diễn giải', 'Mã VT', 'Tên VT', 'ĐVT', 'Mã lô', 'Kho', 'Mã KH / Đối tượng', 'Mã SPCT', 'Mã HĐ', 'Mã BP', 'SL nhập', 'SL xuất', 'Trạng thái']}
           rows={rows}
-          emptyMessage={invalidPeriod ? 'Khoảng ngày không hợp lệ.' : useApi ? 'Không có giao dịch đã ghi sổ phù hợp với bộ lọc.' : 'Không có giao dịch phù hợp với bộ lọc.'}
+          emptyMessage={emptyMessage}
         />
         {useApi ? (
           <Pagination count={apiTotal} page={page} totalPages={totalPages} onPageChange={setPage} />

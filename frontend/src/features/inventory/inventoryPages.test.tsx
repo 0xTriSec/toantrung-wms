@@ -86,7 +86,7 @@ describe('inventory pages', () => {
     expect(journalMarkup).toContain('Loại nghiệp vụ');
     expect(journalMarkup).toContain('Mã HĐ');
     expect(journalMarkup).toContain('Mã BP');
-    expect(journalMarkup).toContain('Chưa có mã lô trong dữ liệu mẫu');
+    expect(journalMarkup).toContain('Nhập mã lô (chưa có trong dữ liệu mẫu)');
     expect(journalMarkup).not.toContain('Tồn sau GD');
     expect(journalMarkup).not.toContain('Đã ghi sổ');
     const stockCardMarkup = renderPage(<StockCardPage />, ROUTES.inventoryStockCard);
@@ -111,14 +111,28 @@ describe('inventory pages', () => {
     await act(async () => root.unmount());
   });
 
-  it('keeps unavailable mock filters disabled and filters by specific operation', async () => {
+  it('keeps every filter option selectable and shows the matching record count', async () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
 
-    expect(container.querySelector<HTMLInputElement>('input[aria-label="Mã lô"]')?.disabled).toBe(true);
-    expect(container.querySelector<HTMLOptionElement>('option[value="TOOL"]')?.disabled).toBe(true);
-    expect(container.querySelector<HTMLOptionElement>('option[value="THUHOI"]')?.disabled).toBe(true);
+    // Không disable option nào: người dùng luôn có thể chọn mọi bộ lọc
+    // (trước đây option "disabled" khiến con trỏ chuột bị kẹt ở mục đầu tiên).
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Mã lô"]')?.disabled).toBe(false);
+    expect(container.querySelector<HTMLOptionElement>('option[value="TOOL"]')?.disabled).toBe(false);
+    expect(container.querySelector<HTMLOptionElement>('option[value="THUHOI"]')?.disabled).toBe(false);
+    expect(container.querySelector<HTMLOptionElement>('option[value="KHOTP"]')?.disabled).toBe(false);
+
+    // Mỗi option hiển thị số bản ghi sẽ khớp để người dùng thấy trước khi chọn.
+    const warehouseOptions = Array.from(
+      container.querySelectorAll<HTMLOptionElement>('select[aria-label="Kho"] option'),
+    );
+    expect(warehouseOptions.map((option) => option.textContent)).toEqual([
+      'Tất cả kho (9)',
+      'KCTY · Kho công ty (9)',
+      'KHOTP · Kho thành phẩm (0)',
+      'THUHOI · Kho thu hồi (0)',
+    ]);
 
     const operation = container.querySelector<HTMLSelectElement>('select[aria-label="Loại nghiệp vụ"]');
     expect(operation).not.toBeNull();
@@ -130,6 +144,60 @@ describe('inventory pages', () => {
     expect(container.textContent).toContain('PXK2609020');
     expect(container.textContent).toContain('Hiển thị 1 / 9 dòng');
     expect(container.textContent).not.toContain('PXK2608017');
+    await act(async () => root.unmount());
+  });
+
+  it('highlights the clear-filters button only while a filter is active', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
+
+    const actions = container.querySelector('.journal-filter-actions');
+    const clearButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent === 'Xóa lọc');
+    expect(clearButton).toBeDefined();
+
+    // Chưa có tiêu chí lọc: nút ở trạng thái nền trắng và bị vô hiệu hóa.
+    expect(actions?.classList.contains('journal-filter-actions--active')).toBe(false);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(false);
+    expect(clearButton?.disabled).toBe(true);
+
+    const warehouse = container.querySelector<HTMLSelectElement>('select[aria-label="Kho"]');
+    await act(async () => {
+      if (!warehouse) return;
+      warehouse.value = 'KHOTP';
+      warehouse.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    // Có tiêu chí lọc: nút nổi bật và sẵn sàng để xóa.
+    expect(container.querySelector('.journal-filter-actions')?.classList.contains('journal-filter-actions--active')).toBe(true);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(true);
+    expect(clearButton?.disabled).toBe(false);
+    expect(container.textContent).toContain('1 bộ lọc đang dùng');
+
+    await act(async () => clearButton?.click());
+    expect(container.querySelector('.journal-filter-actions')?.classList.contains('journal-filter-actions--active')).toBe(false);
+    expect(clearButton?.classList.contains('journal-btn-clear')).toBe(false);
+    expect(clearButton?.disabled).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  it('explains why a filter combination returns no rows instead of showing a blank table', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
+
+    const warehouse = container.querySelector<HTMLSelectElement>('select[aria-label="Kho"]');
+    expect(warehouse).not.toBeNull();
+    await act(async () => {
+      if (!warehouse) return;
+      warehouse.value = 'THUHOI';
+      warehouse.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    expect(container.textContent).toContain('Không có giao dịch mẫu phù hợp với bộ lọc');
+    expect(container.textContent).toContain('kho THUHOI');
+    expect(container.textContent).toContain('Hiển thị 0 / 9 dòng');
     await act(async () => root.unmount());
   });
 
