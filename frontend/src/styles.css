@@ -347,6 +347,28 @@ button.user-summary { border: 0; border-left: 1px solid var(--border); backgroun
   font-weight: 500;
 }
 .journal-filter-actions .btn { min-height: 34px; }
+.journal-filter-actions--active > span { color: #0f3c6b; font-weight: 700; }
+.journal-filter-actions .journal-btn-clear {
+  border-color: #d24449;
+  background: linear-gradient(100deg, #e5484d, #c93a40);
+  color: #fff;
+  box-shadow: 0 2px 8px rgb(229 72 77 / 26%);
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+.journal-filter-actions .journal-btn-clear:hover:not(:disabled) {
+  border-color: #b83238;
+  background: linear-gradient(100deg, #cf3f45, #b83238);
+  box-shadow: 0 4px 12px rgb(229 72 77 / 32%);
+  transform: translateY(-1px);
+}
+.journal-filter-actions .journal-btn-clear:active:not(:disabled) {
+  box-shadow: 0 1px 4px rgb(229 72 77 / 24%);
+  transform: translateY(0);
+}
+.journal-filter-actions .journal-btn-clear:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }

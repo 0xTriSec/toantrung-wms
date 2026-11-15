@@ -405,9 +405,16 @@ export default function InventoryJournalPage() {
           <JournalField label="Mã công trình / SPCT">
             <input value={projectCode} onChange={(event) => setProjectCode(event.target.value)} placeholder="Nhập mã công trình hoặc SPCT" aria-label="Mã công trình" />
           </JournalField>
-          <div className="journal-filter-actions">
+          <div className={activeFilterCount ? 'journal-filter-actions journal-filter-actions--active' : 'journal-filter-actions'}>
             <span>{activeFilterCount ? `${activeFilterCount} bộ lọc đang dùng` : 'Chưa áp dụng bộ lọc'}</span>
-            <button type="button" className="btn btn-secondary" onClick={clearFilters} disabled={activeFilterCount === 0}>Xóa lọc</button>
+            <button
+              type="button"
+              className={activeFilterCount ? 'btn journal-btn-clear' : 'btn btn-secondary'}
+              onClick={clearFilters}
+              disabled={activeFilterCount === 0}
+            >
+              Xóa lọc
+            </button>
           </div>
         </div>
         {invalidPeriod && <div className="journal-validation" role="alert">Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.</div>}
