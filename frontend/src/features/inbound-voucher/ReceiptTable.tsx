@@ -4,7 +4,6 @@ import {
   ConfigProvider,
   Flex,
   Table,
-  Typography,
 } from 'antd';
 
 import type { TableColumnsType } from 'antd';
@@ -121,7 +120,7 @@ export default function ReceiptTable({
     {
       title: 'THAO TÁC',
       key: 'actions',
-      width: 152,
+      width: 220,
       fixed: 'right',
       render: (_, record: GoodsReceipt) => {
         const receiptId = record.receiptId;
@@ -142,7 +141,7 @@ export default function ReceiptTable({
         return (
           <Flex
             align="center"
-            gap={4}
+            gap={6}
             wrap="nowrap"
           >
             {/* XEM: Cả hai vai trò đều được xem */}
@@ -158,47 +157,35 @@ export default function ReceiptTable({
 
             {/* SỬA: Chỉ Kế toán tổng hợp */}
             {(canEdit || (canResumeDraft && record.status === 'draft')) && (
-              <>
-                <Typography.Text type="secondary">
-                  |
-                </Typography.Text>
-
-                <Button
-                  type="link"
-                  size="small"
-                  disabled={!canEditReceipt}
-                  onClick={() => {
-                    if (receiptId && canEditReceipt) {
-                      onEdit(receiptId);
-                    }
-                  }}
-                >
-                  {record.status === 'draft' ? 'Tiếp tục' : 'Sửa'}
-                </Button>
-              </>
+              <Button
+                type="link"
+                size="small"
+                disabled={!canEditReceipt}
+                onClick={() => {
+                  if (receiptId && canEditReceipt) {
+                    onEdit(receiptId);
+                  }
+                }}
+              >
+                {record.status === 'draft' ? 'Tiếp tục' : 'Sửa'}
+              </Button>
             )}
 
             {/* HỦY: Chỉ Kế toán tổng hợp */}
             {canCancel && (
-              <>
-                <Typography.Text type="secondary">
-                  |
-                </Typography.Text>
-
-                <Button
-                  type="link"
-                  danger
-                  size="small"
-                  disabled={!canCancelReceipt}
-                  onClick={() => {
-                    if (receiptId && canCancelReceipt) {
-                      onCancel(receiptId);
-                    }
-                  }}
-                >
-                  Hủy
-                </Button>
-              </>
+              <Button
+                type="link"
+                danger
+                size="small"
+                disabled={!canCancelReceipt}
+                onClick={() => {
+                  if (receiptId && canCancelReceipt) {
+                    onCancel(receiptId);
+                  }
+                }}
+              >
+                Hủy
+              </Button>
             )}
           </Flex>
         );
@@ -241,10 +228,10 @@ export default function ReceiptTable({
           color: #1b2c3c;
           white-space: nowrap;
         }
-        .receipt-table-compact .ant-btn-link {
-          font-size: 13px;
-          padding: 0 4px;
-          height: 28px;
+        .receipt-table-compact .ant-table-tbody > tr > td:last-child {
+          white-space: nowrap;
+          padding-left: 14px !important;
+          padding-right: 14px !important;
         }
       `}</style>
       <Table<GoodsReceipt>
@@ -254,7 +241,7 @@ export default function ReceiptTable({
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1520 }}
+        scroll={{ x: 1588 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,

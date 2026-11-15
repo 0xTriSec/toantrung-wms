@@ -546,6 +546,66 @@ tbody tr:hover td { background: #f9fbfd; }
 /* Authentication pages keep their existing markup outside the dashboard layout. */
 .page-center { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 
+/* ---- Bảng kê phiếu nhập kho: bộ lọc + nút thao tác ---- */
+.receipt-filters__clear {
+  border-radius: 8px;
+  border-color: #cbd9e8;
+  background: #fff;
+  color: #344b68;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  transition: background-color 0.22s ease, border-color 0.22s ease,
+    box-shadow 0.22s ease, color 0.22s ease, transform 0.22s ease;
+}
+.receipt-filters__clear:hover:not(:disabled) {
+  border-color: #b8cadd;
+  background: #f7fafd;
+  box-shadow: 0 3px 8px rgb(15 23 42 / 8%);
+}
+.receipt-filters__clear--active {
+  border-color: #d24449;
+  background: linear-gradient(100deg, #e5484d, #c93a40);
+  color: #fff;
+  box-shadow: 0 2px 8px rgb(229 72 77 / 26%);
+}
+.receipt-filters__clear--active:hover:not(:disabled) {
+  border-color: #b83238;
+  background: linear-gradient(100deg, #cf3f45, #b83238);
+  box-shadow: 0 4px 12px rgb(229 72 77 / 32%);
+  transform: translateY(-1px);
+}
+.receipt-filters__clear--active:active:not(:disabled) {
+  box-shadow: 0 1px 4px rgb(229 72 77 / 24%);
+  transform: translateY(0);
+}
+.receipt-filters__clear:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
+/* Nút thao tác trong bảng: bo tròn, có khung, cân đối theo cột */
+.receipt-table-compact .ant-btn-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  line-height: 26px;
+  transition: background-color 0.2s ease, border-color 0.2s ease,
+    color 0.2s ease, box-shadow 0.2s ease;
+}
+.receipt-table-compact .ant-btn-link.ant-btn-link:not(.ant-btn-disabled):hover {
+  border-color: #b8d4ef;
+  background: #eef6ff;
+}
+.receipt-table-compact .ant-btn-link.ant-btn-dangerous:not(.ant-btn-disabled):hover {
+  border-color: #f2b6b9;
+  background: #fdecec;
+}
+.receipt-table-compact .ant-btn-link.ant-btn-disabled {
+  color: rgb(52 75 104 / 35%);
+}
+
 @media (max-width: 1100px) {
   .app-shell { grid-template-columns: 48px 158px minmax(0, 1fr); }
   .rail { width: 48px; }
