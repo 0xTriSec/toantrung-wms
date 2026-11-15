@@ -41,7 +41,6 @@ import {
 
 import { getDashboardData } from "../../services/dashboardservice";
 import { ROUTES } from "../../routes/paths";
-import type { MockMode } from "../../services/dashboardservice";
 
 import type {
   DashboardData,
@@ -448,8 +447,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [mockMode, setMockMode] = useState<MockMode>("success");
-
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true);
@@ -459,7 +456,6 @@ export default function Dashboard() {
         startDate: dateRange[0].format("YYYY-MM-DD"),
         endDate: dateRange[1].format("YYYY-MM-DD"),
         warehouseCode,
-        mode: mockMode,
       });
 
       setData(result);
@@ -472,7 +468,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange, mockMode, warehouseCode]);
+  }, [dateRange, warehouseCode]);
 
   useEffect(() => {
     void loadDashboard();
@@ -512,7 +508,7 @@ export default function Dashboard() {
           />
           <div className="dashboard-warehouse-summary">
             <span>Kho nghiệp vụ</span>
-            <strong>{String(data?.stats.warehouseCount ?? 3).padStart(2, "0")}</strong>
+            <strong>{String(data?.stats.warehouseCount ?? 0).padStart(2, "0")}</strong>
             <small>KCTY · KHOTP · THUHOI</small>
           </div>
 
@@ -527,37 +523,6 @@ export default function Dashboard() {
           />
         </div>
       </div>
-
-      {/*
-        Chỉ dùng khi kiểm thử giao diện:
-        ?mock=empty
-        ?mock=error
-      */}
-      {import.meta.env.DEV && (
-        <div className="dashboard-dev-tools">
-          <span>Kiểm thử trạng thái:</span>
-          <Button
-            size="small"
-            type={mockMode === "success" ? "primary" : "default"}
-            onClick={() => setMockMode("success")}
-          >
-            Có dữ liệu
-          </Button>
-          <Button
-            size="small"
-            onClick={() => setMockMode("empty")}
-          >
-            Empty
-          </Button>
-          <Button
-            size="small"
-            danger
-            onClick={() => setMockMode("error")}
-          >
-            Error
-          </Button>
-        </div>
-      )}
 
       {loading ? (
         <div className="dashboard-loading">
