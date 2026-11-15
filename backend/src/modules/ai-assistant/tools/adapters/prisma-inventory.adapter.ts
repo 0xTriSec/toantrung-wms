@@ -403,7 +403,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       codes.length
         ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true, category: true } }).catch(() => [])
         : [],
-      (this.prisma as any).warehouse.findMany({ select: { warehouseCode: true, warehouseType: true } }).catch(() => []),
+      (this.prisma as any).warehouse.findMany({ select: { id: true, warehouseCode: true, warehouseType: true } }).catch(() => []),
       actualStockSource === 'APPROVED_COUNT' && codes.length
         ? (this.prisma as any).stockTakeDetail
             .findMany({
@@ -423,13 +423,17 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     const unitMap = new Map((materials as any[]).map((m: any) => [m.code, m.unit ?? '']));
     const groupMap = new Map((materials as any[]).map((m: any) => [m.code, m.category ?? '']));
     const typeMap = new Map((warehouses as any[]).map((w: any) => [w.warehouseCode ?? w.warehouse_code, w.warehouseType ?? w.warehouse_type ?? '']));
-    // Thuc kiem da duyet gan nhat theo (kho, ma vat tu). Chi lay phiieu APPROVED.
+    // Thuc kiem da duyet gan nhat theo (kho, ma vat tu). Chi lay phieu APPROVED.
     const warehouseCodeById = new Map(
       (warehouses as any[]).map((w: any) => [w.id, w.warehouseCode ?? w.warehouse_code]),
     );
-    const countMap = new Map<string, { qty: number; date: string | null }>();
+    const countMap = new Map<
+      string,
+      { qty: number; date: string | null; countedAt: number }
+    >();
     for (const c of approvedCounts as any[]) {
       if (String(c.stockTake?.status ?? '').toUpperCase() !== 'APPROVED') continue;
+      const countedAtMs = c.countedAt ? new Date(c.countedAt).getTime() : NaN;
       const stockTakeDate = c.stockTake?.stockTakeDate
         ? new Date(c.stockTake.stockTakeDate).toISOString()
         : c.countedAt
@@ -437,12 +441,17 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
           : null;
       const whCode = String(warehouseCodeById.get(c.stockTake?.warehouseId) ?? '');
       const key = `${whCode}|${c.materialCode}`;
-      if (!countMap.has(key)) {
-        countMap.set(key, {
-          qty: Number(c.actualQuantity ?? 0),
-          date: stockTakeDate,
-        });
+      // Giu phieu dem MOI NHAT: `orderBy` cua Prisma chi sort trong pham vi
+      // moi stockTake, nen phai so sanh ngay dem o cap (kho, ma vat tu).
+      const existing = countMap.get(key);
+      if (existing && Number.isFinite(countedAtMs) && existing.countedAt >= countedAtMs) {
+        continue;
       }
+      countMap.set(key, {
+        qty: new Prisma.Decimal(c.actualQuantity ?? 0).toNumber(),
+        date: stockTakeDate,
+        countedAt: Number.isFinite(countedAtMs) ? countedAtMs : -Infinity,
+      });
     }
     const items = summary.groups.slice(0, 100).map((g) => {
       const outboundRaw = g.outbound;
@@ -450,7 +459,11 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         outboundRaw === null || outboundRaw === undefined
           ? null
           : Number.parseFloat(String(outboundRaw));
-      const closing = Number.parseFloat(g.closing) || 0;
+      // Ton so khong doc duoc (NaN) phai duoc bao "thieu so lieu", khong duoc
+      // quy ve 0 (se tao canh bao "HET HANG" gia).
+      const closingRaw = Number.parseFloat(String(g.closing));
+      const hasClosing = Number.isFinite(closingRaw);
+      const closing = hasClosing ? closingRaw : 0;
       const count = countMap.get(`${g.warehouseCode}|${g.materialCode}`);
       const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined;
       const actualStock = useCount ? count!.qty : closing;
@@ -466,6 +479,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         manualThreshold: manual,
         closingStock: actualStock,
         outbound,
+        hasStockData: useCount || hasClosing,
       });
       return {
         materialCode: g.materialCode,
