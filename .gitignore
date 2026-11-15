@@ -23,7 +23,7 @@ Thumbs.db
 qa/data/*.xlsx
 qa/data/*.xls
 qa/data/*.csv
-# Bao cao sinh khi chay bai kiem tra doi chieu (khong commit)
+# BAO CAO sinh khi chay bai kiem tra doi chieu (khong commit)
 qa/data/threshold-excel-report.json
 qa/data/threshold-excel-recalc.json
 # File Excel/JSON phuc vu AN DANH HOA so luong (sinh cuc bo, khong commit):
@@ -32,6 +32,10 @@ qa/data/*.anonymized.xlsx
 qa/data/*-anon.json
 qa/data/*-anon*.json
 qa/data/threshold-excel-anon-report.json
+# Bang ANH XA ma vật tu do BA lap (Q1) — KHONG phai du lieu thay the, nen COMMIT
+# de ca team dung chung va de doi chieu trong review.
+!qa/data/mapping.csv
+!qa/data/mapping-template.csv
 
 # File Excel goc cua BA nam o thu muc goc repo (du lieu that cua cong ty, KHONG commit)
 # Chi danh theo ten de tranh bo sung nham vao file khac cung ten.
