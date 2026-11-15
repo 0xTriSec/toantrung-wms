@@ -1,0 +1,288 @@
+﻿catalog_code,ten_vat_tu,loai_vat_tu
+A100,A100,Bộ xử lý
+A200,A200,Bộ xử lý
+A2K,Colorlight A2K,Bộ xử lý
+A35,A35,Bộ xử lý
+A4K,Colorlight A4K,Bộ xử lý
+A500,A500,Bộ xử lý
+A60,A60,Bộ xử lý
+ALU-AC-IN,"Alu Alcorest trong nhà 3mmx0,10mm",Vật tư cơ khí
+ALU-AC-OUT,"Alu Alcorest ngoài trời 3mmx0,21mm",Vật tư cơ khí
+ALU-TC-IN,"Alu Triều Chen trong nhà 3mmx0,10mm",Vật tư cơ khí
+ALU-TC-OUT,"Alu Triều Chen ngoài trời 3mmx0,20mm",Vật tư cơ khí
+BUS-N,"Thanh đồng N, E (12P)",Vật tư điện
+C-COL-5A-75E,Card Colorlight 5A 75E,Card
+C-COL-ACG7508,Card Colorlight ACG7508,Card
+C-COL-ACG7512,Card Colorlight ACG7512,Card
+C-COL-ACG7516,Card Colorlight ACG7516,Card
+C-COL-E120,Card Colorlight E120,Card
+C-COL-E320,Card Colorlight E320,Card
+C-COL-E80,Card Colorlight E80,Card
+C-KYS-G616,Card KYSTAR G616,Card
+C-KYS-G628,Card KYSTAR G628,Card
+C-KYS-KPB12,Card KYSTAR KPB12,Card
+C-KYS-KR7512,Card KYSTAR KR7512,Card
+C-KYS-KR7516,Card KYSTAR KR7516,Card
+C-KYS-R12,Card KYSTAR R12,Card
+CABINET,CABINET,Cabinet
+CB-1280X1120,Cabinet_1280X1120,Cabinet
+CB-1280X1280,Cabinet_1280X1280,Cabinet
+CB-1280X480,Cabinet_1280x480,Cabinet
+CB-1280X640,Cabinet_1280x640,Cabinet
+CB-1280X800,Cabinet_1280X800,Cabinet
+CB-1280X960,Cabinet_1280X960,Cabinet
+CB-640X1120,Cabinet_640x1120,Cabinet
+CB-640X1280,Cabinet_640x1280,Cabinet
+CB-640X480,Cabinet_640x480,Cabinet
+CB-640X640,Cabinet_640X640,Cabinet
+CB-640X800,Cabinet_640x800,Cabinet
+CB-640X960,Cabinet_640X960,Cabinet
+CB-960X1120,Cabine_960X1120,Cabinet
+CB-960X1280,Cabinet_960x1280,Cabinet
+CB-960X480,Cabinet_960x480,Cabinet
+CB-960X640,Cabinet_960x640,Cabinet
+CB-960X800,Cabinet_960X800,Cabinet
+CB-960X960,Cabinet_960x960,Cabinet
+CT-3P12A,Contactor 3P 12A Schneider,Vật tư điện
+CT-3P18A,Contactor 3P 18A Schneider,Vật tư điện
+CT-3P32A,Contactor 3P 32A Schneider,Vật tư điện
+CV-2C-2.5,CV 2x1Cx2.5mm2,Vật tư điện
+CV-2C-4.0,CV 2x1Cx4.0mm2,Vật tư điện
+CV-2C-6.0,CV 2x1Cx6.0mm2,Vật tư điện
+CV-4C-2.5,CV 4x1Cx2.5mm2,Vật tư điện
+CV-4C-4.0,CV 4x1Cx4.0mm2,Vật tư điện
+CV-4C-6.0,CV 4x1Cx6.0mm2,Vật tư điện
+CV-8C-2.5,CV 8x1Cx2.5mm2 (2 đường nguồn),Vật tư điện
+CV-8C-2.5_2,CV 8x1Cx2.5mm2 (2 đường nguồn),Vật tư điện
+CV-8C-4.0,CV 8x1Cx4.0mm2 (2 đường nguồn),Vật tư điện
+CV-8C-4.0_2,CV 8x1Cx4.0mm2 (2 đường nguồn),Vật tư điện
+CV-8C-6.0,CV 8x1Cx6.0mm2 (2 đường nguồn),Vật tư điện
+CV2.5-840-G,Dây CV2.5 dài 840mm - màu xanh,Vật tư điện
+CV2.5-840-R,Dây CV2.5 dài 840mm - màu đỏ,Vật tư điện
+CV2.5-840-Y,Dây CV2.5 dài 840mm - màu vàng,Vật tư điện
+DB-1100,Dây bus 1.1 mét,Vật tư điện
+DB-1500,Dây bus 1.5 mét,Vật tư điện
+DB-2000,Dây bus 2 mét,Vật tư điện
+DC-5V-CARD-600,Dây cấp nguồn 5V cho card (dây 1.5),Vật tư điện
+DC-5V-NGUON,Dây câp nguồn 5V cho module nối dài,Vật tư điện
+DCARD-CABIN,Đế card cabin,Vật tư điện
+DCARD-IN,Đế card indoor,Vật tư điện
+DM-1000,Dây mạng 1 mét,Vật tư điện
+DM-1500,Dây mạng 1.5 mét,Vật tư điện
+DNDM,Đầu nối dây mạng,Vật tư điện
+DNGUON-CABIN,Đế nguồn cabin,Vật tư điện
+DOM-6P-30A,Domino 6Pin 30A,Vật tư điện
+DT-CAB-1500,Dây nguồn thông cabin 1.5 mét (CVV3x2.5mm),Vật tư điện
+FC-KS-MFC630,Card kystar MFC630,Card
+FC-LS-EX902D,Card kystar EX902D,Card
+HOP-CARD,Hộp card,Vật tư điện
+HOP-ND,Hộp nối dây,Vật tư điện
+HOP-NG,Hộp nguồn,Vật tư điện
+KLS12,KLS12,Bộ xử lý
+KLS24,KLS24,Bộ xử lý
+KLS2C,KLS2C,Bộ xử lý
+KLS4C,KLS4C,Bộ xử lý
+KLS6C,KLS6C,Bộ xử lý
+KLS8C,KLS8C,Bộ xử lý
+KP1,KP1,Bộ xử lý
+KP2C,KP2C,Bộ xử lý
+KP2HC,KP2HC,Bộ xử lý
+KP2K,Kystar KP2K,Bộ xử lý
+KP4HC,KP4HC,Bộ xử lý
+KP4K,Kystar KP4K,Bộ xử lý
+KPB12,KPB12,Bộ xử lý
+LS16,LS16,Bộ xử lý
+M-GK-I-P1.25H,Indoor P1.25H Hub 320,Module
+M-GK-I-P1.53H,Indoor P1.53H,Module
+M-GK-I-P1.8H,Indoor P1.8 H,Module
+M-GK-I-P2.5H,Indoor P2.5 H,Module
+M-GK-I-P2H,Indoor P2 H,Module
+M-GK-I-P3.0H,Indoor P3.0 H,Module
+M-GK-I-P3H,Indoor P3H(192x192),Module
+M-GK-I-P4M,Indoor P4M,Module
+M-GK-I-Q1.53R,Indoor Q1.53 dẻo,Module
+M-GK-I-Q2.5R,Indoor P2.5 dẻo,Module
+M-GK-I-Q2R,Indoor Q2 dẻo,Module
+M-GK-O-P2.5H,Outdoor P2.5 H,Module
+M-GK-O-P3.0H,Outdoor P3.0 H,Module
+M-GK-O-P4H,Outdoor P4 H,Module
+M-GK-O-P5H,Outdoor P5 H,Module
+M-GK-O-P8H,Outdoor P8 H,Module
+M-LAM-I-P1.53P,Module indoor P1.53 P,Module
+M-LAM-I-P1.8P,Module indoor P1.8P,Module
+M-LAM-I-P2.5P,Module indoor P2.5P,Module
+M-LAM-I-P2P,Module indoor P2 P,Module
+M-LAM-I-P3.0P,Module indoor P3.0 P,Module
+M-LAM-I-P3P,Module indoor P3 P (192X192),Module
+M-LAM-I-P4P,Module indoor P4 P,Module
+M-LAM-O-P3.0P,Module outdoor P3.0 P,Module
+M-LAM-O-P4P,Module outdoor P4 P,Module
+M-LAM-O-P5P,Module outdoor P5 P,Module
+M-LN-I-Q1.25GOB,Module indoor Q1.25GOB,Module
+M-QL-I-Q1.53H,Indoor Q1.53 H- HUB 75,Module
+M-QL-I-Q1.53H75,Indoor Q1.53 H- HUB 75,Module
+M-QL-I-Q1.8HR,Indoor Q1.8 H,Module
+M-QL-I-Q153H320,Indoor Q1.53H 320,Module
+M-QL-I-Q2.5H,Indoor Q2.5 H,Module
+M-QL-I-Q2.5PRO,Indoor Q2.5 PRO,Module
+M-QL-I-Q2.6H,Indoor q2.6H,Module
+M-QL-I-Q2H,Indoor Q2 H,Module
+M-QL-I-Q2PRO,Indoor Q2 PRO,Module
+M-QL-I-Q3.0H,Indoor Q3.0 H,Module
+M-QL-I-Q3.0PRO,Indoor Q3.0PRO,Module
+M-QL-I-Q3.91,Indoor Q3.91,Module
+M-QL-I-Q3H,Indoor Q3H(192x192),Module
+M-QL-I-Q3PRO,Indoor Q3PRO(192x192),Module
+M-QL-I-R2.5H,Indoor R2.5H,Module
+M-QL-I-RX2H,Indoor RX2H,Module
+M-QL-O-P10FULL,Outdoor P10 FULL,Module
+M-QL-O-P10R,Outdoor P10 R,Module
+M-QL-O-P10RG,Outdoor P10 RG,Module
+M-QL-O-Q2.5H,Outdoor Q2.5 H,Module
+M-QL-O-Q2.5PRO,Outdoor Q2.5 PRO,Module
+M-QL-O-Q3.0H,Outdoor Q3.0 H,Module
+M-QL-O-Q3.0PRO,Outdoor Q3.0 PRO,Module
+M-QL-O-Q3.91PRO,Outdoor Q3.91 PRO,Module
+M-QL-O-Q4H,Outdoor Q4 H,Module
+M-QL-O-Q4PRO,Outdoor Q4 PRO,Module
+M-QL-O-Q5H,Outdoor Q5 H,Module
+M-QL-O-Q5PRO,Outdoor Q5 PRO,Module
+MCB-2P0610K,MCB 2P 6A 10kA Schneider,Vật tư điện
+MCB-2P1010K,MCB 2P 10A 10kA Schneider,Vật tư điện
+MCB-2P1610K,MCB 2P 16A 10kA Schneider,Vật tư điện
+MCB-2P2010K,MCB 2P 20A 10kA Schneider,Vật tư điện
+MCB-2P2510K,MCB 2P 25A 10kA Schneider,Vật tư điện
+MCB-2P3210K,MCB 2P 32A 10kA Schneider,Vật tư điện
+MCB-2P4010K,MCB 2P 40A 10kA Schneider,Vật tư điện
+MCB-2P5010K,MCB 2P 50A 10kA Schneider,Vật tư điện
+MCB-2P6310K,MCB 2P 63A 10kA Schneider,Vật tư điện
+MCB-3P1010K,MCB 3P 10A 10kA Schneider,Vật tư điện
+MCB-3P1610K,MCB 3P 16A 10kA Schneider,Vật tư điện
+MCB-3P2010K,MCB 3P 20A 10kA Schneider,Vật tư điện
+MCB-3P2510K,MCB 3P 25A 10kA Schneider,Vật tư điện
+MCB-3P3210K,MCB 3P 32A 10kA Schneider,Vật tư điện
+MCB-3P4010K,MCB 3P 40A 10kA Schneider,Vật tư điện
+MCB-3P5010K,MCB 3P 50A 10kA Schneider,Vật tư điện
+MCB-3P6310K,MCB 3P 63A 10kA Schneider,Vật tư điện
+MCCB-3P1515K,MCCB 3P 15A 15kA Schneider,Vật tư điện
+MCCB-3P1615K,MCCB 3P 16A 15kA Schneider,Vật tư điện
+MCCB-3P2015K,MCCB 3P 20A 15kA Schneider,Vật tư điện
+MCCB-3P2515K,MCCB 3P 25A 15kA Schneider,Vật tư điện
+MCCB-3P3015K,MCCB 3P 30A 15kA Schneider,Vật tư điện
+MCCB-3P4015K,MCCB 3P 40A 15kA Schneider,Vật tư điện
+MCCB-3P5015K,MCCB 3P 50A 15kA Schneider,Vật tư điện
+MCCB-3P6015K,MCCB 3P 60A 15kA Schneider,Vật tư điện
+MCCB-3P7515K,MCCB 3P 75A 15kA Schneider,Vật tư điện
+N-CHAM,Nam châm module,Vật tư điện
+N-CL-A-350AK-5,Nguồn CL 5V350W,Nguồn
+N-MW-LRS-350-5,Nguồn Meawell 5V350W,Nguồn
+NC,Nam châm card,Vật tư điện
+N_Q1.8IGOB,Indoor Q1.8GOB,Module
+N_Q2.6IGOB,Indoor Q2.6GOB,Module
+N_QL-I-Q2GOB,Indoor Q2GOB,Module
+N_QL-Q1.5IGOB,Indoor Q1.5GOB,Module
+OC-CL-VX10,Colorlight VX10,Bộ xử lý
+OC-CL-X12,Colorlight X12,Bộ xử lý
+OC-CL-X12M,Colorlight X12M,Bộ xử lý
+OC-CL-X16E,Colorlight X16E,Bộ xử lý
+OC-CL-X20,Colorlight X20,Bộ xử lý
+OC-CL-X26M,Colorlight X26M,Bộ xử lý
+OC-CL-X2M,Colorlight X2M,Bộ xử lý
+OC-CL-X2S,Colorlight X2S,Bộ xử lý
+OC-CL-X40M,Colorlight X40M,Bộ xử lý
+OC-CL-X4M,Colorlight X4M,Bộ xử lý
+OC-CL-X4S,Colorlight X4S,Bộ xử lý
+OC-CL-X6,Colorlight X6,Bộ xử lý
+OC-CL-X7,Colorlight X7,Bộ xử lý
+OC-CL-X8M,Colorlight X8M,Bộ xử lý
+OC-KS-KLS12,Kystar KLS12,Bộ xử lý
+OC-KS-KLS24,Kystar KLS24,Bộ xử lý
+OC-KS-KLS2C,Kystar KLS2C,Bộ xử lý
+OC-KS-KLS4C,Kystar KLS4C,Bộ xử lý
+OC-KS-KLS6C,Kystar KLS6C,Bộ xử lý
+OC-KS-KLS8C,Kystar KLS8C,Bộ xử lý
+OC-KS-LS16,Kystar LS16,Bộ xử lý
+OC-KS-U1AU1S,Kystar U1AU1S,Bộ xử lý
+OC-KS-U3PRO,Kystar U3PRO,Bộ xử lý
+OC-KS-U4,Kystar U4,Bộ xử lý
+OF-CL-A100,Colorlight A100,Bộ xử lý
+OF-CL-A200,Colorlight A200,Bộ xử lý
+OF-CL-A35,Colorlight A35,Bộ xử lý
+OF-CL-A500,Colorlight A500,Bộ xử lý
+OF-CL-A60,Colorlight A60,Bộ xử lý
+OF-CL-A800,Colorlight A800,Bộ xử lý
+OF-KS-KP1,Kystar KP1,Bộ xử lý
+OF-KS-KP2C,Kystar K2C,Bộ xử lý
+OF-KS-KP2HC,Kystar KP2HC,Bộ xử lý
+OF-KS-KP4HC,Kystar KP4HC,Bộ xử lý
+OF-KS-KPB12,Kystar KPB12,Bộ xử lý
+OL-3P13A,Relay nhiệt 3P 13A Schneider,Vật tư điện
+OL-3P18A,Relay nhiệt 3P 18A Schneider,Vật tư điện
+OL-3P25A,Relay nhiệt 3P 25A Schneider,Vật tư điện
+OL-3P32A,Relay nhiệt 3P 32A Schneider,Vật tư điện
+PK-BN-NG,bát nhựa gắn nguồn,Vật tư điện
+PK-DR,Dây rút,Vật tư điện
+PK-NN-DC,"Núm nhựa đế card, xương cá",Vật tư điện
+PK-VD-N,Vít dù ngắn,Vật tư điện
+RC-NV-MRV208,Novastart MRV208,Card
+RC-NV-MRV316,Novastart MRV316,Card
+RC-NV-MRV336,Novastart MRV336,Card
+RC-NV-MRV366,Novastart MRV366,Card
+SC-HD-HDT901,HDT901,Card
+SC-KS-P2S,Kystar P2S,Card
+SC-NV-MFN300,Novastart  MFN300,Card
+SH3,SH3,Card
+TD-IN-302015,Tủ điện trong nhà: 300x200x150mm,Vật tư điện
+TD-IN-403015,Tủ điện trong nhà: 400x300x150mm,Vật tư điện
+TD-IN-504018,Tủ điện trong nhà: 500x400x180mm,Vật tư điện
+TD-OUT-453020,Tủ điện ngoài trời : 450x300x200mm,Vật tư điện
+TD-OUT-554020,Tủ điện ngoài trời : 550x400x200mm,Vật tư điện
+TD-OUT-654020,Tủ điện ngoài trời : 650x400x200mm,Vật tư điện
+TM-24H-SEL,Timer Selec 24H,Vật tư điện
+VP-CL-A2K,Colorlight A2K,Bộ xử lý
+VP-CL-A4K,Colorlight A4K,Bộ xử lý
+VP-CL-AX06,Colorlight AX06,Bộ xử lý
+VP-CL-AX08,Colorlight AX08,Bộ xử lý
+VP-KS-KP2K,Kystart KP2K,Bộ xử lý
+VP-KS-KP4K,KP4k,Bộ xử lý
+VT001,Sắt 20x40,Vật tư cơ khí
+VT002,Sắt 20x20,Vật tư cơ khí
+VT003,Sắt 30x60,Vật tư cơ khí
+VT004,Tole ốp viền 1mm,Vật tư cơ khí
+VT005,"Dây hàn mig, khí hàn",Vật tư cơ khí
+VT006,Sơn tĩnh điện,Vật tư cơ khí
+VT007,Pát L 15p,Vật tư cơ khí
+VT008,Màn PE,Vật tư cơ khí
+VT009,"Tắc kê nhựa, vít gỗ",Vật tư cơ khí
+VT012,Nhôm,Vật tư cơ khí
+VT013,Co nhôm,Vật tư cơ khí
+VT014,Ke góc vàng,Vật tư cơ khí
+VT015,V nhôm,Vật tư cơ khí
+VT016,Vít dù ngắn,Vật tư cơ khí
+VT017,Vít dù dài,Vật tư cơ khí
+VT018,Ốc đen,Vật tư cơ khí
+VT019,Sơn dặm,Vật tư cơ khí
+VT020,Alu,Vật tư cơ khí
+VT021,Phủ keo led,Vật tư cơ khí
+VT022,Đục lỗ,Vật tư cơ khí
+VT023,Keo silicon,Vật tư cơ khí
+VT025,Quạt 5V (120x120) kèm nắp che chống nước,Vật tư điện
+VT026,Nắp che chống nước,Vật tư điện
+VT027,Quạt 5V (120x120) không kèm nắp che chống nước,Vật tư điện
+VX10,VX10,Bộ xử lý
+VX20,VX20,Bộ xử lý
+VX6,VX6,Bộ xử lý
+X12.,X12,Bộ xử lý
+X12M,X12m,Bộ xử lý
+X16E,X16E,Bộ xử lý
+X20.,X20,Bộ xử lý
+X20M,X20m,Bộ xử lý
+X26M,X26m,Bộ xử lý
+X2M,X2m,Bộ xử lý
+X2S,X2s,Bộ xử lý
+X40M,X40m,Bộ xử lý
+X4M,X4m,Bộ xử lý
+X4S,X4s,Bộ xử lý
+X6,X6,Bộ xử lý
+X7,X7,Bộ xử lý
+X8M,X8m,Bộ xử lý
