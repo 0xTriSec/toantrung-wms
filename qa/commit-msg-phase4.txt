@@ -1,0 +1,43 @@
+feat(data-import): add rollback, audit logging, and CI dry run
+
+Implement phase 4 of the real data import tool: rollback support, an audit
+trail for every run, and a CI workflow that only exercises dry-run mode.
+
+Rollback:
+- Add --rollback all and --rollback voucher <sourceId> to the import CLI.
+- Delete only movements whose sourceId matches the import tool format
+  (IN/OUT/OPENING_BALANCE with date, voucher number, and warehouse code),
+  so operational movements are never touched.
+- Recalculate total_imported, total_exported, and closing_stock from the
+  remaining movements. The inventories table stores derived balances, so
+  deleting movements without recalculating them would corrupt stock.
+- Run the whole operation in a single transaction so a failure leaves the
+  database untouched.
+- Require a _test database name, the ROLLBACK confirmation, and an active
+  actor account.
+
+Audit logging:
+- Write an audit_logs row for every apply and rollback run, recording the
+  actor, timestamp, target database, cutoff, mapping file, verified checksum
+  count, line and voucher counts, grouped error codes, and duration.
+- Write an equivalent JSON audit file for dry-run, which has no database
+  connection.
+- Reuse the existing AuditLog model, so no schema change is required.
+
+CI:
+- Add a data-import-dry-run workflow that runs on pull requests touching the
+  import tool, the source spreadsheets, or the mapping tables.
+- Run unit tests, ESLint, and the import in dry-run mode against the real
+  ledgers in the repository, then upload the generated reports.
+- No PostgreSQL service is started, because dry-run never writes.
+
+Tests and docs:
+- Add unit tests for the sourceId format check and error code summary.
+- Document the implementation in the design document and in a phase 4
+  implementation note.
+
+Verification on toantrung_wms_import_test: apply posted 153 vouchers and
+156 lines, rollback all removed exactly 156 movements and recalculated 14
+balance rows leaving zero closing stock and no negative balances, rollback
+voucher removed exactly one movement, and a second apply produced identical
+counts.
