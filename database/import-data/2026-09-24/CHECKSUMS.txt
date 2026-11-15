@@ -1,0 +1,9 @@
+# SHA-256 cua du lieu Excel goc cua BA (import-data/2026-09-24)
+# Cong cuu nhap kiem tra file nay truoc khi doc.
+# File goc khong sua doi; doi ten file se lam hash khong khop.
+
+c624b570a8896959582d9bcf1a8cef18c2f6bd4bb9037cda01d921344abae7a1  BÁO CÁO KIỂM KHO_24.09 (HẰNG) (1).xlsx
+f1534f2b62d8ad18b198fd1216cac590ee3dcb5580bc37212135b7c59fbab72f  BẢNG KÊ NHẬP.xlsx
+61f20c2bdfab5d75e30bce64544ea9a01c03842631d5afbca1a6e2498651056f  BẢNG KÊ XUẤT.xlsx
+783b7d79341a7853c91ae1621089ad5045d82bfd25143f1ae62090c37ed1f419  DANH MỤC VẬT TƯ.xlsx
+05b45c83cf151aa5627676df55a85b060c56e01a75a2663907e7075f4d9d3399  PHAN_LOAI_CCDC_THEO_MAU_KIEM_KHO_24.09.xlsx
