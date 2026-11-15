@@ -23,7 +23,7 @@ Thumbs.db
 qa/data/*.xlsx
 qa/data/*.xls
 qa/data/*.csv
-# Bao cao sinh khi chay bai kiem tra doi chieu (khong commit)
+# BAO CAO sinh khi chay bai kiem tra doi chieu (khong commit)
 qa/data/threshold-excel-report.json
 qa/data/threshold-excel-recalc.json
 # File Excel/JSON phuc vu AN DANH HOA so luong (sinh cuc bo, khong commit):
@@ -32,3 +32,28 @@ qa/data/*.anonymized.xlsx
 qa/data/*-anon.json
 qa/data/*-anon*.json
 qa/data/threshold-excel-anon-report.json
+# Bang ANH XA ma vật tu do BA lap (A1) — KHONG phai du lieu thay the, nen COMMIT
+# de ca team dung chung va de doi chieu trong review.
+!qa/data/mapping.csv
+!qa/data/mapping-template.csv
+!qa/data/mapping-priority-stocktake.csv
+!qa/data/mapping-rest.csv
+!qa/data/catalog-lookup.csv
+# Bao cao 34 ma lech (B4-B) — BA dien nguyen nhan vao 2 cot cuoi, nen COMMIT.
+!qa/data/reconciliation-34-mismatch.csv
+
+# File Excel goc cua BA: da duoc dua vao database/import-data/2026-09-24/ (co CHECKSUMS).
+# Cac ban goc con nam o goc repo (khong commit) van duoc chan theo ten de tranh bo sung
+# nham vao file khac cung ten.
+/BÁO CÁO KIỂM KHO*.xlsx
+/BẢNG KÊ NHẬP*.xlsx
+/BẢNG KÊ XUẤT*.xlsx
+/DANH MỤC VẬT TƯ*.xlsx
+/PHAN_LOAI_CCDC*.xlsx
+
+# Bao cao do luong chat luong du lieu (sinh cuc bo tu file Excel goc)
+qa/reports/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
