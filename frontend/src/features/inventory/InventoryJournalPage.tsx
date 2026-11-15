@@ -324,11 +324,12 @@ export default function InventoryJournalPage() {
       </div>
       <section className="card table-card">
         <div className="filters journal-filters">
-          <SearchBox value={query} onChange={setQuery} placeholder="Mã vật tư, chứng từ, đối tượng..." />
+          <SearchBox label="Tìm nhanh" value={query} onChange={setQuery} placeholder="Mã vật tư, chứng từ, đối tượng..." />
           <JournalField label="Từ ngày"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></JournalField>
           <JournalField label="Đến ngày"><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></JournalField>
           <FilterSelect
             label="Kho"
+            showLabel
             value={warehouse}
             onChange={setWarehouse}
             options={[
@@ -340,6 +341,7 @@ export default function InventoryJournalPage() {
           />
           <FilterSelect
             label="Chiều giao dịch"
+            showLabel
             value={type}
             onChange={(value) => setType(value as JournalTransactionType)}
             options={[{ value: 'all', label: 'Nhập và xuất' }, { value: 'in', label: 'Nhập kho' }, { value: 'out', label: 'Xuất kho' }]}
