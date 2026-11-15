@@ -257,14 +257,14 @@ export default function AiReportPage() {
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', minWidth: 1000, borderCollapse: 'collapse' }}>
-                <thead><tr>{(lowTable ? lowTable.columns : ['Kho', 'Mã VT', 'Tồn', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng']).map((c) => (<th key={c} scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, color: '#597895', textAlign: 'left', fontSize: 11 }}>{c.toUpperCase()}</th>))}</tr></thead>
+                <thead><tr>{(lowTable ? lowTable.columns : ['Kho', 'Mã VT', 'Tồn', 'Ngày kiểm', 'TB xuất/tháng', 'Nhóm', 'Ngưỡng', 'Thiếu', 'Tình trạng']).map((c) => (<th key={c} scope="col" style={{ padding: '13px 11px', background: '#f5f8fc', borderBottom: `1px solid ${BORDER}`, color: '#597895', textAlign: 'left', fontSize: 11 }}>{c.toUpperCase()}</th>))}</tr></thead>
                 <tbody>
                   {filteredRows.map((r, ri) => {
                     const st = r[r.length - 1] ?? '';
                     const bg = st.includes('Dưới ngưỡng') || st.includes('HẾT') ? '#fef2f2' : st.includes('Sắp chạm') ? '#fffbeb' : undefined;
                     return (<tr key={ri} style={bg ? { background: bg } : undefined}>{r.map((cell, ci) => (<td key={ci} style={{ padding: '12px 11px', borderBottom: '1px solid #e9eef5', color: ci === r.length - 1 && (st.includes('Dưới') || st.includes('HẾT')) ? '#b91c1c' : '#355575', fontSize: 12, fontWeight: ci === r.length - 1 ? 700 : 400 }}>{cell === '' ? '—' : cell}</td>))}</tr>);
                   })}
-                  {(!lowTable || filteredRows.length === 0) && (<tr><td colSpan={8} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra kho thật: không có mã dưới ngưỡng trong kỳ này.</td></tr>)}
+                  {(!lowTable || filteredRows.length === 0) && (<tr><td colSpan={(lowTable ? lowTable.columns : []).length || 9} style={{ padding: 35, textAlign: 'center', color: MUTED }}>Đã kiểm tra kho thật: không có mã dưới ngưỡng trong kỳ này.</td></tr>)}
                 </tbody>
               </table>
             </div>
