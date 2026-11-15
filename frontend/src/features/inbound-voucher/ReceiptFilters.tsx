@@ -1,4 +1,4 @@
-
+import { useMemo } from 'react';
 import { Button, ConfigProvider, DatePicker, Flex, Input, Select } from 'antd';
 import dayjs from 'dayjs';
 
@@ -31,12 +31,42 @@ const materialGroupOptions = [
   { label: 'Vật tư mạng', value: 'network' },
 ];
 
+/** Chiều cao chuẩn dùng chung cho mọi ô lọc để chúng thẳng hàng. */
+const CONTROL_HEIGHT = 38;
+
 export default function ReceiptFilters({
   value,
   onChange,
   supplierOptions = [],
   warehouseOptions = [],
 }: ReceiptFiltersProps) {
+  // Số bộ lọc đang có hiệu lực: dùng để tô đỏ nút "Xóa lọc" khi
+  // người dùng đang ở chế độ lọc, giúp họ nhận biết ngay trạng thái.
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (value.search.trim()) count += 1;
+    if (value.status) count += 1;
+    if (value.materialGroup) count += 1;
+    if (value.supplier) count += 1;
+    if (value.warehouse) count += 1;
+    if (value.fromDate || value.toDate) count += 1;
+    return count;
+  }, [value]);
+
+  const hasActiveFilter = activeFilterCount > 0;
+
+  const clearFilters = () => {
+    onChange({
+      search: '',
+      status: undefined,
+      materialGroup: undefined,
+      supplier: undefined,
+      warehouse: undefined,
+      fromDate: undefined,
+      toDate: undefined,
+    });
+  };
+
   return (
     <ConfigProvider
       theme={{
@@ -47,7 +77,35 @@ export default function ReceiptFilters({
         },
       }}
     >
+      <style>{`
+        .receipt-filters .ant-input-search,
+        .receipt-filters .ant-input-search .ant-input-group,
+        .receipt-filters .ant-input-search .ant-input-wrapper,
+        .receipt-filters .ant-input-search .ant-input-affix-wrapper {
+          height: ${CONTROL_HEIGHT}px;
+        }
+        .receipt-filters .ant-input-affix-wrapper,
+        .receipt-filters .ant-select-selector,
+        .receipt-filters .ant-picker {
+          border-radius: 8px !important;
+        }
+        .receipt-filters .ant-input-search .ant-input-group-wrapper {
+          display: block;
+        }
+        .receipt-filters .ant-input-search .ant-input-group {
+          display: flex;
+          align-items: center;
+        }
+        .receipt-filters .ant-input-affix-wrapper {
+          align-items: center;
+        }
+        .receipt-filters .ant-input-search .ant-input-affix-wrapper > input.ant-input {
+          height: auto;
+          font-size: 13.5px;
+        }
+      `}</style>
       <Flex
+        className="receipt-filters"
         gap={10}
         align="center"
         wrap="wrap"
@@ -65,7 +123,7 @@ export default function ReceiptFilters({
             })
           }
           size="middle"
-          style={{ width: 280, maxWidth: '100%', height: 38, fontSize: 13.5 }}
+          style={{ width: 280, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
@@ -78,7 +136,7 @@ export default function ReceiptFilters({
           onChange={(status) =>
             onChange({ ...value, status })
           }
-          style={{ width: 150, maxWidth: '100%', height: 38, fontSize: 13.5 }}
+          style={{ width: 150, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
@@ -91,7 +149,7 @@ export default function ReceiptFilters({
           onChange={(materialGroup) =>
             onChange({ ...value, materialGroup })
           }
-          style={{ width: 150, maxWidth: '100%', height: 38, fontSize: 13.5 }}
+          style={{ width: 150, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
@@ -104,7 +162,7 @@ export default function ReceiptFilters({
           size="middle"
           optionFilterProp="label"
           onChange={(supplier) => onChange({ ...value, supplier })}
-          style={{ width: 190, maxWidth: '100%', height: 38, fontSize: 13.5 }}
+          style={{ width: 190, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
@@ -115,7 +173,7 @@ export default function ReceiptFilters({
           allowClear
           size="middle"
           onChange={(warehouse) => onChange({ ...value, warehouse })}
-          style={{ width: 130, maxWidth: '100%', height: 38, fontSize: 13.5 }}
+          style={{ width: 130, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <DatePicker.RangePicker
@@ -129,13 +187,14 @@ export default function ReceiptFilters({
           })}
           placeholder={['Từ ngày', 'Đến ngày']}
           size="middle"
-          style={{ height: 38, fontSize: 13.5 }}
+          style={{ height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Button
           size="middle"
-          style={{ height: 38, fontSize: 13.5, fontWeight: 600 }}
-          onClick={() => onChange({ search: '' })}
+          className={`receipt-filters__clear${hasActiveFilter ? ' receipt-filters__clear--active' : ''}`}
+          style={{ height: CONTROL_HEIGHT, fontSize: 13.5, fontWeight: 600 }}
+          onClick={clearFilters}
         >
           Xóa lọc
         </Button>
