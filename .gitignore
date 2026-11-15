@@ -32,3 +32,18 @@ qa/data/*.anonymized.xlsx
 qa/data/*-anon.json
 qa/data/*-anon*.json
 qa/data/threshold-excel-anon-report.json
+
+# File Excel goc cua BA nam o thu muc goc repo (du lieu that cua cong ty, KHONG commit)
+# Chi danh theo ten de tranh bo sung nham vao file khac cung ten.
+/BÁO CÁO KIỂM KHO*.xlsx
+/BẢNG KÊ NHẬP*.xlsx
+/BẢNG KÊ XUẤT*.xlsx
+/DANH MỤC VẬT TƯ*.xlsx
+/PHAN_LOAI_CCDC*.xlsx
+
+# Bao cao do luong chat luong du lieu (sinh cuc bo tu file Excel goc)
+qa/reports/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
