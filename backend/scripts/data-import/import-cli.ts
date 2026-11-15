@@ -8,8 +8,12 @@
  * Vi du:
  *   npm run import:real -- --data-dir database/import-data/2026-09-24
  *   npm run import:real -- --data-dir ... --apply --database toantrung_wms_import_test --confirm IMPORT
+ *
+ * Hoan tac (theo thiet ke muc 10.3):
+ *   npm run import:real -- --rollback all --database toantrung_wms_import_test --confirm ROLLBACK
+ *   npm run import:real -- --rollback voucher --source-id OUT:2026-01-05:PXK2601001:KHAC ...
  */
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import {
@@ -25,6 +29,8 @@ import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, summarizePlan } from './pl
 import { ApplyResult, applyImportPlan } from './apply-plan';
 import { buildReconciliationReport } from './reconciliation';
 import { writeImportReport } from './report-writer';
+import { ImportRunAudit, summarizeErrorCodes, writeImportAudit } from './audit-log';
+import { RollbackScope, rollbackImport } from './rollback';
 
 interface CliOptions {
   dataDir: string;
@@ -38,6 +44,10 @@ interface CliOptions {
   reportDir: string;
   skipOpeningBalance: boolean;
   verify: boolean;
+  /** Pham vi hoan tac: 'all' | 'voucher' | rong (khong hoan tac). */
+  rollback: string;
+  /** sourceId cu the khi hoan tac mot phieu. */
+  sourceId: string;
 }
 
 function parseArgs(argv: string[]): CliOptions {
@@ -53,6 +63,8 @@ function parseArgs(argv: string[]): CliOptions {
     reportDir: 'qa/reports/import',
     skipOpeningBalance: false,
     verify: false,
+    rollback: '',
+    sourceId: '',
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -75,6 +87,8 @@ function parseArgs(argv: string[]): CliOptions {
       case '--report-dir': options.reportDir = next(); break;
       case '--skip-opening-balance': options.skipOpeningBalance = true; break;
       case '--verify': options.verify = true; break;
+      case '--rollback': options.rollback = next(); break;
+      case '--source-id': options.sourceId = next(); break;
       case '--help':
       case '-h':
         printHelp();
@@ -86,6 +100,24 @@ function parseArgs(argv: string[]): CliOptions {
   }
 
   return options;
+}
+
+/**
+ * Xac dinh pham vi hoan tac tu tham so CLI.
+ *
+ * - `all`    : xoa moi movement cua cong cu nha.
+ * - `voucher`: xoa movement cua mot `sourceId` (can `--source-id`).
+ */
+function parseRollbackScope(options: CliOptions): RollbackScope | null {
+  if (!options.rollback) return null;
+  if (options.rollback === 'all') return { kind: 'all' };
+  if (options.rollback === 'voucher') {
+    if (!options.sourceId) {
+      throw new Error('Che do --rollback voucher yeu cau them --source-id <source-id>.');
+    }
+    return { kind: 'voucher', sourceId: options.sourceId };
+  }
+  throw new Error(`Pham vi hoan tac khong hop le: "${options.rollback}". Chi ho tro "all" hoac "voucher".`);
 }
 
 function printHelp(): void {
@@ -105,6 +137,13 @@ Cong cu nhap du lieu that (import:real)
     --database <ten-db>         Ten database dich (bat buoc khi --apply)
     --confirm <chuoi>           Xac nhan, phai la "IMPORT"
     --actor <username>          Tai khoan ghi nhat ky
+    --verify                    Bao cao doi chieu voi bao cao kiem kho
+
+  Hoan tac (chi khi --rollback, xem thiet ke muc 10.3):
+    --rollback all              Xoa moi movement cua cong cu nha
+    --rollback voucher          Xoa movement cua mot phieu
+    --source-id <source-id>     SourceId cu the (dung voi --rollback voucher)
+    --confirm ROLLBACK          Xac nhan cho che do hoan tac
 
   Bien moi truong:
     BA_IMPORT_DATA_DIR          Thay the --data-dir
@@ -143,8 +182,161 @@ function buildDatabaseUrl(database: string): string {
   return url.toString();
 }
 
+/**
+ * Ghi nhat ky cho che do kho (dry-run) ra file JSON.
+ *
+ * Che do kho khong ket noi database nen nhat ky duoc ghi ra file trong thu
+ * muc bao cao. Cac lan chay khi do van co the doi chieu lai nhau.
+ */
+function writeDryRunAudit(
+  options: CliOptions,
+  plan: ImportPlan,
+  checksumFilesVerified: number,
+): void {
+  const reportDir = resolve(options.reportDir);
+  const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const auditPath = join(reportDir, `import-audit-${timestamp}.json`);
+
+  const byStatus: Record<string, number> = {};
+  for (const line of plan.rejected) {
+    byStatus[line.status] = (byStatus[line.status] ?? 0) + 1;
+  }
+
+  const record = {
+    timestamp: new Date().toISOString(),
+    mode: 'dry-run',
+    actorName: options.actor || '(khong chi dinh)',
+    database: options.database || '(khong chi dinh)',
+    dataDir: resolve(options.dataDir),
+    cutoff: options.cutoff,
+    mappingPath: options.mappingPath || null,
+    checksumFilesVerified,
+    openingWarehouse: options.openingWarehouse,
+    includeOpeningBalance: !options.skipOpeningBalance,
+    readLines: plan.stats.readLines,
+    plannedLines: plan.stats.plannedLines,
+    rejectedLines: plan.stats.rejectedLines,
+    plannedVouchers: plan.stats.plannedVouchers,
+    skippedVouchers: plan.skippedVouchers,
+    afterCutoffLines: plan.afterCutoffLines,
+    lowConfidenceLines: plan.lowConfidenceLines,
+    rejectedByStatus: byStatus,
+  };
+
+  try {
+    mkdirSync(reportDir, { recursive: true });
+    writeFileSync(auditPath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+    console.log(`  Nhat ky kiem toan: ${auditPath}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`  CANH BAO: khong ghi duoc nhat ky kiem toan: ${message}`);
+  }
+}
+
+/**
+ * Chay che do hoan tac.
+ *
+ * An toan theo thiet ke muc 10.3:
+ * - Chi chay tren database thu nghiem (ten ket thuc bang `_test`).
+ * - Can xac nhan `--confirm ROLLBACK`.
+ * - Moi lan chay ghi nhat ky kiem toan.
+ * - Chay trong MOT transaction: fail thi khong xoa gi.
+ */
+async function runRollback(options: CliOptions, scope: RollbackScope): Promise<void> {
+  console.log(`  Che do          : HOAN TAC (${scope.kind})`);
+  console.log('');
+
+  assertSafeDatabase(options.database);
+  if (options.confirm !== 'ROLLBACK') {
+    throw new Error(
+      'Thieu xac nhan. Them --confirm ROLLBACK de chay che do hoan tac.',
+    );
+  }
+  if (!options.actor) {
+    throw new Error('Thieu --actor (tai khoan ghi nhat ky) cho che do hoan tac.');
+  }
+
+  const databaseUrl = buildDatabaseUrl(options.database);
+  console.log(`  Database dich  : ${options.database}`);
+  console.log(`  Tai khoan ghi  : ${options.actor}`);
+  if (scope.kind === 'voucher') {
+    console.log(`  Phieu          : ${scope.sourceId}`);
+  } else {
+    console.log('  Pham vi        : tat ca movement cua cong cu nha');
+  }
+  console.log('');
+
+  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  const started = Date.now();
+  try {
+    const actor = await prisma.account.findFirst({
+      where: { username: options.actor, status: 'ACTIVE' },
+      select: { id: true, username: true },
+    });
+    if (!actor) {
+      throw new Error(
+        `Khong tim thay tai khoan ACTIVE "${options.actor}" trong database dich`,
+      );
+    }
+
+    const result = await rollbackImport({ prisma, scope });
+
+    console.log('');
+    console.log('  KET QUA HOAN TAC');
+    console.log('  ' + '-'.repeat(50));
+    console.log(`  Movement xoa   : ${result.deletedTransactions}`);
+    console.log(`  Ton kho tinh lai: ${result.recalculatedBalances}`);
+    console.log(`  Thoi gian      : ${(result.durationMs / 1000).toFixed(2)}s`);
+    if (result.affectedSourceIds.length) {
+      const preview = result.affectedSourceIds.slice(0, 5).join(', ');
+      const extra = result.affectedSourceIds.length > 5
+        ? ` (+${result.affectedSourceIds.length - 5} nua)`
+        : '';
+      console.log(`  SourceId xoa   : ${preview}${extra}`);
+    }
+    console.log('');
+
+    const audit: ImportRunAudit = {
+      actorId: actor.id,
+      actorName: actor.username,
+      mode: 'rollback',
+      database: options.database,
+      dataDir: '',
+      cutoff: options.cutoff,
+      mappingPath: options.mappingPath || null,
+      checksumFilesVerified: 0,
+      openingWarehouse: options.openingWarehouse,
+      includeOpeningBalance: !options.skipOpeningBalance,
+      readLines: 0,
+      postedLines: 0,
+      rejectedLines: 0,
+      postedVouchers: 0,
+      replayedVouchers: 0,
+      failedVouchers: 0,
+      durationMs: Date.now() - started,
+      errorCodes: [],
+      deletedTransactions: result.deletedTransactions,
+      recalculatedBalances: result.recalculatedBalances,
+    };
+    await writeImportAudit(prisma, audit);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
+  const rollbackScope = parseRollbackScope(options);
+
+  console.log('='.repeat(72));
+  console.log('CONG CU NHAP DU LIEU THAT');
+  console.log('='.repeat(72));
+
+  // Che do hoan tac: khong can file Excel nguon, chi can database.
+  if (rollbackScope) {
+    await runRollback(options, rollbackScope);
+    return;
+  }
 
   if (!options.dataDir) {
     throw new Error('Thieu --data-dir (hoac bien moi truong BA_IMPORT_DATA_DIR)');
@@ -154,9 +346,6 @@ async function main(): Promise<void> {
     throw new Error(`Thu muc du lieu khong ton tai: ${dataDir}`);
   }
 
-  console.log('='.repeat(72));
-  console.log('CONG CU NHAP DU LIEU THAT');
-  console.log('='.repeat(72));
   console.log(`  Thu muc du lieu : ${dataDir}`);
   console.log(`  Che do          : ${options.apply ? 'GHI SO (apply)' : 'KHO (dry-run)'}`);
   console.log(`  Ngay chot      : ${options.cutoff}`);
@@ -260,6 +449,10 @@ async function main(): Promise<void> {
     console.log('  CHE DO KHO — KHONG GHI GI VAO DATABASE.');
     console.log('  De ghi that, them --apply --database <db>_test --confirm IMPORT');
     console.log('');
+
+    // Nhat ky kiem toan cho che do kho: ghi ra file (khong can DB).
+    // Yeu cau muc 11 la "moi lan chay ghi" - ca che do kho cung la mot lan chay.
+    writeDryRunAudit(options, plan, checksums.checked);
     return;
   }
 
@@ -422,6 +615,29 @@ async function main(): Promise<void> {
       console.log('  File bao cao:');
       for (const file of files) console.log(`    ${file}`);
     }
+
+    // 8. Nhat ky kiem toan (thiet ke muc 11).
+    const audit: ImportRunAudit = {
+      actorId: actor.id,
+      actorName: actor.username,
+      mode: 'apply',
+      database: options.database,
+      dataDir,
+      cutoff: options.cutoff,
+      mappingPath: options.mappingPath || null,
+      checksumFilesVerified: checksums.checked,
+      openingWarehouse: options.openingWarehouse,
+      includeOpeningBalance: !options.skipOpeningBalance,
+      readLines: plan.stats.readLines,
+      postedLines: result.linesPosted,
+      rejectedLines: plan.stats.rejectedLines,
+      postedVouchers: result.posted,
+      replayedVouchers: result.replayed,
+      failedVouchers: result.failed,
+      durationMs: result.durationMs,
+      errorCodes: summarizeErrorCodes(result.errors),
+    };
+    await writeImportAudit(prisma, audit);
   } finally {
     await prisma.$disconnect();
   }

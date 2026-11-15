@@ -1,0 +1,66 @@
+name: Data import dry run
+
+# Cong cu nha du lieu that chi chay o che do KHO (dry-run) trong CI.
+# Thiet ke muc 11: "Cong cu nha KHONG chay tu dong trong CI voi che do ghi.
+# CI chi chay --dry-run."
+#
+# Che do kho khong ghi vao database nen job nay khong can PostgreSQL.
+# Muc tieu la bat loi khi doc file Excel, kiem tra checksum, lap ke hoach
+# hoac khi mapping thay doi lam ke hoach khac di.
+
+on:
+  pull_request:
+    paths:
+      - 'backend/scripts/data-import/**'
+      - 'database/import-data/**'
+      - 'qa/data/mapping-*.csv'
+      - '.github/workflows/data-import-dry-run.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'backend/scripts/data-import/**'
+      - 'database/import-data/**'
+      - 'qa/data/mapping-*.csv'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-import-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Unit tests for the import tool
+        run: npm run import:real:test
+      - name: Lint import tool
+        run: npx eslint scripts/data-import --ext .ts
+      - name: Dry run against the real ledgers
+        run: |
+          npm run import:real -- \
+            --data-dir ../database/import-data/2026-09-24 \
+            --mapping ../qa/data/mapping-proposal.csv \
+            --report-dir ../qa/reports/import-ci
+      - name: Upload dry-run reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: import-dry-run-report
+          path: qa/reports/import-ci
+          if-no-files-found: ignore
