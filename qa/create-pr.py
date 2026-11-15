@@ -63,6 +63,11 @@ def main() -> int:
     ap.add_argument("--base", required=True)
     ap.add_argument("--title", required=True)
     ap.add_argument("--body-file", required=True)
+    ap.add_argument(
+        "--update",
+        action="store_true",
+        help="Cap nhat title/body cua PR da ton tai thay vi tao PR moi",
+    )
     args = ap.parse_args()
 
     token = get_token()
@@ -71,7 +76,18 @@ def main() -> int:
     # Neu PR da ton tai, chi can in ra URL
     existing = api("GET", f"{api_url}/pulls?head={args.repo.split('/')[0]}:{args.head}&state=all", token)
     if existing:
-        print(f"PR da ton tai: {existing[0]['html_url']}")
+        pr0 = existing[0]
+        if args.update:
+            body = Path(args.body_file).read_text(encoding="utf-8")
+            updated = api(
+                "PATCH",
+                f"{api_url}/pulls/{pr0['number']}",
+                token,
+                {"title": args.title, "body": body},
+            )
+            print(f"PR da cap nhat: {updated['html_url']}")
+            return 0
+        print(f"PR da ton tai: {pr0['html_url']}")
         return 0
 
     body = Path(args.body_file).read_text(encoding="utf-8")
