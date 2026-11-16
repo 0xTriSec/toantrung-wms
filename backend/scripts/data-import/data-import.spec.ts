@@ -27,6 +27,7 @@ import {
   resolveWarehouseType,
 } from './plan-builder';
 import { planPartnersProjects } from './partners-projects';
+import { readCcdc, summarizeCcdc } from './ccdc';
 
 const DATA_DIR = join(__dirname, '..', '..', '..', 'database', 'import-data', '2026-09-24');
 const MAPPING_PRIORITY = join(__dirname, '..', '..', '..', 'qa', 'data', 'mapping-priority-stocktake.csv');
@@ -212,6 +213,37 @@ describe('readStocktake', () => {
     const rows = readStocktake(join(DATA_DIR, resolveSourceFiles(DATA_DIR).stocktake));
     const thuhoi = rows.filter((row: StocktakeRow) => row.warehouseCode === 'THUHOI');
     expect(thuhoi.length).toBeGreaterThan(0);
+  });
+});
+
+describe('readCcdc (baseline dot 2, Q5)', () => {
+  it('reads 49 distinct CCDC codes from Kho cty + Kho thu hoi, skipping DE XUAT', () => {
+    const rows = readCcdc(join(DATA_DIR, resolveSourceFiles(DATA_DIR).ccdc));
+    expect(rows.length).toBe(49);
+    expect(new Set(rows.map((row) => row.materialCode)).size).toBe(49);
+    expect(rows.some((row) => row.sheet === 'ĐỀ XUẤT')).toBe(false);
+  });
+
+  it('maps sheets to warehouses KCTY/THUHOI', () => {
+    const rows = readCcdc(join(DATA_DIR, resolveSourceFiles(DATA_DIR).ccdc));
+    const byCode = new Map(rows.map((row) => [row.materialCode, row.warehouseCode]));
+    expect(byCode.get('THANHTRUNG')).toBe('KCTY');
+    expect(byCode.get('R_Q2HI_DEMO')).toBe('THUHOI');
+  });
+
+  it('summarizes overlap with stocktake for the separate CCDC count', () => {
+    const rows = readCcdc(join(DATA_DIR, resolveSourceFiles(DATA_DIR).ccdc));
+    const stocktake = readStocktake(join(DATA_DIR, resolveSourceFiles(DATA_DIR).stocktake));
+    const summary = summarizeCcdc(
+      rows,
+      new Set(readCatalog(join(DATA_DIR, resolveSourceFiles(DATA_DIR).catalog)).keys()),
+      new Set(stocktake.map((row) => row.materialCode)),
+      new Set(['THANHTRUNG', 'ZZZ_KHONG_CO']),
+    );
+    expect(summary.distinctCodes).toBe(49);
+    expect(summary.inStocktake + summary.missingInStocktake.length).toBe(49);
+    expect(summary.overlapStocktake).toContain('SAT20X20X1');
+    expect(summary.missingInStocktake).toContain('THANHTRUNG');
   });
 });
 

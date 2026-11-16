@@ -25,6 +25,7 @@ import {
   verifyChecksums,
 } from './excel-reader';
 import { readMappingTable } from './mapping';
+import { readCcdc, summarizeCcdc } from './ccdc';
 import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, resolveWarehouseType, summarizePlan } from './plan-builder';
 import { PartnersProjectsPlan, planPartnersProjects, seedPartnersProjects } from './partners-projects';
 import { ApplyResult, applyImportPlan } from './apply-plan';
@@ -194,6 +195,7 @@ function writeDryRunAudit(
   plan: ImportPlan,
   checksumFilesVerified: number,
   partnersProjects?: PartnersProjectsPlan,
+  ccdc?: { totalRows: number; distinctCodes: number; groups: number; inCatalog: number; inStocktake: number; inLedger: number },
 ): void {
   const reportDir = resolve(options.reportDir);
   const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -228,6 +230,12 @@ function writeDryRunAudit(
     projectSiteCodes: partnersProjects?.stats.projectSiteCodes ?? 0,
     vouchersWithPartner: partnersProjects?.stats.vouchersWithPartner ?? 0,
     vouchersWithProject: partnersProjects?.stats.vouchersWithProject ?? 0,
+    ccdcTotalRows: ccdc?.totalRows ?? 0,
+    ccdcDistinctCodes: ccdc?.distinctCodes ?? 0,
+    ccdcGroups: ccdc?.groups ?? 0,
+    ccdcInCatalog: ccdc?.inCatalog ?? 0,
+    ccdcInStocktake: ccdc?.inStocktake ?? 0,
+    ccdcInLedger: ccdc?.inLedger ?? 0,
   };
 
   try {
@@ -391,6 +399,37 @@ async function main(): Promise<void> {
   console.log(`  Danh muc       : ${catalog.size} ma`);
   console.log(`  Bao cao kiem kho: ${stocktake.length} dong`);
 
+  // Baseline dot 2 (Q5): doi soat 49 ma CCDC voi danh muc + kiem kho + bang ke.
+  // File CCDC ton tai theo SOURCE_FILES.ccdc; doc loi thi canh bao, khong chan dry-run.
+  let ccdcSummary: { totalRows: number; distinctCodes: number; groups: number; inCatalog: number; inStocktake: number; inLedger: number } | undefined;
+  try {
+    const ccdcRows = readCcdc(join(dataDir, sourceFiles.ccdc));
+    const ledgerCodes = new Set<string>();
+    for (const voucher of [...inboundResult.vouchers, ...outboundResult.vouchers]) {
+      for (const line of voucher.lines) ledgerCodes.add(line.materialCode);
+    }
+    ccdcSummary = summarizeCcdc(
+      ccdcRows,
+      new Set(catalog.keys()),
+      new Set(stocktake.map((row) => row.materialCode)),
+      ledgerCodes,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`  CANH BAO: khong doc duoc file CCDC: ${message}`);
+  }
+  if (ccdcSummary) {
+    console.log('  CCDC (Q5 — ton dau = 0, cho kiem ke rieng)');
+    console.log('  ' + '-'.repeat(50));
+    console.log(`  Tong dong       : ${ccdcSummary.totalRows}`);
+    console.log(`  Ma distinct     : ${ccdcSummary.distinctCodes}`);
+    console.log(`  Nhom phan loai  : ${ccdcSummary.groups}`);
+    console.log(`  Trong danh muc  : ${ccdcSummary.inCatalog}`);
+    console.log(`  Trong kiem kho  : ${ccdcSummary.inStocktake}`);
+    console.log(`  Co trong bang ke: ${ccdcSummary.inLedger}`);
+    console.log('');
+  }
+
   // 3. Doc bang anh xa.
   console.log('[3/6] Doc bang anh xa ...');
   const mappingPath = options.mappingPath
@@ -472,7 +511,7 @@ async function main(): Promise<void> {
 
     // Nhat ky kiem toan cho che do kho: ghi ra file (khong can DB).
     // Yeu cau muc 11 la "moi lan chay ghi" - ca che do kho cung la mot lan chay.
-    writeDryRunAudit(options, plan, checksums.checked, partnersProjects);
+    writeDryRunAudit(options, plan, checksums.checked, partnersProjects, ccdcSummary);
     return;
   }
 
