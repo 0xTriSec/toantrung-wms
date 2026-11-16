@@ -2,6 +2,7 @@
 import { Fragment, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { exportStockReportExcel } from "./exportExcel";
+import "./report-liquid-glass.css";
 
 export type ReportCategory =
   | "MATERIAL"
@@ -157,50 +158,52 @@ const BORDER = "#dbe5ef";
 const MUTED = "#64748b";
 
 const boxStyle: CSSProperties = {
-  background: "#fff",
+  background: "rgb(255 255 255 / 92%)",
   border: `1px solid ${BORDER}`,
-  borderRadius: 8,
+  borderRadius: 14,
 };
 
 const inputStyle: CSSProperties = {
   width: "100%",
   padding: "10px 12px",
-  minHeight: 40,
-  border: `1px solid ${BORDER}`,
-  borderRadius: 6,
-  background: "#fff",
-  color: "#294869",
-  fontSize: 12,
+  minHeight: 42,
+  border: `1px solid #dbe6f1`,
+  borderRadius: 10,
+  background: "rgb(255 255 255 / 92%)",
+  color: "#243d55",
+  fontSize: 13.5,
+  fontWeight: 500,
   boxSizing: "border-box",
 };
 
 const buttonStyle: CSSProperties = {
-  padding: "10px 16px",
-  minHeight: 40,
+  padding: "10px 20px",
+  minHeight: 42,
   border: `1px solid ${BORDER}`,
-  borderRadius: 6,
+  borderRadius: 999,
   background: "#fff",
   color: BLUE,
-  fontSize: 12,
+  fontSize: 13.5,
   fontWeight: 600,
   cursor: "pointer",
 };
 
 const thStyle: CSSProperties = {
-  padding: "13px 11px",
-  background: "#f5f8fc",
-  borderBottom: `1px solid ${BORDER}`,
-  color: "#597895",
+  padding: "11px 12px",
+  background: "linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%)",
+  borderBottom: `1px solid #dde8f1`,
+  color: "#2c4a63",
   textAlign: "left",
   whiteSpace: "nowrap",
-  fontSize: 11,
+  fontSize: 12.5,
+  fontWeight: 700,
 };
 
 const tdStyle: CSSProperties = {
-  padding: "12px 11px",
+  padding: "11px 12px",
   borderBottom: "1px solid #e9eef5",
-  color: "#355575",
-  fontSize: 12,
+  color: "#33475b",
+  fontSize: 13.5,
 };
 
 const reportNames: Record<ReportType, string> = {
@@ -552,12 +555,13 @@ export default function StockReport({
           paddingLeft: indent ? 31 : 12,
         }}
       >
-        <strong>{row.code}</strong>
+        <strong style={{ fontSize: 14 }}>{row.code}</strong>
         <div
           style={{
             marginTop: 4,
-            fontSize: 10,
+            fontSize: 12.5,
             color: MUTED,
+            fontWeight: 400,
           }}
         >
           {row.name}
@@ -593,6 +597,7 @@ export default function StockReport({
 
   return (
     <main
+      className="rpt-liquid-page"
       style={{
         background: "#f3f7fb",
         padding: "24px 20px",
@@ -613,21 +618,12 @@ export default function StockReport({
           marginBottom: 18,
         }}
       >
-        <div>
-          <h1
-            style={{
-              fontSize: 24,
-              margin: "0 0 7px",
-            }}
+        <div className="rpt-head-glass">
+          <h1 className="rpt-title"
           >
             Báo cáo tồn kho
           </h1>
-          <p
-            style={{
-              color: MUTED,
-              fontSize: 12,
-              margin: 0,
-            }}
+          <p className="rpt-subtitle"
           >
             Chi tiết nhập – xuất – tồn theo kỳ,
             kho và nhóm vật tư
@@ -636,6 +632,7 @@ export default function StockReport({
 
         <button
           type="button"
+          className="rpt-btn rpt-btn-primary"
           onClick={handleExportExcel}
           disabled={
             loading ||
@@ -662,6 +659,7 @@ export default function StockReport({
 
       {/* BỘ LỌC THEO FIGMA */}
       <section
+        className="rpt-glass"
         style={{
           ...boxStyle,
           padding: 16,
@@ -788,6 +786,7 @@ export default function StockReport({
 
           <button
             type="button"
+            className="rpt-btn rpt-btn-primary"
             onClick={applyFilters}
             disabled={invalidPeriod}
             style={{
@@ -814,43 +813,31 @@ export default function StockReport({
             borderTop: `1px solid ${BORDER}`,
           }}
         >
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={groupOriginal}
-              onChange={(e) =>
-                setGroupOriginal(e.target.checked)
-              }
-            />
-            <span>
-              <strong>Gộp mã theo mã gốc</strong>
-              <span
-                style={{
-                  display: "block",
-                  color: MUTED,
-                  fontSize: 10,
-                  marginTop: 3,
-                }}
-              >
+          <div className="rpt-group-row">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={groupOriginal}
+              aria-label="Gộp mã theo mã gốc"
+              className={groupOriginal ? "rpt-switch rpt-switch-on" : "rpt-switch"}
+              onClick={() => setGroupOriginal((prev) => !prev)}
+            >
+              <span className="rpt-switch-knob" />
+            </button>
+            <span
+              className="rpt-group-text"
+              role="presentation"
+              onClick={() => setGroupOriginal((prev) => !prev)}
+            >
+              <strong className="rpt-group-title">Gộp mã theo mã gốc</strong>
+              <span className="rpt-group-desc">
                 Chỉ gộp các mã cùng gốc, cùng kho,
                 nhóm và đơn vị tính
               </span>
             </span>
-          </label>
+          </div>
 
-          <span
-            style={{
-              color: MUTED,
-              fontSize: 11,
-            }}
+          <span className="rpt-viewing"
           >
             Đang xem: {applied.from} → {applied.to}
             {" · "}
@@ -884,6 +871,7 @@ export default function StockReport({
       {/* TAB LOẠI BÁO CÁO */}
       <nav
         aria-label="Loại báo cáo"
+        className="rpt-glass rpt-tabs"
         style={{
           ...boxStyle,
           padding: "0 15px",
@@ -897,24 +885,15 @@ export default function StockReport({
           <button
             key={tab}
             type="button"
+            className={reportType === tab ? "rpt-tab rpt-tab-active" : "rpt-tab"}
             onClick={() => {
               setReportType(tab);
               setExpandedGroups([]);
             }}
             style={{
-              padding: "14px 10px",
               border: "none",
-              borderBottom:
-                reportType === tab
-                  ? `3px solid ${BLUE}`
-                  : "3px solid transparent",
               background: "transparent",
-              color:
-                reportType === tab ? BLUE : MUTED,
-              fontWeight:
-                reportType === tab ? 700 : 500,
               cursor: "pointer",
-              fontSize: 12,
             }}
           >
             {reportNames[tab]}
@@ -925,6 +904,7 @@ export default function StockReport({
       {loading ? (
         <section
           role="status"
+          className="rpt-glass rpt-note"
           style={{ ...boxStyle, padding: 28 }}
         >
           Đang tải dữ liệu báo cáo...
@@ -932,6 +912,7 @@ export default function StockReport({
       ) : error ? (
         <section
           role="alert"
+          className="rpt-glass"
           style={{
             ...boxStyle,
             padding: 22,
@@ -943,6 +924,7 @@ export default function StockReport({
           {onRetry && (
             <button
               type="button"
+              className="rpt-btn rpt-btn-primary"
               onClick={onRetry}
               style={buttonStyle}
             >
@@ -981,6 +963,7 @@ export default function StockReport({
             ].map((item) => (
               <div
                 key={item.label}
+                className="rpt-glass rpt-kpi"
                 style={{
                   ...boxStyle,
                   padding: 16,
@@ -992,14 +975,14 @@ export default function StockReport({
                 }}
               >
                 <span
-                  style={{ color: MUTED, fontSize: 12 }}
+                  style={{ color: MUTED, fontSize: 13 }}
                 >
                   {item.label}
                 </span>
                 <strong
                   style={{
                     color: "#17385b",
-                    fontSize: 20,
+                    fontSize: 24,
                   }}
                 >
                   {formatNumber(item.value)}
@@ -1010,6 +993,7 @@ export default function StockReport({
 
           {/* BẢNG BÁO CÁO */}
           <section
+            className="rpt-glass"
             style={{
               ...boxStyle,
               overflow: "hidden",
@@ -1026,12 +1010,12 @@ export default function StockReport({
               }}
             >
               <div>
-                <strong style={{ fontSize: 14 }}>
+                <strong style={{ fontSize: 16 }}>
                   Báo cáo {reportNames[reportType]}
                 </strong>
                 <div
                   style={{
-                    fontSize: 11,
+                    fontSize: 12.5,
                     color: MUTED,
                     marginTop: 5,
                   }}
@@ -1042,6 +1026,7 @@ export default function StockReport({
 
               <input
                 type="search"
+                className="rpt-input"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Tìm mã hoặc tên vật tư..."
@@ -1055,6 +1040,7 @@ export default function StockReport({
 
             <div style={{ overflowX: "auto" }}>
               <table
+                className="rpt-table"
                 style={{
                   width: "100%",
                   minWidth: 900,
@@ -1205,11 +1191,11 @@ export default function StockReport({
             </div>
 
             <footer
+              className="rpt-note"
               style={{
                 padding: "13px 15px",
                 borderTop: `1px solid ${BORDER}`,
                 color: MUTED,
-                fontSize: 11,
               }}
             >
               {summaryRows.length} mã kết quả
@@ -1240,8 +1226,8 @@ export default function StockReport({
       )}
 
       <p
+        className="rpt-note"
         style={{
-          fontSize: 11,
           color: MUTED,
           marginTop: 14,
           lineHeight: 1.6,
@@ -1258,7 +1244,7 @@ export default function StockReport({
 
 const labelStyle: CSSProperties = {
   display: "block",
-  fontSize: 11,
-  fontWeight: 600,
-  color: "#54718f",
+  fontSize: 13,
+  fontWeight: 700,
+  color: "#243d55",
 };

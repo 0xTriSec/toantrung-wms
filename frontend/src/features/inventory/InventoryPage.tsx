@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../routes/paths';
+import { api } from '../../services/api';
 import {
   getAllInventoryMaterials,
   getVariance,
@@ -140,7 +141,39 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   const [query, setQuery] = useState('');
   const warehouseParam = searchParams.get('warehouse');
   const warehouse = warehouseParam && warehouseValues.has(warehouseParam) ? warehouseParam : 'all';
+  // Ngày hiển thị lấy từ BE (/stock-reports.asOf), fallback về dữ liệu mẫu nếu BE chưa sẵn sàng.
+  // Chỉ dùng để hiển thị, không ảnh hưởng filter/phân trang/export.
+  const [apiAsOf, setApiAsOf] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api.get('/stock-reports', { params: { page: 1, pageSize: 1 } });
+        const asOf = (res.data as { asOf?: string })?.asOf ?? '';
+        if (!cancelled && asOf) setApiAsOf(asOf);
+      } catch {
+        if (!cancelled) setApiAsOf('');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const displayAsOf = useMemo(() => {
+    const raw = apiAsOf || inventoryAsOf;
+    // BE trả ISO (2026-..) thì đổi sang dd/mm/yyyy, còn mẫu đã là dd/mm/yyyy giữ nguyên.
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      const [y, m, d] = raw.slice(0, 10).split('-');
+      return `${d}/${m}/${y}`;
+    }
+    return raw;
+  }, [apiAsOf]);
   const meta = viewMeta[view];
+  const metaWithDate = useMemo(() => (
+    view === 'materials'
+      ? { ...meta, description: `Số liệu nhập – xuất – tồn và thực kiểm đến ngày ${displayAsOf}` }
+      : meta
+  ), [meta, view, displayAsOf]);
   const source = view === 'materials' ? warehouseSources[warehouse] : {
     code: meta.sourceCode,
     name: meta.sourceName,
@@ -181,24 +214,26 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   return (
     <div className="inventory-page">
       <PageHeader
-        breadcrumb={`Tồn kho / ${meta.title}`}
-        title={meta.title}
-        description={meta.description}
+        breadcrumb={`Tồn kho / ${metaWithDate.title}`}
+        title={metaWithDate.title}
+        description={metaWithDate.description}
         action={(
           <button
             type="button"
             className="btn btn-secondary"
             disabled={records.length === 0}
-            onClick={() => downloadCsv(`ton-kho-${view}-24-09-2026.csv`, meta.headers, records)}
+            onClick={() => downloadCsv(`ton-kho-${view}-${displayAsOf.replaceAll('/', '-')}.csv`, metaWithDate.headers, records)}
           >
             Xuất CSV
           </button>
         )}
       />
-      <SourceBanner code={source.code} name={source.name} description={source.description} />
+      {view === 'materials' && (
+        <SourceBanner code={source.code} name={source.name} description={source.description} />
+      )}
       <section className="card table-card">
-        <div className="filters">
-          <SearchBox value={query} onChange={setQuery} placeholder={meta.placeholder} />
+        <div className="filters inventory-filters">
+          <SearchBox value={query} onChange={setQuery} placeholder={metaWithDate.placeholder} />
           <FilterSelect
             label="Kho"
             value={warehouse}
@@ -207,7 +242,7 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
           />
         </div>
         <DataTable
-          headers={meta.headers}
+          headers={metaWithDate.headers}
           rows={rows}
           emptyMessage={view === 'lots' ? 'Chưa quản lý lô.' : 'Không có dữ liệu phù hợp.'}
         />

@@ -135,7 +135,9 @@ export default function Sidebar() {
   return (
     <>
       <aside className="rail" aria-label="Nhóm chức năng">
-        <NavLink className="brand-mark" to={ROUTES.dashboard} aria-label="Về tổng quan">
+        {/* Logo TT về trang chính "/" để HomeRedirect tự chọn Nhật ký nhập – xuất
+            khi có quyền journal:view, còn lại mới về Tổng quan — bấm 1 hay đúp đều chuẩn. */}
+        <NavLink className="brand-mark" to={ROUTES.home} aria-label="Về trang chính">
           <span>TT</span>
         </NavLink>
         <nav>
@@ -152,7 +154,6 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </nav>
-        <button className="rail-help" type="button" aria-label="Trợ giúp">?</button>
       </aside>
 
       <aside className="sidebar">
@@ -174,11 +175,11 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </div>
-        <div className="warehouse-card">
+        <div className="warehouse-card warehouse-card--live">
           <span>KHO ĐANG LÀM VIỆC</span>
           <b>Kho công ty</b>
           <small>Mã kho: KCTY</small>
-          <span className="status-badge"><i />Đang hoạt động</span>
+          <span className="warehouse-live"><i aria-hidden="true" />Dữ liệu trực tiếp</span>
         </div>
       </aside>
     </>

@@ -110,20 +110,21 @@ const btn: CSSProperties = {
 
 const th: CSSProperties = {
   textAlign: "left",
-  fontSize: 10,
-  color: "#617d9b",
+  fontSize: 12.5,
+  color: "#2c4a63",
   fontWeight: 700,
-  background: "#f6f9fc",
-  padding: "12px 10px",
+  letterSpacing: ".2px",
+  background: "linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%)",
+  padding: "10px 12px",
   whiteSpace: "nowrap",
-  borderBottom: `1px solid ${border}`,
+  borderBottom: "1px solid #dde8f1",
 };
 
 const td: CSSProperties = {
-  padding: "13px 10px",
-  fontSize: 12,
-  color: "#294869",
-  borderBottom: "1px solid #e9eff5",
+  padding: "10px 12px",
+  fontSize: 13.5,
+  color: "#33475b",
+  borderBottom: "1px solid #eef3f7",
   verticalAlign: "middle",
 };
 
@@ -265,9 +266,10 @@ export default function OutboundList({
 
   return (
     <main
+      className="outbound-page"
       style={{
-        padding: "24px 20px",
-        background: "#f3f7fb",
+        padding: 0,
+        background: "transparent",
         color: "#102c4a",
         fontFamily: "Arial, sans-serif",
         minHeight: "100%",
@@ -276,20 +278,22 @@ export default function OutboundList({
     >
       {/* TIÊU ĐỀ */}
       <div
+        className="outbound-head page-head"
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
           gap: 12,
-          marginBottom: 17,
+          marginBottom: 12,
         }}
       >
-        <div>
+        <div className="page-head-main">
           <h1
+            className="outbound-title"
             style={{
-              margin: "0 0 7px",
-              fontSize: 23,
+              margin: "0 0 4px",
+              fontSize: 19,
               fontWeight: 700,
             }}
           >
@@ -297,10 +301,11 @@ export default function OutboundList({
           </h1>
 
           <p
+            className="outbound-subtitle"
             style={{
               margin: 0,
-              color: "#70859d",
-              fontSize: 12,
+              color: "#47637d",
+              fontSize: 13.5,
             }}
           >
             Phiếu xuất hiển thị đối tượng nhận và
@@ -312,11 +317,10 @@ export default function OutboundList({
           onCreate && (
             <button
               onClick={onCreate}
+              className="outbound-btn outbound-btn-primary"
               style={{
                 ...btn,
-                background: blue,
-                color: "white",
-                padding: "11px 16px",
+                padding: "11px 20px",
               }}
             >
               + Tạo phiếu xuất
@@ -326,12 +330,13 @@ export default function OutboundList({
 
       {/* 4 THẺ KPI */}
       <div
+        className="outbound-kpis"
         style={{
           display: "grid",
           gridTemplateColumns:
             "repeat(auto-fit, minmax(170px, 1fr))",
           gap: 12,
-          marginBottom: 14,
+          marginBottom: 12,
         }}
       >
         {kpis.map((kpi) => (

@@ -781,26 +781,26 @@ export default function InboundVoucherFormPage() {
       componentSize="small"
       theme={{
         token: {
-          fontSize: 13,
-          borderRadius: 6,
-          controlHeightSM: 30,
+          fontSize: 13.5,
+          borderRadius: 8,
+          controlHeightSM: 34,
         },
 
         components: {
           Card: {
-            bodyPadding: 16,
-            headerHeight: 42,
+            bodyPadding: 18,
+            headerHeight: 48,
           },
 
           Form: {
-            itemMarginBottom: 12,
-            labelFontSize: 12,
+            itemMarginBottom: 14,
+            labelFontSize: 13.5,
           },
 
           Table: {
-            cellFontSizeSM: 12,
-            cellPaddingBlockSM: 8,
-            cellPaddingInlineSM: 10,
+            cellFontSizeSM: 13,
+            cellPaddingBlockSM: 9,
+            cellPaddingInlineSM: 12,
             headerBg: '#f3f5f8',
             headerColor: '#687789',
           },
@@ -812,33 +812,37 @@ export default function InboundVoucherFormPage() {
       <Form
         form={form}
         layout="vertical"
+        className="inbound-form"
         initialValues={{
           documentDate: dayjs(),
           materials: [{}],
         }}
       >
-        <div style={{ paddingBottom: 96 }}>
+        <div className="inbound-form-body" style={{ paddingBottom: 96 }}>
           {/* HEADER */}
           <Flex
+            className="inbound-form-head page-head"
             align="center"
             gap={10}
-            style={{ marginBottom: 16 }}
+            style={{ marginBottom: 14 }}
           >
             <Button
               type="text"
+              className="inbound-back-btn"
               icon={<ArrowLeftOutlined />}
               aria-label="Quay lại"
               htmlType="button"
               onClick={handleClose}
             />
 
-            <div>
+            <div className="page-head-main">
               <Title
                 level={4}
+                className="inbound-form-title"
                 style={{
                   margin: 0,
-                  fontSize: 18,
-                  lineHeight: '24px',
+                  fontSize: 20,
+                  lineHeight: '26px',
                 }}
               >
                 {isEditMode
@@ -846,7 +850,7 @@ export default function InboundVoucherFormPage() {
                   : id ? 'Tiếp tục tiếp nhận hàng' : 'Tạo phiếu nhập kho'}
               </Title>
 
-              <Text type="secondary">
+              <Text type="secondary" className="inbound-form-subtitle">
                 {isEditMode
                   ? 'Chỉnh sửa thông tin chứng từ và danh sách vật tư'
                   : importedReceipt
@@ -859,27 +863,27 @@ export default function InboundVoucherFormPage() {
           {/* THÔNG TIN CHUNG */}
           <Card
             title="Thông tin chung"
+            className="inbound-glass-card"
             style={{ marginBottom: 16 }}
           >
             <ReceiptGeneralInfo />
           </Card>
 
           {/* DANH SÁCH VẬT TƯ */}
-          <Card title="Tiếp nhận hàng — danh sách vật tư">
-            <p>Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý. Kế toán kho nhập mã lô trước khi xác nhận nhập kho.</p>
+          <Card title="Tiếp nhận hàng — danh sách vật tư" className="inbound-glass-card inbound-material-card">
+            <p className="inbound-material-desc">Ghi nhận chất lượng và số lượng thực nhận. Lưu nháp để tiếp tục xử lý. Kế toán kho nhập mã lô trước khi xác nhận nhập kho.</p>
             <ReceiptMaterialList readOnly={sourceReceipt?.status === 'recorded'} />
           </Card>
 
           {/* FOOTER */}
           <div
+            className="inbound-form-footer"
             style={{
               position: 'sticky',
               bottom: 0,
               zIndex: 10,
               marginTop: 24,
               padding: '16px 0',
-              background: '#fff',
-              borderTop: '1px solid #e8edf3',
             }}
           >
             <Flex
@@ -889,6 +893,7 @@ export default function InboundVoucherFormPage() {
               vertical={isMobile}
             >
               <Button
+                className="inbound-btn inbound-btn-ghost"
                 htmlType="button"
                 onClick={handleClose}
               >
@@ -899,11 +904,9 @@ export default function InboundVoucherFormPage() {
                 permissions.canEdit && (
                   <Button
                     type="primary"
+                    className="inbound-btn inbound-btn-primary"
                     htmlType="button"
                     onClick={handleUpdateReceipt}
-                    style={{
-                      backgroundColor: '#183b65',
-                    }}
                   >
                     Lưu thay đổi
                   </Button>
@@ -912,6 +915,7 @@ export default function InboundVoucherFormPage() {
                 <>
                   {permissions.canSaveDraft && (
                     <Button
+                      className="inbound-btn inbound-btn-draft"
                       htmlType="button"
                       onClick={handleSaveDraft}
                     >
@@ -922,11 +926,9 @@ export default function InboundVoucherFormPage() {
                   {permissions.canConfirm && (
                     <Button
                       type="primary"
+                      className="inbound-btn inbound-btn-primary inbound-btn-confirm"
                       htmlType="button"
                       onClick={handleConfirm}
-                      style={{
-                        backgroundColor: '#183b65',
-                      }}
                     >
                       Xác nhận nhập kho
                     </Button>

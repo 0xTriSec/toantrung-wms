@@ -315,14 +315,20 @@ export default function CatalogEntityPage({ kind }: { kind: EntityKind }) {
       </div>
 
       <Drawer
-        title={`${editing ? 'Sửa' : 'Thêm'} ${label.singular}`}
+        title={editing ? `Sửa đối tác · ${editing.code}` : 'Thêm đối tác mới'}
         open={editing !== undefined}
         onClose={close}
-        width="min(440px, 100vw)"
+        width="min(460px, 100vw)"
+        className="mc-drawer mc-drawer-form"
         extra={
-          <Button type="primary" loading={saving} onClick={save}>
-            Lưu
-          </Button>
+          <Space size={8}>
+            <Button className="mc-ghost" onClick={close}>
+              Hủy
+            </Button>
+            <Button type="primary" className="mc-primary" loading={saving} onClick={save}>
+              Lưu
+            </Button>
+          </Space>
         }
       >
         <Form form={form} layout="vertical" disabled={saving}>
@@ -389,23 +395,55 @@ export default function CatalogEntityPage({ kind }: { kind: EntityKind }) {
         open={!!detail}
         onClose={() => setDetail(undefined)}
         width="min(560px, 100vw)"
+        className="mc-drawer mc-drawer-detail"
+        extra={
+          detail && canManage && kind === 'suppliers' ? (
+            <Button
+              type="primary"
+              className="mc-primary"
+              onClick={() => {
+                const current = detail;
+                setDetail(undefined);
+                edit(current);
+              }}
+            >
+              Sửa
+            </Button>
+          ) : undefined
+        }
       >
         {detail && (
-          <Descriptions
-            column={1}
-            bordered
-            size="small"
-            items={[
-              { key: 'code', label: 'Mã', children: detail.code },
-              { key: 'name', label: 'Tên', children: detail.name },
-              { key: 'taxCode', label: 'Mã số thuế', children: detail.taxCode || '—' },
-              { key: 'contactName', label: 'Người liên hệ', children: detail.contactName || '—' },
-              { key: 'phone', label: 'Điện thoại', children: detail.phone || '—' },
-              { key: 'email', label: 'Email', children: detail.email || '—' },
-              { key: 'address', label: 'Địa chỉ', children: detail.address || '—' },
-              { key: 'description', label: 'Ghi chú', children: detail.description || '—' },
-            ]}
-          />
+          <>
+            <div className="mc-detail-hero">
+              <div className="mc-detail-avatar" aria-hidden="true">
+                {detail.code.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="mc-detail-hero-main">
+                <span>Đối tác · {detail.code}</span>
+                <b>{detail.name}</b>
+                <Tag bordered={false} color={detail.isActive ? 'success' : 'default'}>
+                  {detail.isActive ? 'Đang sử dụng' : 'Ngừng sử dụng'}
+                </Tag>
+              </div>
+            </div>
+            <Descriptions
+              column={1}
+              bordered
+              size="middle"
+              className="mc-detail-desc"
+              items={[
+                { key: 'code', label: 'Mã', children: <b>{detail.code}</b> },
+                { key: 'name', label: 'Tên', children: detail.name },
+                { key: 'taxCode', label: 'Mã số thuế', children: detail.taxCode || '—' },
+                { key: 'contactName', label: 'Người liên hệ', children: detail.contactName || '—' },
+                { key: 'phone', label: 'Điện thoại', children: detail.phone || '—' },
+                { key: 'email', label: 'Email', children: detail.email || '—' },
+                { key: 'address', label: 'Địa chỉ', children: detail.address || '—' },
+                { key: 'description', label: 'Ghi chú', children: detail.description || '—' },
+              ]}
+            />
+            <div className="mc-detail-note">Thông tin chỉ đọc từ danh mục dùng chung — sửa đổi được ghi nhận bởi người có quyền quản lý.</div>
+          </>
         )}
       </Drawer>
     </section>

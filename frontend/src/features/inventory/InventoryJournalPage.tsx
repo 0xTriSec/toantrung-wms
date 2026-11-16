@@ -45,6 +45,18 @@ function toDisplayDate(iso: string): string {
   return `${day}/${month}/${year}`;
 }
 
+function toDisplayDateTime(asOf: string): string {
+  if (!asOf) return '';
+  const d = new Date(asOf);
+  if (Number.isNaN(d.getTime())) {
+    const dateOnly = asOf.slice(0, 10);
+    return toDisplayDate(dateOnly);
+  }
+  const date = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
+  const time = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+  return `${date} · ${time}`;
+}
+
 function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] {
   return transactions.map((transaction) => {
     const material = getMaterial(transaction.materialCode);
@@ -177,6 +189,7 @@ export default function InventoryJournalPage() {
   const [apiAsOf, setApiAsOf] = useState('');
   const [apiError, setApiError] = useState('');
   const [apiLoading, setApiLoading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const invalidPeriod = Boolean(from && to && from > to);
 
   useEffect(() => {
@@ -187,6 +200,24 @@ export default function InventoryJournalPage() {
   useEffect(() => {
     setPage(1);
   }, [from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery]);
+
+  // Realtime nhẹ: tự làm mới số liệu ghi sổ mỗi 30s + khi quay lại tab, không cần F5.
+  // Chỉ refetch, không đổi filter/page nên không ảnh hưởng nghiệp vụ.
+  useEffect(() => {
+    if (!canViewJournal || invalidPeriod) return;
+    const onFocus = () => setRefreshTick((t) => t + 1);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setRefreshTick((t) => t + 1);
+    };
+    const timer = setInterval(() => setRefreshTick((t) => t + 1), 30000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [canViewJournal, invalidPeriod]);
 
   useEffect(() => {
     if (!canViewJournal || invalidPeriod) return;
@@ -233,7 +264,7 @@ export default function InventoryJournalPage() {
     return () => {
       cancelled = true;
     };
-  }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery, page]);
+  }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery, page, refreshTick]);
 
   const useApi = canViewJournal && apiItems !== null && !apiError;
 
@@ -345,15 +376,19 @@ export default function InventoryJournalPage() {
   return (
     <div className="journal-page">
       <PageHeader
-        breadcrumb="Nhật ký nhập – xuất"
         title="Nhật ký nhập – xuất"
-        description={useApi
-          ? `Số liệu đã ghi sổ${apiAsOf ? ` đến ${toDisplayDate(apiAsOf.slice(0, 10))}` : ''}. Chỉ hiển thị phiếu đã hoàn thành.`
-          : `Giao dịch mẫu từ bảng kê nhập và xuất đến ngày ${inventoryAsOf}`}
+        description={
+          useApi ? (
+            <span className="journal-subtitle-live">
+              <span aria-hidden="true" className="live-dot" />
+              <span>Số liệu đã ghi sổ <b>{apiAsOf ? toDisplayDateTime(apiAsOf) : 'đang đồng bộ...'}</b> · Chỉ hiển thị phiếu đã hoàn thành</span>
+            </span>
+          ) : (
+            `Giao dịch mẫu từ bảng kê nhập và xuất đến ngày ${inventoryAsOf}`
+          )
+        }
       />
       <div className="journal-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 32, margin: '0 0 12px' }}>
-        <span className="journal-mode">{useApi ? 'Dữ liệu trực tiếp' : 'Dữ liệu mock'}</span>
-        <span className="journal-divider" aria-hidden="true" style={{ width: 1, height: 24, background: 'var(--border)', display: 'inline-block', margin: '0 4px' }} />
         {canCreateInbound && (
           <button type="button" className="btn btn-secondary journal-btn journal-btn-inbound" onClick={() => nav(ROUTES.inboundCreate)}>+ Tạo lệnh nhập</button>
         )}
