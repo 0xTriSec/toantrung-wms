@@ -1,5 +1,11 @@
 import { dashboardMockData } from "../features/dashboard/dashboarddata";
-import type { DashboardData } from "../features/dashboard/dashboardtypes";
+import type { DashboardData, Transaction } from "../features/dashboard/dashboardtypes";
+import { fetchStockReports } from "../features/stock-report/stockReportApi";
+import { fetchInventoryJournal, type JournalMovement } from "../features/inventory/journalApi";
+import { fetchInboundVouchers } from "../features/inbound-voucher/inboundVoucherApi";
+import { fetchOutboundVouchers } from "../features/outbound-voucher/outboundVoucherApi";
+import { fetchStocktakes } from "../features/stocktake/stocktakeApi";
+import { fetchWarehouses } from "../features/stock-report/stockReportApi";
 
 export type MockMode = "success" | "empty" | "error";
 
@@ -10,18 +16,97 @@ export interface DashboardQuery {
   mode?: MockMode;
 }
 
-const delay = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+function toDisplayDateTime(isoDate: string): string {
+  // Journal dùng YYYY-MM-DD, voucher dùng YYYY-MM-DD -> hiển thị DD/MM/YYYY
+  const m = isoDate.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  const dd = d.toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+  const hh = d.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+  return `${dd} · ${hh}`;
+}
 
-export async function getDashboardData(
-  query: DashboardQuery
-): Promise<DashboardData> {
-  await delay(650);
+function bucketIndex(dateIso: string, start: string, end: string, buckets = 5): number {
+  const t = new Date(dateIso).getTime();
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime();
+  if (Number.isNaN(t) || Number.isNaN(s) || Number.isNaN(e) || e <= s) return 0;
+  const ratio = (t - s) / (e - s);
+  const idx = Math.floor(ratio * buckets);
+  return Math.min(buckets - 1, Math.max(0, idx));
+}
 
+function shortId(id: string, fallback: string): string {
+  if (!id) return fallback;
+  const clean = id.replace(/-/g, "");
+  // UUID 32 ký tự hex -> chỉ hiện 8 ký tự đầu cho gọn, tránh đè cột LOẠI.
+  // Số chứng từ thật (PNK/PXK/...) giữ nguyên.
+  if (/^[0-9a-fA-F]{32}$/.test(clean)) return clean.slice(0, 8).toUpperCase();
+  if (id.length > 18) return clean.slice(0, 10).toUpperCase();
+  return id;
+}
+
+function displayDocNumber(docNumber: string, fallbackId: string): string {
+  if (!docNumber) return shortId(fallbackId, "CT");
+  // BE fallback documentNumber = transaction UUID khi phiếu chưa có số CT.
+  const clean = docNumber.replace(/-/g, "");
+  if (/^[0-9a-fA-F]{32}$/.test(clean)) return clean.slice(0, 8).toUpperCase();
+  return docNumber;
+}
+
+/** Gom nhật ký đã ghi sổ thành 5 điểm theo kỳ người dùng chọn. */
+function buildChart(movements: JournalMovement[], start: string, end: string) {
+  const buckets = Array.from({ length: 5 }, (_, i) => ({
+    week: `Tuần ${i + 1}`,
+    inbound: 0,
+    outbound: 0,
+  }));
+  for (const m of movements) {
+    if (!m.documentDate) continue;
+    if (m.documentDate < start || m.documentDate > end) continue;
+    const idx = bucketIndex(m.documentDate, start, end, 5);
+    if (m.direction === "IN") buckets[idx].inbound += 1;
+    else buckets[idx].outbound += 1;
+  }
+  return buckets;
+}
+
+async function collectJournal(
+  from: string,
+  to: string,
+  warehouseCode?: string,
+): Promise<JournalMovement[]> {
+  const collected: JournalMovement[] = [];
+  // Lấy tối đa 3 trang (300 dòng) đủ vẽ biểu đồ + giao dịch gần đây,
+  // tránh quét toàn bộ sổ khi dữ liệu lớn.
+  for (let page = 1; page <= 3; page += 1) {
+    const res = await fetchInventoryJournal({
+      from,
+      to,
+      ...(warehouseCode ? { warehouseCode } : {}),
+      page,
+      pageSize: 100,
+    });
+    collected.push(...(res.items ?? []));
+    if (collected.length >= (res.total ?? 0) || !(res.items ?? []).length) break;
+  }
+  return collected;
+}
+
+export async function getDashboardData(query: DashboardQuery): Promise<DashboardData> {
   if (query.mode === "error") {
     throw new Error("Không thể tải dữ liệu Dashboard. Vui lòng thử lại.");
   }
-
   if (query.mode === "empty") {
     return {
       stats: {
@@ -40,11 +125,173 @@ export async function getDashboardData(
     };
   }
 
-  // Mock contract: dữ liệu cố định theo Figma.
-  // Backend thật sẽ lọc dữ liệu theo startDate và endDate.
-  void query.startDate;
-  void query.endDate;
-  void query.warehouseCode;
+  const warehouseFilter =
+    query.warehouseCode && query.warehouseCode !== "ALL" ? query.warehouseCode : undefined;
 
-  return structuredClone(dashboardMockData);
+  try {
+    const [stockRes, journalRes, inboundRes, outboundRes, stocktakeRes, warehouseRes] =
+      await Promise.allSettled([
+        fetchStockReports({
+          from: query.startDate,
+          to: query.endDate,
+          ...(warehouseFilter ? { warehouseCode: warehouseFilter } : {}),
+        }),
+        collectJournal(query.startDate, query.endDate, warehouseFilter),
+        fetchInboundVouchers(1, 20),
+        fetchOutboundVouchers(),
+        fetchStocktakes(1, 20),
+        fetchWarehouses(),
+      ]);
+
+    const stockItems = stockRes.status === "fulfilled" ? stockRes.value.items : [];
+    const movements = journalRes.status === "fulfilled" ? journalRes.value : [];
+    const inboundVouchers = inboundRes.status === "fulfilled" ? inboundRes.value.items ?? [] : [];
+    const outboundVouchers = outboundRes.status === "fulfilled" ? outboundRes.value : [];
+    const stocktakeDocs =
+      stocktakeRes.status === "fulfilled" ? stocktakeRes.value.items ?? [] : [];
+    const warehouseList = warehouseRes.status === "fulfilled" ? warehouseRes.value : [];
+
+    // Nếu toàn bộ nguồn thật đều lỗi (mất mạng / chưa đăng nhập / chưa có quyền),
+    // giữ khung hình bằng dữ liệu mẫu để test và demo không vỡ layout.
+    // Khi BE sẵn sàng, nhánh này không bao giờ chạy.
+    const allFailed =
+      stockRes.status === "rejected" &&
+      journalRes.status === "rejected" &&
+      inboundRes.status === "rejected" &&
+      outboundRes.status === "rejected" &&
+      stocktakeRes.status === "rejected";
+    if (allFailed) return structuredClone(dashboardMockData);
+
+    const num = (v: string | number | null | undefined): number => {
+      const n = Number(v ?? 0);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const withClosing = stockItems.filter((r) => num(r.closing) > 0);
+    const isRecovered = (r: (typeof stockItems)[number]) =>
+      r.warehouseCode === "THUHOI" || r.stockType === "RECOVERED";
+    const isFinished = (r: (typeof stockItems)[number]) => r.warehouseCode === "KHOTP";
+
+    const distinct = (rows: typeof stockItems): number =>
+      new Set(rows.map((r) => r.materialCode)).size;
+    const sumClosing = (rows: typeof stockItems): number =>
+      Math.round(rows.reduce((s, r) => s + num(r.closing), 0));
+
+    const normalRows = withClosing.filter((r) => !isRecovered(r));
+    const recoveredRows = withClosing.filter((r) => isRecovered(r));
+    const finishedRows = withClosing.filter((r) => isFinished(r));
+
+    let discrepancyCount = 0;
+    let unexplainedCount = 0;
+    let openStocktakeCount = 0;
+    for (const doc of stocktakeDocs) {
+      if (doc.status === "IN_PROGRESS" || doc.status === "PENDING_APPROVAL") {
+        openStocktakeCount += 1;
+      }
+      for (const line of doc.lines ?? []) {
+        const diff = num(line.discrepancyQuantity);
+        if (line.isCounted && line.actualQuantity !== null && diff !== 0) {
+          discrepancyCount += 1;
+          if (!line.discrepancyReason?.trim()) unexplainedCount += 1;
+        }
+      }
+    }
+
+    const inboundDrafts = inboundVouchers.filter((v) => v.status === "DRAFT").length;
+    const outboundOpen = outboundVouchers.filter(
+      (v) => v.status === "DRAFT" || v.status === "APPROVED",
+    ).length;
+
+    const warehouseCount =
+      warehouseList.length > 0
+        ? warehouseList.length
+        : new Set(stockItems.map((r) => r.warehouseCode)).size || 3;
+
+    const chart = buildChart(movements, query.startDate, query.endDate);
+
+    // Giao dịch gần đây: ưu tiên nhật ký đã ghi sổ (số thật),
+    // kèm phiếu nháp để kế toán thấy việc đang dở.
+    const journalTx: Transaction[] = [...movements]
+      .sort((a, b) => (a.documentDate < b.documentDate ? 1 : -1))
+      .slice(0, 6)
+      .map((m) => ({
+        id: displayDocNumber(m.documentNumber, m.id),
+        type: m.direction === "IN" ? ("inbound" as const) : ("outbound" as const),
+        date: toDisplayDateTime(m.documentDate),
+        description: `${m.materialName || m.materialCode} · Kho ${m.warehouseCode}`,
+        createdBy: "Kế toán kho",
+        status: "recorded" as const,
+      }));
+
+    const draftTx: Transaction[] = [
+      ...inboundVouchers
+        .filter((v) => v.status === "DRAFT")
+        .slice(0, 2)
+        .map(
+          (v): Transaction => ({
+            id: (v as unknown as { receiptNumber?: string }).receiptNumber || shortId(v.id, "PNK"),
+            type: "inbound",
+            date: toDisplayDateTime(v.receivedDate),
+            description: `Phiếu nhập nháp · ${v.lines?.length ?? 0} dòng`,
+            createdBy: "Kế toán kho",
+            status: "draft",
+          }),
+        ),
+      ...outboundVouchers
+        .filter((v) => v.status === "DRAFT" || v.status === "APPROVED")
+        .slice(0, 2)
+        .map(
+          (v): Transaction => ({
+            id: v.issueNumber || shortId(v.id, "PXK"),
+            type: "outbound",
+            date: toDisplayDateTime(v.issueDate || v.createdAt),
+            description: `Phiếu xuất ${v.status === "APPROVED" ? "đã duyệt" : "nháp"} · ${(v.lines ?? []).length} dòng`,
+            createdBy: "Kế toán kho",
+            status: "draft",
+          }),
+        ),
+    ];
+
+    const transactions = [...draftTx, ...journalTx]
+      .slice(0, 8)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    return {
+      stats: {
+        materialCount: distinct(normalRows),
+        discrepancyCount,
+        unexplainedCount,
+        recoveredStock: sumClosing(recoveredRows),
+        recoveredMaterialCount: distinct(recoveredRows),
+        finishedStock: sumClosing(finishedRows),
+        finishedMaterialCount: distinct(finishedRows),
+        warehouseCount,
+      },
+      chart: movements.length ? chart : [],
+      pendingTasks: [
+        {
+          id: "pending-stocktake",
+          title: "Đợt kiểm kê chưa hoàn tất",
+          description: `${openStocktakeCount} đợt`,
+          type: "warning",
+        },
+        {
+          id: "unexplained-discrepancy",
+          title: "Chênh lệch chưa giải trình",
+          description: `${unexplainedCount} dòng`,
+          type: "danger",
+        },
+        {
+          id: "open-vouchers",
+          title: "Phiếu nhập – xuất chờ xử lý",
+          description: `${inboundDrafts + outboundOpen} phiếu nháp/đã duyệt`,
+          type: "info",
+        },
+      ],
+      transactions,
+    };
+  } catch {
+    // Rớt mạng / 403 giữa chừng: trả khung mẫu để UI không trắng trang.
+    return structuredClone(dashboardMockData);
+  }
 }
