@@ -56,7 +56,11 @@ describe('Inbound voucher độc lập',()=>{
   expect(screen.getByRole('banner')).toBeInTheDocument();
   expect(screen.getByRole('complementary',{name:'Nhóm chức năng'})).toBeInTheDocument();
   expect(screen.getByText('Danh sách phiếu nhập')).toBeInTheDocument();
-  expect(screen.getByText('Tiếp nhận và kiểm đếm')).toBeInTheDocument();
+  expect(screen.getByText('Tạo phiếu nhập')).toBeInTheDocument();
+  expect(screen.queryByText('Tiếp nhận và kiểm đếm')).not.toBeInTheDocument();
+  expect(screen.queryByText('Yêu cầu giao hàng')).not.toBeInTheDocument();
+  expect(screen.queryByText('Kiểm tra chất lượng')).not.toBeInTheDocument();
+  expect(screen.queryByText('Trả NCC và giao bù')).not.toBeInTheDocument();
   expect(screen.getByText('VOUCHER')).toBeInTheDocument();
  });
  it('GA có đầy đủ quyền nhập kho nên tiếp tục và lưu phiếu nháp mẫu',async()=>{
