@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Button, ConfigProvider, DatePicker, Flex, Input, Select } from 'antd';
+import { SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
 export interface ReceiptFilterValues {
@@ -78,28 +79,17 @@ export default function ReceiptFilters({
       }}
     >
       <style>{`
-        .receipt-filters .ant-input-search,
-        .receipt-filters .ant-input-search .ant-input-group,
-        .receipt-filters .ant-input-search .ant-input-wrapper,
-        .receipt-filters .ant-input-search .ant-input-affix-wrapper {
-          height: ${CONTROL_HEIGHT}px;
-        }
+        .receipt-filters { align-items: center; }
+        .receipt-filters .ant-input,
         .receipt-filters .ant-input-affix-wrapper,
         .receipt-filters .ant-select-selector,
         .receipt-filters .ant-picker {
           border-radius: 8px !important;
         }
-        .receipt-filters .ant-input-search .ant-input-group-wrapper {
-          display: block;
-        }
-        .receipt-filters .ant-input-search .ant-input-group {
-          display: flex;
-          align-items: center;
-        }
         .receipt-filters .ant-input-affix-wrapper {
           align-items: center;
         }
-        .receipt-filters .ant-input-search .ant-input-affix-wrapper > input.ant-input {
+        .receipt-filters .ant-input-affix-wrapper > input.ant-input {
           height: auto;
           font-size: 13.5px;
         }
@@ -111,10 +101,11 @@ export default function ReceiptFilters({
         wrap="wrap"
         style={{ width: '100%' }}
       >
-        <Input.Search
+        <Input
           aria-label="Tìm kiếm phiếu nhập kho"
           placeholder="Tìm số chứng từ, mã VT hoặc tên vật tư"
           allowClear
+          prefix={<SearchOutlined style={{ color: '#8aa1b8' }} />}
           value={value.search}
           onChange={(event) =>
             onChange({
@@ -123,7 +114,7 @@ export default function ReceiptFilters({
             })
           }
           size="middle"
-          style={{ width: 280, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
+          style={{ width: 320, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
