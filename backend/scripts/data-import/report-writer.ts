@@ -41,7 +41,7 @@ export function writeImportReport(options: WriteReportOptions): string[] {
   const written: string[] = [];
   const summaryPath = join(reportDir, `import-summary-${timestamp}.json`);
   const byStatus: Record<string, number> = {};
-  for (const line of plan.rejected) {
+  for (const line of [...plan.rejected, ...plan.openingRejected]) {
     byStatus[line.status] = (byStatus[line.status] ?? 0) + 1;
   }
 
@@ -51,6 +51,7 @@ export function writeImportReport(options: WriteReportOptions): string[] {
     skippedVouchers: plan.skippedVouchers,
     afterCutoffLines: plan.afterCutoffLines,
     lowConfidenceLines: plan.lowConfidenceLines,
+    openingRejectedLines: plan.openingRejected.length,
     rejectedByStatus: byStatus,
     reconciliation: reconciliation
       ? {
@@ -81,7 +82,7 @@ export function writeImportReport(options: WriteReportOptions): string[] {
     'status',
     'note',
   ];
-  const rejectedRows = plan.rejected.map((line) => [
+  const rejectedRows = [...plan.rejected, ...plan.openingRejected].map((line) => [
     line.sourceId,
     line.sourceLineKey,
     line.docDate,

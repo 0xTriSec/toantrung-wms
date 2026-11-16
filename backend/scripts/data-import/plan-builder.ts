@@ -72,6 +72,15 @@ export interface RejectedLine {
 export interface ImportPlan {
   vouchers: PlannedVoucher[];
   rejected: RejectedLine[];
+  /**
+   * Dong ton dau bi loai (ma khong phan giai duoc).
+   *
+   * Tach rieng khoi `rejected` de bao ton bat bien thong ke
+   * `plannedLines + rejectedLines + afterCutoffLines = readLines`: dong ton dau
+   * den tu bao cao kiem kho, khong phai tu bang ke, nen khong nam trong
+   * `readLines`.
+   */
+  openingRejected: RejectedLine[];
   /** Voucher bi loai vi chi co dong bi loai. */
   skippedVouchers: number;
   /** Dong bi loi vi giao dich sau ngay cutoff. */
@@ -221,6 +230,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
   const plan: ImportPlan = {
     vouchers: [],
     rejected: [],
+    openingRejected: [],
     skippedVouchers: 0,
     afterCutoffLines: 0,
     lowConfidenceLines: 0,
@@ -235,7 +245,13 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
   };
 
   if (input.includeOpeningBalance) {
-    const opening = planOpeningBalance(input.stocktake, input.openingWarehouseCode);
+    const opening = planOpeningBalance(
+      input.stocktake,
+      input.openingWarehouseCode,
+      input.mapping,
+      input.catalogCodes,
+      plan.openingRejected,
+    );
     if (opening) {
       plan.vouchers.push(opening);
       plan.stats.plannedVouchers += 1;
@@ -271,12 +287,26 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
  *
  * Chi ghi nhung ma co ton dau khac 0. Ma co ton dau am hoac khong hop le bi bo qua
  * va ghi vao danh sach can BA xac nhan (theo B1/B2).
+ *
+ * Ma vat tu trong bao cao kiem kho la **ma bang ke goc** (`N_A35`, `R_X_1`),
+ * khong phai ma he thong. Phai phan giai qua `resolveMaterial` giong bang ke
+ * nhap/xuat, neu khong se ghi vao DB mot ma khong ton tai va ghi so that bai
+ * voi `MATERIAL_NOT_FOUND`.
+ *
+ * @param mapping Bang anh xa cua BA.
+ * @param catalogCodes Ma vat tu co that trong danh muc he thong.
+ * @param rejected Danh sach dong bi loai, de bao cao khong bi im lang.
  */
 export function planOpeningBalance(
   stocktake: StocktakeRow[],
   warehouseCode: string,
+  mapping?: MappingTable,
+  catalogCodes?: Set<string>,
+  rejected?: RejectedLine[],
 ): PlannedVoucher | null {
   const lines: PlannedLine[] = [];
+  const effectiveMapping = mapping ?? { bySourceCode: new Map(), rows: new Map(), filled: 0, empty: 0 };
+  const effectiveCatalogCodes = catalogCodes ?? new Set<string>();
 
   for (const row of stocktake) {
     if (row.warehouseCode !== warehouseCode) continue;
@@ -284,9 +314,31 @@ export function planOpeningBalance(
     if (!Number.isFinite(opening) || opening === 0) continue;
     if (opening < 0) continue;
 
+    const sourceId = `${IMPORT_SOURCE_TYPES.openingBalance}:${OPENING_BALANCE_DATE}:${warehouseCode}`;
+    const resolved = resolveMaterial(
+      { materialCode: row.materialCode, warehouseCode: row.warehouseCode },
+      effectiveMapping,
+      effectiveCatalogCodes,
+    );
+
+    if (!resolved.targetCode) {
+      rejected?.push({
+        sourceLineKey: buildSourceLineKey('OPENING', row.excelRow),
+        sourceId,
+        docDate: OPENING_BALANCE_DATE,
+        warehouseCode: row.warehouseCode,
+        materialCode: row.materialCode,
+        materialName: row.materialName,
+        quantity: row.opening,
+        status: resolved.status,
+        note: resolved.note,
+      });
+      continue;
+    }
+
     lines.push({
       sourceLineKey: buildSourceLineKey('OPENING', row.excelRow),
-      materialCode: row.materialCode,
+      materialCode: resolved.targetCode,
       warehouseCode: row.warehouseCode,
       quantity: opening.toFixed(3),
       excelRow: row.excelRow,
@@ -310,7 +362,7 @@ export function planOpeningBalance(
 /** Tong hop bao cao theo ma lo (de doc nhanh). */
 export function summarizePlan(plan: ImportPlan): Record<string, number> {
   const byStatus: Record<string, number> = {};
-  for (const line of plan.rejected) {
+  for (const line of [...plan.rejected, ...plan.openingRejected]) {
     byStatus[line.status] = (byStatus[line.status] ?? 0) + 1;
   }
   return byStatus;

@@ -198,7 +198,7 @@ function writeDryRunAudit(
   const auditPath = join(reportDir, `import-audit-${timestamp}.json`);
 
   const byStatus: Record<string, number> = {};
-  for (const line of plan.rejected) {
+  for (const line of [...plan.rejected, ...plan.openingRejected]) {
     byStatus[line.status] = (byStatus[line.status] ?? 0) + 1;
   }
 
@@ -216,6 +216,7 @@ function writeDryRunAudit(
     readLines: plan.stats.readLines,
     plannedLines: plan.stats.plannedLines,
     rejectedLines: plan.stats.rejectedLines,
+    openingRejectedLines: plan.openingRejected.length,
     plannedVouchers: plan.stats.plannedVouchers,
     skippedVouchers: plan.skippedVouchers,
     afterCutoffLines: plan.afterCutoffLines,
@@ -631,6 +632,7 @@ async function main(): Promise<void> {
       readLines: plan.stats.readLines,
       postedLines: result.linesPosted,
       rejectedLines: plan.stats.rejectedLines,
+      openingRejectedLines: plan.openingRejected.length,
       postedVouchers: result.posted,
       replayedVouchers: result.replayed,
       failedVouchers: result.failed,

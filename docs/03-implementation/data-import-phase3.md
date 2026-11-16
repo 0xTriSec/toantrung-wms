@@ -102,6 +102,21 @@ Lỗi còn lại:
 | `INSUFFICIENT_STOCK` | 38 | Thiếu tồn nhập vì 729 mã chưa map → xuất bị chặn đúng quy tắc "không xuất âm" |
 | `MATERIAL_NOT_FOUND` | 1 | `OPENING_BALANCE` tham chiếu mã kiểm kho chưa map (`N_*`) |
 
+## 9. P1.2 — tồn đầu phân giải mã bảng kê (2026-11-16)
+
+`planOpeningBalance` trước đây ghi thẳng mã kiểm kho (`N_A35`, `R_X_1`) vào voucher
+tồn đầu mà không qua `resolveMaterial`, nên `MATERIAL_NOT_FOUND` ở bảng trên là
+lỗi code chứ không phải thiếu dữ liệu.
+
+- `resolveMaterial` nay bóc tiền tố `N_`/`R_` cả khi không có hậu tố số (`N_A35` → `A35`).
+- Dòng tồn đầu không phân giải được không còn im lặng: ghi vào `openingRejected`
+  (tách riêng khỏi `readLines` để giữ bất biến `plannedLines + rejectedLines +
+  afterCutoffLines = readLines`), và xuất hiện trong `import-rejected.csv`,
+  `import-summary.json` (`openingRejectedLines`) cùng audit log dry-run/apply.
+- Kế thừa: `planOpeningBalance(rows, warehouse)` không truyền mapping/catalog →
+  catalog rỗng → mọi dòng bị loại. Các test cũ đã truyền catalog tường minh
+  để giữ ngữ nghĩa "chỉ dòng tồn đầu khác 0".
+
 ## 5. Báo cáo đối chiếu
 
 `--verify` sinh 4 file trong `qa/reports/import/`:
