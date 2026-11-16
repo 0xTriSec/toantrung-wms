@@ -143,7 +143,6 @@ export default function InventoryJournalPage() {
   const canViewJournal = permissions.includes('journal:view');
   const allTransactions = useMemo(() => getAllStockTransactions(), []);
   const journalRecords = useMemo(() => buildJournalRecords(allTransactions), [allTransactions]);
-  const hasLotData = useMemo(() => allTransactions.some((item) => Boolean(item.lotCode)), [allTransactions]);
   const warehouseCounts = useMemo(() => {
     const counts = new Map<string, number>();
     allTransactions.forEach((item) => counts.set(item.warehouse, (counts.get(item.warehouse) ?? 0) + 1));
@@ -323,7 +322,7 @@ export default function InventoryJournalPage() {
       transaction.materialCode,
       record.materialName,
       record.unit,
-      transaction.lotCode || '—',
+      transaction.lotCode || 'Chưa quản lý lô',
       transaction.warehouse,
       transaction.partner || '—',
       transaction.spctCode || '—',
@@ -400,7 +399,7 @@ export default function InventoryJournalPage() {
             <input value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} placeholder="Nhập mã vật tư" aria-label="Mã vật tư" />
           </JournalField>
           <JournalField label="Mã lô">
-            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder={hasLotData || useApi ? 'Nhập mã lô' : 'Nhập mã lô (chưa có trong dữ liệu mẫu)'} aria-label="Mã lô" />
+            <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder="Chưa quản lý lô" aria-label="Mã lô" />
           </JournalField>
           <JournalField label="Mã công trình / SPCT">
             <input value={projectCode} onChange={(event) => setProjectCode(event.target.value)} placeholder="Nhập mã công trình hoặc SPCT" aria-label="Mã công trình" />
@@ -458,7 +457,7 @@ export default function InventoryJournalPage() {
               <div><span>Đơn giá</span><b>{formatMoney(selectedRecord.transaction.unitPrice)}</b></div>
               <div><span>Chi phí nhập</span><b>{selectedRecord.transaction.cost === undefined ? 'Không áp dụng' : formatMoney(selectedRecord.transaction.cost)}</b></div>
               <div><span>Thành tiền</span><b>{formatMoney(selectedRecord.transaction.amount)}</b></div>
-              <div><span>Mã lô</span><b>{selectedRecord.transaction.lotCode || selectedApi?.lotCode || '—'}</b></div>
+              <div><span>Mã lô</span><b>{selectedRecord.transaction.lotCode || selectedApi?.lotCode || 'Chưa quản lý lô'}</b></div>
               <div><span>Kho</span><b>{selectedRecord.transaction.warehouse}</b></div>
               <div><span>Loại tồn</span><b>{selectedRecord.transaction.stockType === 'MATERIAL' ? 'Vật tư' : selectedRecord.transaction.stockType === 'TOOL' ? 'Công cụ dụng cụ' : 'Vật tư thu hồi'}</b></div>
               <div><span>Đối tượng</span><b>{selectedRecord.transaction.partner || selectedApi?.partnerCode || '—'}</b></div>

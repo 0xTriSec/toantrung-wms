@@ -54,12 +54,7 @@ export default function Sidebar() {
   };
   const visibleRailItems = railItems.filter(canSee);
   const inventoryActive = pathname.startsWith(ROUTES.inventory);
-  const inboundActive = pathname.startsWith(ROUTES.inbound) || [
-    ROUTES.inboundDeliveryRequests,
-    ROUTES.inboundQualityInspection,
-    ROUTES.inboundReceiving,
-    ROUTES.inboundSupplierReturns,
-  ].some((path) => pathname === path);
+  const inboundActive = pathname.startsWith(ROUTES.inbound);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
   const reportsActive = pathname.startsWith(ROUTES.reports) || pathname.startsWith(ROUTES.aiReport);
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
@@ -73,10 +68,6 @@ export default function Sidebar() {
   ] : inboundActive ? [
     { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
     { label: 'Tạo phiếu nhập', to: ROUTES.inboundCreate, permission: 'inbound:manage' },
-    { label: 'Yêu cầu giao hàng', to: ROUTES.inboundDeliveryRequests, permission: 'inbound:manage' },
-    { label: 'Kiểm tra chất lượng', to: ROUTES.inboundQualityInspection, permission: 'inbound:manage' },
-    { label: 'Tiếp nhận và kiểm đếm', to: ROUTES.inboundReceiving, permission: 'inbound:manage' },
-    { label: 'Trả NCC và giao bù', to: ROUTES.inboundSupplierReturns, permission: 'inbound:manage' },
   ] : outboundActive ? [
     { label: 'Danh sách phiếu xuất', to: ROUTES.outbound, end: true, permission: 'outbound:view' },
   ] : reportsActive ? [

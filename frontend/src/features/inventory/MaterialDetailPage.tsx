@@ -98,14 +98,14 @@ export default function MaterialDetailPage() {
             <div className="tab-tools">
               <div>
                 <div className="card-title">Danh sách lô còn tồn</div>
-                <div className="card-subtitle">File nguồn hiện chưa có giá trị tại cột Mã lô</div>
+                <div className="card-subtitle">Chưa quản lý lô</div>
               </div>
               <SearchBox value={query} onChange={setQuery} placeholder="Tìm mã lô..." />
             </div>
             <DataTable
               headers={['Mã lô', 'Ngày nhập', 'SL nhập', 'Đã xuất', 'Còn lại', 'Công trình liên quan', 'Trạng thái']}
               rows={[]}
-              emptyMessage={query ? 'Không tìm thấy mã lô phù hợp.' : 'Chưa có dữ liệu mã lô trong bảng kê nhập kho.'}
+              emptyMessage={query ? 'Không tìm thấy mã lô phù hợp.' : 'Chưa quản lý lô.'}
             />
           </>
         )}
