@@ -38,6 +38,8 @@ export interface ImportRunAudit {
   postedLines: number;
   /** So dong bi loai. */
   rejectedLines: number;
+  /** So dong ton dau bi loai (khong nam trong rejectedLines de giu bat bien thong ke). */
+  openingRejectedLines?: number;
   /** So phieu ghi moi. */
   postedVouchers: number;
   /** So phieu bi replay (da co san). */
@@ -87,6 +89,7 @@ export async function writeImportAudit(
           readLines: audit.readLines,
           postedLines: audit.postedLines,
           rejectedLines: audit.rejectedLines,
+          openingRejectedLines: audit.openingRejectedLines ?? 0,
           postedVouchers: audit.postedVouchers,
           replayedVouchers: audit.replayedVouchers,
           failedVouchers: audit.failedVouchers,

@@ -30,8 +30,10 @@ export const HELD_CODES = new Set<string>(['N_G612C_1']);
  */
 const CONTRACT_LIKE_PATTERN = /\//;
 
-/** Ma vat tu trong bao cao kiem kho co tien to N_/R_ va hau to _1.._5. */
+/** Ma vat tu trong bao cao kiem kho co tien to N_/R_ ke ca khi khong co hau to _1.._5. */
 const LEGACY_PREFIX_PATTERN = /^[NR]_[A-Z0-9]+_\d$/;
+/** Ma kho theo du an dang tran: N_A35 -> A35 (khong co hau to so). */
+const LEGACY_BARE_PREFIX_PATTERN = /^[NR]_[A-Z0-9]+$/;
 
 export interface MappingRow {
   /** Ma vat tu trong he thong (do BA dien). */
@@ -186,7 +188,7 @@ export interface ResolveResult {
  * Thu tu uu tien:
  * 1. Ma dang cho: dung ma goc.
  * 2. Ma trong bang anh xa cua BA.
- * 3. Ma co tien to N_/R_ va hau to _1.._5: bo tien to, doi thu muc.
+ * 3. Ma co tien to N_/R_: bo tien to (gi ca truong hop co va khong co hau to _1.._5).
  */
 export function resolveMaterial(
   input: ResolveInput,
@@ -227,9 +229,19 @@ export function resolveMaterial(
     };
   }
 
-  // Ma kho theo du an: N_A35_1 -> A35.
+  // Ma kho theo du an: N_A35_1 -> A35. Ma kiem kho co the khong co hau to so (N_A35 -> A35).
   if (LEGACY_PREFIX_PATTERN.test(code)) {
     const stripped = code.slice(2, -2);
+    if (catalogCodes.has(stripped)) {
+      return { targetCode: stripped, status: 'LEGACY_PREFIX', note: '' };
+    }
+    const strippedMapped = mapping.bySourceCode.get(stripped);
+    if (strippedMapped) {
+      return { targetCode: strippedMapped, status: 'LEGACY_PREFIX', note: '' };
+    }
+  }
+  if (LEGACY_BARE_PREFIX_PATTERN.test(code)) {
+    const stripped = code.slice(2);
     if (catalogCodes.has(stripped)) {
       return { targetCode: stripped, status: 'LEGACY_PREFIX', note: '' };
     }

@@ -1,5 +1,5 @@
 import type { NormalizedVoucher, StocktakeRow } from './excel-reader';
-import type { PlannedLine, PlannedVoucher } from './plan-builder';
+import type { PlannedLine, PlannedVoucher, RejectedLine } from './plan-builder';
 import { join } from 'node:path';
 import {
   buildSourceId,
@@ -290,31 +290,91 @@ describe('planOpeningBalance', () => {
     { excelRow: 11, warehouseCode: 'THUHOI', materialCode: 'A3', materialName: 'z', unit: 'Cai', opening: '7.000', inbound: '0.000', outbound: '0.000', closing: '7.000' },
     { excelRow: 12, warehouseCode: 'KCTY', materialCode: 'A4', materialName: 'w', unit: 'Cai', opening: '-3.000', inbound: '0.000', outbound: '0.000', closing: '-3.000' },
   ];
+  const catalogAll = new Set(['A1', 'A2', 'A3', 'A4']);
+  const emptyMappingAll = {
+    bySourceCode: new Map<string, string>(),
+    rows: new Map(),
+    filled: 0,
+    empty: 0,
+  };
 
   it('uses the opening balance date from decision A3', () => {
-    const plan = planOpeningBalance(stocktake, 'KCTY');
+    const plan = planOpeningBalance(stocktake, 'KCTY', emptyMappingAll, catalogAll);
     expect(plan?.docDate).toBe(OPENING_BALANCE_DATE);
     expect(plan?.sourceId).toBe(`OPENING_BALANCE:${OPENING_BALANCE_DATE}:KCTY`);
   });
 
   it('only includes rows with a non-zero opening', () => {
-    const plan = planOpeningBalance(stocktake, 'KCTY');
+    const plan = planOpeningBalance(stocktake, 'KCTY', emptyMappingAll, catalogAll);
     expect(plan?.lines).toHaveLength(1);
     expect(plan?.lines[0].materialCode).toBe('A1');
   });
 
   it('skips negative opening balances', () => {
-    const plan = planOpeningBalance(stocktake, 'KCTY');
+    const plan = planOpeningBalance(stocktake, 'KCTY', emptyMappingAll, catalogAll);
     expect(plan?.lines.some((line: PlannedLine) => line.materialCode === 'A4')).toBe(false);
   });
 
   it('only includes the requested warehouse', () => {
-    const plan = planOpeningBalance(stocktake, 'KCTY');
+    const plan = planOpeningBalance(stocktake, 'KCTY', emptyMappingAll, catalogAll);
     expect(plan?.lines.some((line: PlannedLine) => line.materialCode === 'A3')).toBe(false);
   });
 
   it('returns null when there is nothing to write', () => {
     expect(planOpeningBalance([], 'KCTY')).toBeNull();
+  });
+
+  // P1.2: ma ton dau trong bao cao kiem kho la ma bang ke goc (N_A35, R_X_1).
+  // Khong phan giai ma thi se ghi vao DB mot ma vat tu khong ton tai
+  // -> MATERIAL_NOT_FOUND khi ghi so.
+  describe('P1.2 phan giai ma vat tu', () => {
+    const legacyRows: StocktakeRow[] = [
+      { excelRow: 20, warehouseCode: 'KCTY', materialCode: 'N_A35', materialName: 'A35', unit: 'Cai', opening: '8.000', inbound: '0.000', outbound: '0.000', closing: '8.000' },
+      { excelRow: 21, warehouseCode: 'KCTY', materialCode: 'A60', materialName: 'A60', unit: 'Cai', opening: '34.000', inbound: '0.000', outbound: '0.000', closing: '34.000' },
+      { excelRow: 22, warehouseCode: 'KCTY', materialCode: 'N_ZZZ999', materialName: 'Khong ton tai', unit: 'Cai', opening: '5.000', inbound: '0.000', outbound: '0.000', closing: '5.000' },
+    ];
+
+    const catalogCodes = new Set(['A35', 'A60']);
+    const emptyMapping = {
+      bySourceCode: new Map<string, string>(),
+      rows: new Map(),
+      filled: 0,
+      empty: 0,
+    };
+
+    it('ghi ma he thong thay cho ma bang ke goc', () => {
+      const plan = planOpeningBalance(legacyRows, 'KCTY', emptyMapping, catalogCodes);
+      const codes = plan?.lines.map((line: PlannedLine) => line.materialCode) ?? [];
+      expect(codes).toContain('A35');
+      expect(codes).not.toContain('N_A35');
+    });
+
+    it('bo dong khong phan giai duoc ma', () => {
+      const plan = planOpeningBalance(legacyRows, 'KCTY', emptyMapping, catalogCodes);
+      const codes = plan?.lines.map((line: PlannedLine) => line.materialCode) ?? [];
+      expect(codes).not.toContain('N_ZZZ999');
+    });
+
+    it('ghi nhan dong bi loai de bao cao khong bi im lang', () => {
+      const rejected: RejectedLine[] = [];
+      const plan = planOpeningBalance(legacyRows, 'KCTY', emptyMapping, catalogCodes, rejected);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].materialCode).toBe('N_ZZZ999');
+      expect(rejected[0].status).toBe('UNMATCHED');
+      expect(plan?.lines).toHaveLength(2);
+    });
+
+    it('dung ma khi ba do duoc BA anh xa', () => {
+      const mapping = {
+        bySourceCode: new Map<string, string>([['N_A35', 'A35X']]),
+        rows: new Map(),
+        filled: 1,
+        empty: 0,
+      };
+      const plan = planOpeningBalance(legacyRows, 'KCTY', mapping, catalogCodes);
+      const codes = plan?.lines.map((line: PlannedLine) => line.materialCode) ?? [];
+      expect(codes).toContain('A35X');
+    });
   });
 });
 
