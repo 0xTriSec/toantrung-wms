@@ -6,6 +6,8 @@ export type BatchStatus =
 
 export interface StocktakeBatch {
   id: string;
+  /** Số đợt hiển thị (stockTakeNumber từ backend). id vẫn là UUID để gọi API. */
+  number?: string;
   warehouse: string;
   warehouseName: string;
   startDate: string;
