@@ -159,6 +159,7 @@ export default function InventoryJournalPage() {
     return counts;
   }, [allTransactions]);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [warehouse, setWarehouse] = useState('KCTY');
@@ -179,8 +180,13 @@ export default function InventoryJournalPage() {
   const invalidPeriod = Boolean(from && to && from > to);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
     setPage(1);
-  }, [from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, query]);
+  }, [from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery]);
 
   useEffect(() => {
     if (!canViewJournal || invalidPeriod) return;
@@ -193,9 +199,11 @@ export default function InventoryJournalPage() {
       warehouseCode: warehouse === 'all' ? undefined : warehouse,
       stockType: stockType === 'all' ? undefined : stockType,
       operationType: operationType === 'all' ? undefined : operationType,
+      direction: type === 'all' ? undefined : type === 'in' ? 'IN' : 'OUT',
       lotCode: lotCode.trim() || undefined,
       projectCode: projectCode.trim() || undefined,
       materialCode: materialCode.trim() || undefined,
+      q: debouncedQuery || undefined,
       page,
       pageSize: PAGE_SIZE,
     })
@@ -225,21 +233,16 @@ export default function InventoryJournalPage() {
     return () => {
       cancelled = true;
     };
-  }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, operationType, lotCode, projectCode, materialCode, page]);
+  }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery, page]);
 
   const useApi = canViewJournal && apiItems !== null && !apiError;
 
   const apiRecords = useMemo(() => {
     if (!apiItems) return [];
-    const normalizedQuery = query.trim().toLocaleLowerCase('vi');
-    return apiItems
-      .map(toApiRecord)
-      .filter((record) => {
-        if (type !== 'all' && record.transaction.type !== type) return false;
-        if (!normalizedQuery) return true;
-        return record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery);
-      });
-  }, [apiItems, query, type]);
+    // BE đã lọc server-side (q, direction, kho, loại tồn, nghiệp vụ...) + phân trang.
+    // Không lọc lại client để Tìm nhanh tìm xuyên trang.
+    return apiItems.map(toApiRecord);
+  }, [apiItems]);
 
   const records = useMemo(() => {
     if (invalidPeriod) return [];
@@ -289,6 +292,7 @@ export default function InventoryJournalPage() {
 
   const clearFilters = () => {
     setQuery('');
+    setDebouncedQuery('');
     setFrom('');
     setTo('');
     setWarehouse('KCTY');
@@ -303,6 +307,10 @@ export default function InventoryJournalPage() {
 
   const totalPages = useApi ? Math.max(1, Math.ceil(apiTotal / PAGE_SIZE)) : 1;
   const totalLabel = useApi ? apiTotal : journalRecords.length;
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const rows = records.map((record) => {
     const transaction = record.transaction;

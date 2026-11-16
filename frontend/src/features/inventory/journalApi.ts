@@ -34,6 +34,7 @@ export interface JournalQuery {
   projectCode?: string;
   stockType?: 'MATERIAL' | 'TOOL' | 'RECOVERED';
   operationType?: string;
+  direction?: 'IN' | 'OUT';
   page?: number;
   pageSize?: number;
   q?: string;
@@ -59,6 +60,8 @@ export async function fetchInventoryJournal(query: JournalQuery): Promise<Journa
   if (query.projectCode) params.projectCode = query.projectCode;
   if (query.stockType) params.stockType = query.stockType;
   if (query.operationType) params.operationType = query.operationType;
+  if (query.direction) params.direction = query.direction;
+  if (query.q?.trim()) params.q = query.q.trim();
   params.page = query.page ?? 1;
   params.pageSize = query.pageSize ?? 20;
   const res = await api.get('/inventory-journals', { params });

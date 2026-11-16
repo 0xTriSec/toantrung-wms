@@ -67,8 +67,7 @@ export default function Header() {
   };
 
   return (
-    <header className="topbar">
-      <div className="top-context"><span>TOÀN TRUNG</span><i /><b>WMS</b><em>Since 2005</em></div>
+    <header className="topbar topbar--no-brand">
       <div className="top-actions">
         <div className="header-search">
           <AppIcon name="search" size={16} />

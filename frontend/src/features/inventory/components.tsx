@@ -109,15 +109,53 @@ export function DataTable({
   );
 }
 
+export function getVisibleJournalPages(page: number, totalPages: number): number[] {
+  const total = Math.max(1, totalPages);
+  const current = Math.min(Math.max(1, page), total);
+  if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
+  // Cửa sổ 3 số liền kề quanh trang hiện tại, luôn đủ 3 số.
+  let start = current - 1;
+  if (start < 1) start = 1;
+  if (start + 2 > total) start = total - 2;
+  return [start, start + 1, start + 2];
+}
+
 export function Pagination({ count, page, totalPages, onPageChange }: { count: number; page?: number; totalPages?: number; onPageChange?: (page: number) => void }) {
   if (page !== undefined && totalPages !== undefined && onPageChange) {
+    const total = Math.max(1, totalPages);
+    const current = Math.min(Math.max(1, page), total);
+    const windowPages = getVisibleJournalPages(current, total);
+    // Luôn giữ trang đầu/cuối để định hướng, chèn "…" khi bị nhảy cóc.
+    const numbered = Array.from(new Set([1, ...windowPages, total])).sort((a, b) => a - b);
+    const items: Array<number | 'gap-start' | 'gap-end'> = [];
+    numbered.forEach((p, idx) => {
+      if (idx > 0 && p - (numbered[idx - 1] as number) > 1) {
+        items.push(idx < numbered.length - 1 ? 'gap-start' : 'gap-end');
+      }
+      items.push(p);
+    });
     return (
       <div className="pagination">
-        <span>Hiển thị trang {page} / {Math.max(totalPages, 1)} trong {count} kết quả</span>
-        <div>
-          <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>‹</button>
-          <button type="button" className="active">{page}</button>
-          <button type="button" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>›</button>
+        <span>Hiển thị trang {current} / {total} trong {count} kết quả</span>
+        <div role="navigation" aria-label="Phân trang nhật ký">
+          <button type="button" aria-label="Trang trước" disabled={current <= 1} onClick={() => onPageChange(current - 1)}>‹</button>
+          {items.map((item) =>
+            typeof item === 'number' ? (
+              <button
+                key={item}
+                type="button"
+                aria-label={`Trang ${item}`}
+                aria-current={item === current ? 'page' : undefined}
+                className={item === current ? 'active' : undefined}
+                onClick={() => onPageChange(item)}
+              >
+                {item}
+              </button>
+            ) : (
+              <span key={item} aria-hidden="true" className="pagination-gap">…</span>
+            ),
+          )}
+          <button type="button" aria-label="Trang sau" disabled={current >= total} onClick={() => onPageChange(current + 1)}>›</button>
         </div>
       </div>
     );
