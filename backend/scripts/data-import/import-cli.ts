@@ -25,7 +25,7 @@ import {
   verifyChecksums,
 } from './excel-reader';
 import { readMappingTable } from './mapping';
-import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, summarizePlan } from './plan-builder';
+import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, resolveWarehouseType, summarizePlan } from './plan-builder';
 import { PartnersProjectsPlan, planPartnersProjects, seedPartnersProjects } from './partners-projects';
 import { ApplyResult, applyImportPlan } from './apply-plan';
 import { buildReconciliationReport } from './reconciliation';
@@ -522,7 +522,10 @@ async function main(): Promise<void> {
         data: {
           warehouseCode: code,
           warehouseName: `Kho ${code}`,
-          warehouseType: code === 'THUHOI' ? 'RECOVERED' : 'NORMAL',
+          // Q4 da chot: KCTY/KHOTP/KHAC/KHOBH la kho vat tu (NORMAL -> MATERIAL),
+          // THUHOI la kho thu hoi (RETURNS -> RECOVERED). Cot warehouse_type
+          // trong DB chi nhan NORMAL/TOOLS/RETURNS, khong phai MATERIAL/RECOVERED.
+          warehouseType: resolveWarehouseType(code),
         },
         select: { id: true },
       });
