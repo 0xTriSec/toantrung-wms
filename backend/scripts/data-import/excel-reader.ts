@@ -28,6 +28,12 @@ export interface NormalizedTransactionLine {
   materialName: string;
   quantity: string;
   unit: string;
+  /** Ma doi tac (cot "Ma KH"). Dung de seed suppliers (P1.4). */
+  partnerCode?: string;
+  /** Ma cong trinh (cot "Ma SPCT"). Dung de seed project-sites (P1.4). */
+  projectCode?: string;
+  /** So hop dong/bao gia (cot "Ma HD"). Ghi vao ProjectSite.contractNumber (P1.4). */
+  contractCode?: string;
 }
 
 export interface NormalizedVoucher {
@@ -317,6 +323,12 @@ export function readLedger(path: string, direction: ImportDirection): LedgerRead
     const colUnit = columnIndex(header, ['đvt'], direction === 'IN' ? 5 : 5);
     const colQuantity = columnIndex(header, ['số lượng'], direction === 'IN' ? 6 : 6);
     const colWarehouse = columnIndex(header, ['mã kho'], direction === 'IN' ? 12 : 12);
+    // P1.4: cot doi tac / cong trinh / hop dong de seed suppliers + project-sites.
+    // Chu y: 'mã kh' la tien to cua 'mã kho' khi includes(), nhung findIndex quet
+    // theo thu tu cot nen cot 11 ('mã kh') trung truoc cot 12 ('mã kho').
+    const colPartner = columnIndex(header, ['mã kh'], -1);
+    const colProject = columnIndex(header, ['mã spct', 'mã công trình'], -1);
+    const colContract = columnIndex(header, ['mã hđ', 'mã hd', 'mã hợp đồng'], -1);
 
     let current: NormalizedVoucher | null = null;
     let currentKey = '';
@@ -363,6 +375,9 @@ export function readLedger(path: string, direction: ImportDirection): LedgerRead
         materialName: normalizeText(row[colMaterialName]),
         quantity,
         unit: normalizeText(row[colUnit]),
+        partnerCode: colPartner >= 0 ? normalizeText(row[colPartner]).toUpperCase() : '',
+        projectCode: colProject >= 0 ? normalizeText(row[colProject]).toUpperCase() : '',
+        contractCode: colContract >= 0 ? normalizeText(row[colContract]) : '',
       });
     }
   }

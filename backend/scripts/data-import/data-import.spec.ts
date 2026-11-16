@@ -25,6 +25,7 @@ import {
   buildImportPlan,
   planOpeningBalance,
 } from './plan-builder';
+import { planPartnersProjects } from './partners-projects';
 
 const DATA_DIR = join(__dirname, '..', '..', '..', 'database', 'import-data', '2026-09-24');
 const MAPPING_PRIORITY = join(__dirname, '..', '..', '..', 'qa', 'data', 'mapping-priority-stocktake.csv');
@@ -472,5 +473,49 @@ describe('buildImportPlan', () => {
     const plan = build();
     expect(plan.stats.plannedLines + plan.stats.rejectedLines + plan.afterCutoffLines)
       .toBe(plan.stats.readLines);
+  });
+});
+
+describe('planPartnersProjects', () => {
+  const voucher = (lines: NormalizedVoucher['lines'][number][]): NormalizedVoucher => ({
+    direction: 'IN' as const,
+    docDate: '2026-01-15',
+    docNumber: 'MH1',
+    sheet: 'Sheet1',
+    lines,
+  });
+
+  it('gom NCC theo Ma KH va cong trinh theo SPCT/HD', () => {
+    const plan = planPartnersProjects(
+      [voucher([{
+        excelRow: 10, warehouseCode: 'KCTY', materialCode: 'A100', materialName: 'x',
+        quantity: '5.000', unit: 'Cai',
+        partnerCode: 'M00122', projectCode: 'BGSC 01.01.2026', contractCode: 'BGSC 01.01.2026',
+      }])],
+      [voucher([{
+        excelRow: 20, warehouseCode: 'KCTY', materialCode: 'A100', materialName: 'x',
+        quantity: '2.000', unit: 'Cai',
+        partnerCode: 'm00122', projectCode: '', contractCode: '22512/2025/HDCCTB',
+      }])],
+    );
+    expect(plan.stats.supplierCodes).toBe(1);
+    expect(plan.suppliers[0].code).toBe('M00122');
+    expect(plan.stats.projectSiteCodes).toBe(2);
+    const byCode = new Map(plan.projectSites.map((s) => [s.code, s.contractNumber]));
+    expect(byCode.get('BGSC 01.01.2026')).toBe('BGSC 01.01.2026');
+    expect(byCode.get('22512/2025/HDCCTB')).toBe('22512/2025/HDCCTB');
+  });
+
+  it('bo qua dong khong co Ma KH/SPCT/HD', () => {
+    const plan = planPartnersProjects(
+      [voucher([{
+        excelRow: 10, warehouseCode: 'KCTY', materialCode: 'A100', materialName: 'x',
+        quantity: '5.000', unit: 'Cai',
+        partnerCode: '', projectCode: '', contractCode: '',
+      }])],
+      [],
+    );
+    expect(plan.suppliers).toHaveLength(0);
+    expect(plan.projectSites).toHaveLength(0);
   });
 });
