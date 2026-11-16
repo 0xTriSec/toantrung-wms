@@ -1,0 +1,187 @@
+import { api } from '../../services/api';
+
+/**
+ * API phiếu xuất — nguồn sự thật duy nhất (Giai đoạn 2, P0.1).
+ *
+ * Trước Giai đoạn 2: màn hình Xuất kho ghi phiếu và giao dịch tồn vào
+ * `localStorage` (`OutboundManagement.tsx`), nên phiếu tạo trên UI không
+ * vào hệ thống và không trừ tồn. Module này thay thế hoàn toàn nguồn
+ * dữ liệu local bằng BE.
+ */
+
+/** Trạng thái phiếu xuất theo BE. */
+export type OutboundApiStatus =
+  | 'DRAFT'
+  | 'APPROVED'
+  | 'CONFIRMED'
+  | 'CANCELLED';
+
+export interface OutboundLineApi {
+  id: string;
+  materialCode: string;
+  batchId: string | null;
+  quantity: string;
+}
+
+export interface OutboundVoucherApi {
+  id: string;
+  issueNumber: string | null;
+  recipientId: string | null;
+  issueDate: string | null;
+  createdAt: string;
+  warehouseId: string;
+  projectId: string | null;
+  status: OutboundApiStatus;
+  createdById: string;
+  approvedById: string | null;
+  approvedAt: string | null;
+  cancelReason: string | null;
+  /** Khóa lạc quan: bắt buộc gửi lại khi sửa hoặc hủy phiếu. */
+  version: number;
+  lines: OutboundLineApi[];
+}
+
+export interface OutboundVoucherPageApi {
+  items: OutboundVoucherApi[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface OutboundRecipientApi {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface OutboundRecipientPageApi {
+  items: OutboundRecipientApi[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ProjectSiteApi {
+  id: string;
+  code: string;
+  name: string;
+  contractNumber?: string | null;
+  isActive: boolean;
+}
+
+export interface ProjectSitePageApi {
+  items: ProjectSiteApi[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CreateOutboundPayload {
+  recipientId: string;
+  issueDate: string;
+  warehouseId: string;
+  projectId?: string;
+  lines: { materialCode: string; batchId?: string; quantity: string }[];
+}
+
+/** BE giới hạn pageSize 100 — tự phân trang lấy hết. */
+async function fetchAll<T>(
+  path: string,
+  params: Record<string, string | number | undefined>,
+  pageSize = 100,
+): Promise<T[]> {
+  const collected: T[] = [];
+  let page = 1;
+  let total = 0;
+
+  for (let guard = 0; guard < 50; guard += 1) {
+    const res = await api.get(path, { params: { ...params, page, pageSize } });
+    const body = res.data as { items: T[]; total: number };
+    collected.push(...(body.items ?? []));
+    total = body.total ?? collected.length;
+    if (collected.length >= total || !(body.items ?? []).length) break;
+    page += 1;
+  }
+  return collected;
+}
+
+export async function fetchOutboundVouchers(): Promise<OutboundVoucherApi[]> {
+  return fetchAll<OutboundVoucherApi>('/outbound-vouchers', {});
+}
+
+export async function fetchOutboundVoucher(
+  id: string,
+): Promise<OutboundVoucherApi> {
+  const res = await api.get(`/outbound-vouchers/${id}`);
+  return res.data as OutboundVoucherApi;
+}
+
+export async function fetchOutboundRecipients(): Promise<OutboundRecipientApi[]> {
+  const rows = await fetchAll<OutboundRecipientApi>(
+    '/outbound-vouchers/recipients',
+    {},
+  );
+  return rows.filter((row) => row.isActive);
+}
+
+export async function fetchProjectSites(): Promise<ProjectSiteApi[]> {
+  const rows = await fetchAll<ProjectSiteApi>('/project-sites', {});
+  return rows.filter((row) => row.isActive);
+}
+
+export async function createOutboundVoucher(
+  payload: CreateOutboundPayload,
+): Promise<OutboundVoucherApi> {
+  const res = await api.post('/outbound-vouchers', payload);
+  return res.data as OutboundVoucherApi;
+}
+
+/** Sửa phiếu còn Nháp — bắt buộc gửi `version` để tránh ghi đè. */
+export async function updateOutboundVoucher(
+  id: string,
+  payload: CreateOutboundPayload & { version: number },
+): Promise<OutboundVoucherApi> {
+  const res = await api.put(`/outbound-vouchers/${id}`, payload);
+  return res.data as OutboundVoucherApi;
+}
+
+/** Hủy phiếu chưa ghi sổ (DRAFT/APPROVED) — bắt buộc gửi `version`. */
+export async function cancelOutboundVoucher(
+  id: string,
+  payload: { cancelReason: string; version: number },
+): Promise<OutboundVoucherApi> {
+  const res = await api.post(`/outbound-vouchers/${id}/cancel`, payload);
+  return res.data as OutboundVoucherApi;
+}
+
+export async function approveOutboundVoucher(
+  id: string,
+): Promise<OutboundVoucherApi> {
+  const res = await api.post(`/outbound-vouchers/${id}/approve`);
+  return res.data as OutboundVoucherApi;
+}
+
+export async function confirmOutboundVoucher(
+  id: string,
+): Promise<OutboundVoucherApi> {
+  const res = await api.post(`/outbound-vouchers/${id}/confirm`);
+  return res.data as OutboundVoucherApi;
+}
+
+/** Trích mã lỗi chuẩn của BE để hiển thị cho người dùng. */
+export function describeApiError(error: unknown): string {
+  if (typeof error === 'object' && error !== null) {
+    const candidate = error as {
+      response?: { data?: { message?: unknown; code?: string } };
+      message?: string;
+    };
+    const payload = candidate.response?.data;
+    const message = payload?.message;
+    if (typeof message === 'string' && message.trim()) return message;
+    if (Array.isArray(message) && message.length) return message.join('; ');
+    if (payload?.code) return payload.code;
+    if (candidate.message) return candidate.message;
+  }
+  return 'Không thể thực hiện thao tác với phiếu xuất.';
+}
