@@ -154,3 +154,99 @@ Với 37 mã đề xuất: **2/170 dòng khớp**, 163 dòng hệ thống chưa 
 - Báo cáo chỉ chứa mã vật tư và số liệu tồn — không chứa tên khách hàng/đối tác.
 - CHECKSUM bắt buộc khớp trước khi đọc — phát hiện file bị sửa.
 - Mặc định khô; ghi thật chỉ trên DB `_test`; cần xác nhận tường minh.
+
+## 10. P1.4 — seed NCC + công trình từ bảng kê (2026-11-16, PR #79)
+
+Mục tiêu: có dữ liệu chủ cho `GET /suppliers` và `GET /project-sites`
+để chính sách `outbound-approval.policy` kiểm tra đối tác/công trình hợp lệ.
+
+- `excel-reader.ts`: đọc thêm 3 cột `Mã KH` → `partnerCode`,
+  `Mã SPCT` → `projectCode`, `Mã HĐ` → `contractCode`.
+- Mới `partners-projects.ts`:
+  `planPartnersProjects` thuần túy (không đụng DB) gom `partnerCode`
+  distinct thành `Supplier`, gom `projectCode || contractCode` thành
+  `ProjectSite` (`code = projectCode || contractCode`,
+  `contractNumber = contractCode || projectCode`, `status = IN_PROGRESS`
+  để thỏa policy); `seedPartnersProjects` idempotent theo `code`
+  (không ghi đè tên đã sửa, chỉ fill `contractNumber` khi còn trống).
+- `import-cli.ts`: dry-run in thống kê + ghi audit
+  (`supplierCodes`, `projectSiteCodes`, `vouchersWithPartner/Project`);
+  chế độ apply seed trước `applyImportPlan`.
+
+Số liệu dry-run thật (`mapping-priority-stocktake.csv`):
+
+| Chỉ số | Giá trị |
+|---|---|
+| Mã NCC distinct | 285 |
+| Mã công trình distinct | 494 |
+| Phiếu có Mã KH | 1906 (927 nhập + 979 xuất) |
+| Phiếu có SPCT/HĐ | 1479 |
+| Tổng dòng đọc | 6590 |
+
+Kiểm thử: `npm run import:real:test` — **67 pass** (gồm 2 test mới
+cho `planPartnersProjects`).
+
+## 11. P2 — gọn phạm vi FE + nhãn lô (2026-11-16, PR #80 + #81)
+
+- Gỡ 4 route/menu ngoài phạm vi Giai đoạn 3 khỏi
+  `AppRoutes.tsx` / `paths.ts` / `Sidebar.tsx`:
+  `/delivery-request`, `/quality-inspection`,
+  `/goods-receipt/receiving`, `/supplier-return`.
+  Menu nhập kho còn đúng 2 mục: Danh sách phiếu nhập + Tạo phiếu nhập.
+- Thống nhất nhãn **"Chưa quản lý lô"** trên `InventoryPage` (view lots),
+  `InventoryJournalPage` (cột + placeholder + chi tiết),
+  `MaterialDetailPage` (tab lô); `StockCardPage` đã chuẩn từ trước.
+- PR #81 sửa test hồi quy `inboundRegression.test.tsx` còn kỳ vọng menu cũ:
+  assert 2 menu đúng + 4 menu cũ không còn.
+- Kiểm thử: `npm run test -- --run` — **24 file / 137 test pass**.
+
+## 12. Kiểm chứng sau merge (2026-11-16, backend local cổng 3000)
+
+### 12.1 E2E chỉ đọc (`TT_E2E_SKIP_WRITE=1`)
+
+`node qa/api-tests/e2e-connection.mjs` → **30 PASS / 4 FAIL**,
+trong đó 4 FAIL là 4 nhóm ghi bị bỏ qua có chủ ý
+(`C` nhập kho, `D` xuất kho, `E` xuất vượt tồn, `F` kiểm kê —
+`bi bo qua vi TT_E2E_SKIP_WRITE=1`), không phải lỗi sản phẩm.
+
+- Nhóm A: đăng nhập đủ 5 vai trò (200 + accessToken).
+- Nhóm A2: phân quyền đúng (SALES `GET /materials` → 403,
+  SUPPLIER `POST /inbound-vouchers` → 403, thiếu Bearer → 401).
+- Nhóm B: 15/15 endpoint đọc trả 200
+  (journals 178 bản ghi, stock-reports 17, materials 287,
+  project-sites 1, suppliers 1, stocktakes 4...).
+- Nhóm G: AI đang tắt nên `POST /ai/*` → 403 `AI_DISABLED` (đúng kỳ vọng).
+- Nhóm H: chuông thông báo `password-reset-requests` → 200 rỗng.
+
+Kết quả JSON: `qa/reports/e2e-connection.json`.
+
+### 12.2 Đối chiếu 3 chiều
+
+`node qa/api-tests/reconcile-3way.mjs` (mapping
+`mapping-priority-stocktake.csv`, cutoff `2026-09-24`):
+
+- Bảng kê: 6590 dòng đọc, 209 dòng phân giải được mã hệ thống
+  (`UNMATCHED=6048`, `CONTRACT_LIKE_CODE=331`,
+  `LEGACY_PREFIX=209`, `HELD=2`).
+- Excel + SQL + API có chung dữ liệu: **14 cặp (kho, mã)** —
+  dưới ngưỡng mẫu 15 vì bảng mapping BA còn trống
+  (0 hàng đã điền). Trong 14 cặp: **5 khớp, 9 lệch**.
+- Đối chiếu biên bản kiểm kho 24/09 (8 dòng so được):
+  **1 khớp, 5 lệch, 2 mã hệ thống chưa có dữ liệu**.
+- Thẻ kho 5 mã đầu (`A500`, `A60`, `CABINET`, `KLS24`, `KLS2C`):
+  `closing` API khớp thẻ kho 5/5.
+
+Kết quả JSON: `qa/reports/reconciliation-3way.json`.
+
+### 12.3 Kết luận — giải được bài toán gì, có lạc đề không
+
+- **Không lạc đề.** P1.4 giải đúng nút thắt dữ liệu chủ:
+  trước đây `suppliers`/`project-sites` gần như trống (1 bản ghi),
+  nay quy hoạch được 285 NCC + 494 công trình từ chính bảng kê thật,
+  mở đường cho kiểm tra đối tác/công trình khi duyệt xuất.
+- P2 giải đúng nút thắt phạm vi: FE hết menu thừa ngoài Giai đoạn 3,
+  nhãn lô nhất quán nên không còn gây hiểu nhầm "thiếu dữ liệu".
+- Phần lệch đối chiếu còn lại **không phải lỗi code** mà do
+  729 mã chưa map (việc của BA — xem §7). Hướng tiếp theo:
+  BA điền `mapping-proposal.csv` → chạy lại `--apply` trên DB `_test` →
+  chạy lại E2E đủ ghi + đối chiếu 3 chiều, rồi mới chốt cutoff chạy thật.
