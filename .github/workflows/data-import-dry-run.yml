@@ -40,7 +40,13 @@ jobs:
     env:
       NODE_ENV: test
     steps:
+      # Checkout head SHA truc tiep thay vi merge ref: tranh loi
+      # "Repository not found" khi refs/pull/<n>/merge chua kip cap nhat
+      # sau force-push / viet lai lich su.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
