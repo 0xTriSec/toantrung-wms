@@ -39,6 +39,7 @@ qa/data/threshold-excel-anon-report.json
 !qa/data/mapping-priority-stocktake.csv
 !qa/data/mapping-rest.csv
 !qa/data/mapping-proposal.csv
+!qa/data/mapping-ba-fill.csv
 !qa/data/catalog-lookup.csv
 # Bao cao 34 ma lech (B4-B) — BA dien nguyen nhan vao 2 cot cuoi, nen COMMIT.
 !qa/data/reconciliation-34-mismatch.csv
