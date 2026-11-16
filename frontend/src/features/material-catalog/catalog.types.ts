@@ -1,41 +1,9 @@
-export interface CatalogEntity {
-  code: string;
-  name: string;
-  isActive: boolean;
-  partnerType?: PartnerType;
-  note?: string;
-  phone?: string;
-  email?: string;
-  address?: string;
-}
-export type PartnerType = 'SUPPLIER' | 'CUSTOMER' | 'TEAM';
-export type MaterialType = 'MATERIAL' | 'CCDC' | 'RECOVERED';
+/**
+ * Kiểu dữ liệu dùng chung cho màn Danh mục (Giai đoạn 2, P0.2).
+ *
+ * Ghi chú: dữ liệu thật nằm ở BE và được mô tả trong `catalogApi.ts`.
+ * File này chỉ giữ các kiểu chỉ dùng cho điều hướng UI.
+ */
+
+/** Loại danh mục mà màn `CatalogEntityPage` hỗ trợ. */
 export type EntityKind = 'suppliers' | 'warehouses' | 'units';
-export interface CatalogLot {
-  id: string;
-  lotCode: string;
-  warehouse: string;
-  supplierCode?: string;
-  date: string;
-  quantity?: number;
-  documentNumber?: string;
-  status?: 'recorded' | 'cancelled';
-  note?: string;
-}
-export interface Material {
-  code: string;
-  name: string;
-  unit: string;
-  materialType: MaterialType;
-  category: string;
-  isActive: boolean;
-  note?: string;
-  warehouseCode?: string;
-  supplierCode?: string;
-  spctCode?: string;
-  contractCode?: string;
-  condition?: string;
-  lots?: CatalogLot[];
-}
-export interface MaterialInput extends Material { initialLotCode?: string }
-export interface MaterialLotRow extends CatalogLot { materialCode: string; materialName: string; source: string }

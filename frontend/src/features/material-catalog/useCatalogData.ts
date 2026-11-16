@@ -1,9 +1,64 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAllLots, getEntities, getMaterials } from './materialStorage';
-export function useCatalogData(){
- const [data,setData]=useState(()=>({materials:[] as ReturnType<typeof getMaterials>,suppliers:[] as ReturnType<typeof getEntities>,warehouses:[] as ReturnType<typeof getEntities>,units:[] as ReturnType<typeof getEntities>,lots:[] as ReturnType<typeof getAllLots>}));
- const [loading,setLoading]=useState(true);const [error,setError]=useState('');
- const reload=useCallback(()=>{setLoading(true);try{setData({materials:getMaterials(),suppliers:getEntities('suppliers'),warehouses:getEntities('warehouses'),units:getEntities('units'),lots:getAllLots()});setError('');}catch(e){setError(e instanceof Error?e.message:'Không tải được danh mục.');}finally{setLoading(false);}},[]);
- useEffect(()=>{reload();window.addEventListener('focus',reload);window.addEventListener('storage',reload);return()=>{window.removeEventListener('focus',reload);window.removeEventListener('storage',reload);};},[reload]);
- return {...data,loading,error,reload};
+import {
+  describeCatalogError,
+  fetchMaterials,
+  fetchProjectSites,
+  fetchSuppliers,
+  fetchWarehouses,
+  type MaterialApi,
+  type ProjectSiteApi,
+  type SupplierApi,
+  type WarehouseApi,
+} from './catalogApi';
+
+/**
+ * Nguồn dữ liệu danh mục duy nhất của FE (Giai đoạn 2, P0.2).
+ *
+ * Trước Giai đoạn 2: hook này đọc `localStorage` qua `materialStorage.ts`,
+ * nên sửa danh mục trên UI không đồng bộ về DB — tồn kho và danh mục lệch nhau.
+ * Nay mọi thao tác đọc đều gọi API BE.
+ */
+
+export interface CatalogData {
+  materials: MaterialApi[];
+  suppliers: SupplierApi[];
+  projectSites: ProjectSiteApi[];
+  warehouses: WarehouseApi[];
+}
+
+const EMPTY: CatalogData = {
+  materials: [],
+  suppliers: [],
+  projectSites: [],
+  warehouses: [],
+};
+
+export function useCatalogData() {
+  const [data, setData] = useState<CatalogData>(EMPTY);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [materials, suppliers, projectSites, warehouses] = await Promise.all([
+        fetchMaterials(),
+        fetchSuppliers(),
+        fetchProjectSites(),
+        fetchWarehouses(),
+      ]);
+      setData({ materials, suppliers, projectSites, warehouses });
+      setError('');
+    } catch (cause) {
+      setError(describeCatalogError(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { ...data, loading, error, reload };
 }
