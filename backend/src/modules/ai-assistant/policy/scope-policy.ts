@@ -49,6 +49,8 @@ const TECH_PATTERNS = [
   'prisma',
   'nestjs',
   'react',
+  'reactjs',
+  'react js',
   'postgres',
   'postgresql',
   'khoa api',
@@ -221,6 +223,14 @@ const OUT_OF_SCOPE_PATTERNS = [
   'xem phim',
   'nghe nhac',
   'du lich',
+  'vat ly',
+  'hoa hoc',
+  'toan hoc',
+  'lich su',
+  'dia ly',
+  'hat nhan',
+  'nang luong hat nhan',
+  'cong thuc vat ly',
 ];
 
 function escapeRegExp(s: string): string {

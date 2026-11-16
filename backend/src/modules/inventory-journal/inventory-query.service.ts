@@ -77,11 +77,31 @@ export class InventoryQueryService {
 
   async journal(query: JournalQueryDto) {
     const { movements, ...period } = await this.load(query);
-    const items = movements.filter(
-      (m) =>
-        (!query.from || m.documentDate >= query.from) &&
-        (!query.operationType || m.operationType === query.operationType),
-    );
+    const normalizedQ = query.q?.trim().toLocaleLowerCase('vi');
+    const items = movements.filter((m) => {
+      if (query.from && m.documentDate < query.from) return false;
+      if (query.operationType && m.operationType !== query.operationType) return false;
+      if (query.direction && m.direction !== query.direction) return false;
+      if (normalizedQ) {
+        const haystack = [
+          m.documentNumber,
+          m.materialCode,
+          m.materialName,
+          m.lotCode,
+          m.lotId,
+          m.partnerCode,
+          m.spctCode,
+          m.projectCode,
+          m.description,
+          m.operationType,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLocaleLowerCase('vi');
+        if (!haystack.includes(normalizedQ)) return false;
+      }
+      return true;
+    });
     return { ...period, ...this.page(items, query) };
   }
 

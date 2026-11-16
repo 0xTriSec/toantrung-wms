@@ -90,4 +90,18 @@ export class JournalQueryDto extends InventoryQueryDto {
   @MinLength(1)
   @MaxLength(100)
   operationType?: string;
+
+  @ApiPropertyOptional({
+    description: 'Từ khóa tìm nhanh: số CT, mã VT, tên VT, mã lô, đối tượng, SPCT, diễn giải',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  q?: string;
+
+  @ApiPropertyOptional({ enum: ['IN', 'OUT'], description: 'Chiều nhập/xuất' })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsIn(['IN', 'OUT'])
+  direction?: 'IN' | 'OUT';
 }

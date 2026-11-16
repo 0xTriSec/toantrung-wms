@@ -15,7 +15,8 @@ interface RailItem {
 const railItems: RailItem[] = [
   // Nhóm tồn kho gồm cả nhật ký nhập – xuất, tồn theo mã vật tư, tồn theo mã lô và thẻ kho.
   // Chỉ hiện khi người dùng có ít nhất một trong hai quyền xem.
-  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, anyPermissions: ['stock:view', 'journal:view'] },
+  // Icon trỏ về Nhật ký nhập – xuất (trang mặc định của nhóm, khớp HomeRedirect + submenu đầu tiên).
+  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventoryJournal, anyPermissions: ['stock:view', 'journal:view'] },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
@@ -53,6 +54,12 @@ export default function Sidebar() {
     return true;
   };
   const visibleRailItems = railItems.filter(canSee);
+  // Icon nhóm Tồn kho ưu tiên về Nhật ký (trang mặc định, khớp submenu đầu tiên).
+  // Riêng user chỉ có stock:view mà không có journal:view thì trỏ về /inventory để tránh 403.
+  const inventoryRailTo = permissions.includes('journal:view') ? ROUTES.inventoryJournal : ROUTES.inventory;
+  const resolvedRailItems = visibleRailItems.map((item) =>
+    item.label === 'Tồn kho' ? { ...item, to: inventoryRailTo } : item,
+  );
   const inventoryActive = pathname.startsWith(ROUTES.inventory);
   const inboundActive = pathname.startsWith(ROUTES.inbound);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
@@ -107,7 +114,7 @@ export default function Sidebar() {
                   : 'Tổng quan';
 
   function isRailGroupActive(to: string) {
-    if (to === ROUTES.inventory) return inventoryActive;
+    if (to === ROUTES.inventory || to === ROUTES.inventoryJournal) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;
@@ -132,7 +139,7 @@ export default function Sidebar() {
           <span>TT</span>
         </NavLink>
         <nav>
-          {visibleRailItems.map((item) => (
+          {resolvedRailItems.map((item) => (
             <NavLink
               key={item.label}
               to={item.to}
