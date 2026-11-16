@@ -57,7 +57,10 @@ def main() -> int:
 
     head = git("rev-parse", args.branch).strip()
     tree = git("write-tree").strip()
-    parents = git("rev-list", "--parents", "-n", "1", head).split()[1:]
+    # Parent cua commit moi la chinh commit dinh cua nhanh. `rev-list --parents`
+    # tra ve danh sach parent cua commit dinh, nen phai lay phan tuoi dau tien
+    # de gan dung chuoi (neu lay het se bien commit moi thanh nhanh anh em).
+    parents = git("rev-list", "--parents", "-n", "1", head).split()[1:2]
 
     env = {
         **os.environ,

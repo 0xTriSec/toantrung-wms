@@ -1,0 +1,20 @@
+docs: record the phase 2 results and the single source of truth rule
+
+The phase 1 audit found four defects that all had the same root cause: the
+frontend kept its own copy of the business data while the backend kept the
+real one. The fix is only durable if the rule is written down, otherwise the
+next screen reintroduces a local store.
+
+Changes:
+- Add the phase 2 implementation note. It lists the four closed defects,
+  the new outbound voucher endpoints and their rejection reasons, the
+  catalog write path, the warehouse endpoints, the stock report and stock
+  card, and the measured verification results.
+- Document the edit and cancel rules of the issue note in the inventory core
+  design, including the optimistic lock and the rule that a posted note is
+  never cancelled directly.
+- Add a section to the backend architecture guidelines stating that business
+  data is read and written through the backend API only, that the frontend
+  keeps no local copy, that a screen shows only fields that exist as
+  columns, and that a failed request is reported rather than replaced by
+  invented numbers.

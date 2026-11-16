@@ -41,6 +41,15 @@ Trạng thái: quy ước dùng cho các module Backend mới và khi sửa code
 - Inbound, outbound và return gọi `InventoryPostingPort` với transaction context hiện tại. Mỗi dòng có khóa nguồn ổn định để chống ghi trùng.
 - Không sửa hoặc xóa movement đã ghi nhận. Điều chỉnh phải là movement mới có nguồn và actor rõ ràng.
 
+## Nguồn sự thật duy nhất
+
+- Mọi dữ liệu nghiệp vụ đọc và ghi qua API Backend. Frontend không giữ bản sao trong `localStorage` hay `sessionStorage`, và không dựng dữ liệu mô phỏng cho luồng nghiệp vụ đã có nguồn thật.
+- Màn hình chỉ giữ trạng thái hiển thị (bộ lọc, trang, tiến trình tải). Mọi số liệu nghiệp vụ — tồn kho, số chứng từ, trạng thái — lấy từ phản hồi API.
+- Client dùng chung cho một nhóm danh mục (`catalogApi.ts`, `outboundVoucherApi.ts`, `stockReportApi.ts`). Backend giới hạn `pageSize ≤ 100`, nên client tự phân trang lấy hết thay vì cắt ngẫu nhiên.
+- Chỉ hiển thị trường có cột thật trong database. Trường hiển thị không ánh xạ được về cột là trường ảo và phải bỏ.
+- Dữ liệu mẫu chỉ dùng cho chức năng chưa có nguồn thật, và phải ghi rõ trên giao diện là dữ liệu mẫu.
+- Khi API lỗi, giao diện báo lỗi và cho phép thao tác tiếp khi an toàn; không được thay số liệu thật bằng số liệu giả.
+
 ## Hoàn thành task
 
 Task chỉ được coi là hoàn thành sau khi thay đổi nằm trên nhánh tích hợp qua PR được review, CI xanh, tài liệu liên quan được cập nhật và trạng thái GitHub Project được chuyển sang Done.
