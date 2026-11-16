@@ -26,6 +26,7 @@ import {
 } from './excel-reader';
 import { readMappingTable } from './mapping';
 import { DEFAULT_CUTOFF, ImportPlan, buildImportPlan, summarizePlan } from './plan-builder';
+import { PartnersProjectsPlan, planPartnersProjects, seedPartnersProjects } from './partners-projects';
 import { ApplyResult, applyImportPlan } from './apply-plan';
 import { buildReconciliationReport } from './reconciliation';
 import { writeImportReport } from './report-writer';
@@ -192,6 +193,7 @@ function writeDryRunAudit(
   options: CliOptions,
   plan: ImportPlan,
   checksumFilesVerified: number,
+  partnersProjects?: PartnersProjectsPlan,
 ): void {
   const reportDir = resolve(options.reportDir);
   const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -222,6 +224,10 @@ function writeDryRunAudit(
     afterCutoffLines: plan.afterCutoffLines,
     lowConfidenceLines: plan.lowConfidenceLines,
     rejectedByStatus: byStatus,
+    supplierCodes: partnersProjects?.stats.supplierCodes ?? 0,
+    projectSiteCodes: partnersProjects?.stats.projectSiteCodes ?? 0,
+    vouchersWithPartner: partnersProjects?.stats.vouchersWithPartner ?? 0,
+    vouchersWithProject: partnersProjects?.stats.vouchersWithProject ?? 0,
   };
 
   try {
@@ -438,6 +444,19 @@ async function main(): Promise<void> {
     console.log('');
   }
 
+  // P1.4: gom NCC (Ma KH) + cong trinh (Ma SPCT/Ma HD) tu 2 bang ke.
+  const partnersProjects = planPartnersProjects(
+    inboundResult.vouchers,
+    outboundResult.vouchers,
+  );
+  console.log('  DOI TAC / CONG TRINH (P1.4)');
+  console.log('  ' + '-'.repeat(50));
+  console.log(`  Ma NCC distinct : ${partnersProjects.stats.supplierCodes}`);
+  console.log(`  Ma cong trinh   : ${partnersProjects.stats.projectSiteCodes}`);
+  console.log(`  Phieu co Ma KH  : ${partnersProjects.stats.vouchersWithPartner}`);
+  console.log(`  Phieu co SPCT/HD: ${partnersProjects.stats.vouchersWithProject}`);
+  console.log('');
+
   // 5. Bao cao.
   console.log('[5/6] Ghi bao cao tong hop ...');
   console.log(`  Thu muc bao cao: ${options.reportDir}`);
@@ -453,7 +472,7 @@ async function main(): Promise<void> {
 
     // Nhat ky kiem toan cho che do kho: ghi ra file (khong can DB).
     // Yeu cau muc 11 la "moi lan chay ghi" - ca che do kho cung la mot lan chay.
-    writeDryRunAudit(options, plan, checksums.checked);
+    writeDryRunAudit(options, plan, checksums.checked, partnersProjects);
     return;
   }
 
@@ -509,6 +528,16 @@ async function main(): Promise<void> {
       });
       warehouseByCode.set(code, created.id);
       console.log(`  Da tao kho moi: ${code}`);
+    }
+
+    // P1.4: seed danh muc NCC + cong trinh truoc khi ghi so, de API
+    // GET /suppliers va GET /project-sites co du lieu that.
+    console.log('  Seed doi tac / cong trinh (P1.4) ...');
+    const seeded = await seedPartnersProjects(prisma, partnersProjects);
+    console.log(`  NCC moi       : ${seeded.suppliersCreated} (dung lai ${seeded.suppliersReused})`);
+    console.log(`  Cong trinh moi: ${seeded.projectSitesCreated} (dung lai ${seeded.projectSitesReused})`);
+    if (seeded.projectSitesContractFilled > 0) {
+      console.log(`  Fill contractNumber: ${seeded.projectSitesContractFilled}`);
     }
 
     const result: ApplyResult = await applyImportPlan(plan, {
