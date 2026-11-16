@@ -8,7 +8,10 @@ import {
   requireCatalogUpdate,
 } from '../../common/catalog.util';
 import { CatalogQueryDto } from '../../common/catalog.dto';
-import { CreateProjectSiteDto, UpdateProjectSiteDto } from './project-site.dto';
+import {
+  CreateProjectSiteDto,
+  UpdateProjectSiteDto,
+} from './project-site.dto';
 
 @Injectable()
 export class ProjectSiteService {
