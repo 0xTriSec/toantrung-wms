@@ -1,8 +1,8 @@
 
 import { AutoComplete, Col, DatePicker, Form, Input, Row, Select } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo } from 'react';
-import { getEntities } from '../material-catalog/materialStorage';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchSuppliers, fetchWarehouses } from '../material-catalog/catalogApi';
 
 export interface ReceiptGeneralInfoValues {
   documentNumber: string;
@@ -17,27 +17,58 @@ export interface ReceiptGeneralInfoValues {
 
 export default function ReceiptGeneralInfo() {
   const receiptType = Form.useWatch('receiptType');
-  const { supplierOptions, inboundPartyOptions, warehouseOptions } = useMemo(() => {
-    try {
-      const partners = getEntities('suppliers').filter((item) => item.isActive);
-      return {
-        supplierOptions: partners.filter((item) => item.partnerType === 'SUPPLIER').map((item) => ({
-          value: `${item.code} · ${item.name}`,
-          label: `${item.code} · ${item.name}`,
-        })),
-        inboundPartyOptions: partners.map((item) => ({
-          value: `${item.code} · ${item.name}`,
-          label: `${item.code} · ${item.name}`,
-        })),
-        warehouseOptions: getEntities('warehouses').filter((item) => item.isActive).map((item) => ({
-          value: item.code,
-          label: `${item.code} · ${item.name}`,
-        })),
-      };
-    } catch {
-      return { supplierOptions: [], inboundPartyOptions: [], warehouseOptions: [] };
-    }
+  const [suppliers, setSuppliers] = useState<
+    { code: string; name: string; isActive: boolean }[]
+  >([]);
+  const [warehouses, setWarehouses] = useState<
+    { warehouseCode: string; warehouseName: string }[]
+  >([]);
+
+  // Danh mục lấy từ API BE (Giai đoạn 2, P0.2) — không đọc localStorage.
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([fetchSuppliers(), fetchWarehouses()])
+      .then(([partnerRows, warehouseRows]) => {
+        if (cancelled) return;
+        setSuppliers(
+          partnerRows.map((row) => ({
+            code: row.code,
+            name: row.name,
+            isActive: row.isActive,
+          })),
+        );
+        setWarehouses(
+          warehouseRows.map((row) => ({
+            warehouseCode: row.warehouseCode,
+            warehouseName: row.warehouseName,
+          })),
+        );
+      })
+      .catch(() => {
+        // Danh mục lỗi không chặn nhập phiếu — người dùng vẫn nhập tay được.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const { supplierOptions, inboundPartyOptions, warehouseOptions } = useMemo(() => {
+    const partners = suppliers.filter((item) => item.isActive);
+    return {
+      supplierOptions: partners.map((item) => ({
+        value: `${item.code} · ${item.name}`,
+        label: `${item.code} · ${item.name}`,
+      })),
+      inboundPartyOptions: partners.map((item) => ({
+        value: `${item.code} · ${item.name}`,
+        label: `${item.code} · ${item.name}`,
+      })),
+      warehouseOptions: warehouses.map((item) => ({
+        value: item.warehouseCode,
+        label: `${item.warehouseCode} · ${item.warehouseName}`,
+      })),
+    };
+  }, [suppliers, warehouses]);
   return (
     <Row gutter={[12, 0]}>
       <Col xs={24} sm={12} lg={8}>

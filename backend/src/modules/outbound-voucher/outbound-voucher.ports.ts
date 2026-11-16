@@ -23,6 +23,7 @@ export interface WarehouseCatalogPort {
 }
 
 export type OutboundDocument = GoodsIssueNote & { details: GoodsIssueDetail[] };
+
 export interface OutboundPolicyPort {
   /** Must verify immutable approval, recipient Ma KH, contract/document date and
    * full line content from trusted server-side evidence, in the same transaction.

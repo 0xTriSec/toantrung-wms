@@ -45,7 +45,7 @@ import InboundLayout from '../features/inbound-voucher/InboundLayout';
 
 const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
 const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
-const StockReport = lazy(() => import('../features/stock-report/StockReport'));
+const StockReport = lazy(() => import('../features/stock-report/StockReportPage'));
 
 function ModuleLoading() {
   return <div className="outlet-placeholder"><span>ĐANG TẢI</span><b>Đang mở module</b><small>Vui lòng chờ trong giây lát.</small></div>;

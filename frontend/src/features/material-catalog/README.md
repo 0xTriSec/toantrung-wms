@@ -2,47 +2,73 @@
 
 Phạm vi: module Danh mục vật tư và các danh mục liên quan trong giao diện WMS.
 
+> **Giai đoạn 2 (P0.2):** toàn bộ module đọc và ghi qua API BE.
+> Trước đây module dùng `localStorage` (`materialStorage.ts`, `catalog.mock.ts`),
+> nên danh mục sửa trên UI không đồng bộ về DB — tồn kho và danh mục lệch nhau.
+> Các file `materialStorage.ts`, `catalog.mock.ts`, `projectStorage.ts` đã bị xóa.
+
 ## Chạy
 
 Tại thư mục frontend: `npm run dev`.
 Mở `/material-catalog` theo cổng Vite hiển thị. MainLayout, Header và Sidebar được tái sử dụng.
 
+## Nguồn dữ liệu
+
+| Danh mục | Endpoint BE | Quyền đọc | Quyền ghi |
+|---|---|---|---|
+| Vật tư | `GET/POST /materials`, `PATCH/DELETE /materials/:id` | `catalog:view` | `catalog:manage` |
+| Nhà cung cấp | `GET/POST /suppliers`, `PATCH/DELETE /suppliers/:id` | `catalog:view` | `catalog:manage` |
+| Công trình | `GET/POST /project-sites`, `PATCH/DELETE /project-sites/:id` | `catalog:view` | `catalog:manage` |
+| Kho | `GET /warehouses/all` | đã đăng nhập | không (danh mục hệ thống) |
+| Đơn vị tính | suy ra từ `materials.unit` | `catalog:view` | không (không có bảng riêng) |
+
+Client dùng chung: `catalogApi.ts`. Hook đọc: `useCatalogData.ts`.
+
+## Mô hình dữ liệu
+
+BE chỉ lưu trường có thật trong DB. FE **không** hiển thị trường "ảo".
+
+- `materials`: `code`, `name`, `category` (nhóm vật tư), `unit` (đơn vị tính),
+  `spctCode`, `description`, `isActive`.
+- `suppliers`: `code`, `name`, `taxCode`, `address`, `contactName`, `phone`, `email`,
+  `description`, `isActive`. Mã là `Account.partnerId` nên BE **cấm sửa mã**.
+- `project_sites`: `code`, `name`, `address`, `description`, `contractNumber`,
+  `isInternal`, `status`, `isActive`.
+- `warehouses`: danh mục hệ thống do migration quản lý — chỉ đọc.
+
+Mã đã tạo được giữ cố định (BE trả `409 CODE_EXISTS` khi trùng).
+Ngừng sử dụng = `DELETE` → `isActive = false`, không xóa cứng, không mất tham chiếu.
+
 ## Màn hình
 
-- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái/loại/nhóm, bộ lọc kho/NCC, phân trang.
-- `/material-catalog/new`: phiếu thêm vật tư nhiều dòng. Mỗi dòng có loại cố định (Vật tư, Công cụ dụng cụ hoặc Vật tư thu hồi), nhóm vật tư riêng, đơn vị tính chọn từ danh mục và mã lô tham chiếu tùy chọn.
-- `/material-catalog/materials/:code`: thông tin vật tư, lịch sử các lô.
-- `/material-catalog/materials/:code/edit`: sửa vật tư. Mã được giữ nguyên để bảo toàn tham chiếu.
-- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng/kích hoạt nhà cung cấp, khách hàng và tổ.
-- Nhân viên và tài khoản được quản lý tập trung tại Thiết lập > Người dùng & phân quyền; module Danh mục không tạo dữ liệu nhân viên riêng để tránh lệch đồng bộ.
-- Kho và đơn vị tính vẫn là dữ liệu tham chiếu của form vật tư/chứng từ, nhưng không có màn hình quản lý riêng khi BA chưa xác nhận quyền thêm, sửa.
-- Tra cứu lô hàng thuộc module Tồn kho (`/inventory/lots`), không đặt trong Danh mục.
+- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái và nhóm vật tư, phân trang.
+- `/material-catalog/new`: tạo vật tư. Bắt buộc: mã, tên, nhóm vật tư, đơn vị tính.
+- `/material-catalog/materials/:code`: thông tin vật tư. Tồn kho và lịch sử biến động
+  thuộc màn Báo cáo tồn / Thẻ kho (cùng nguồn dữ liệu với nghiệp vụ nhập/xuất).
+- `/material-catalog/materials/:code/edit`: sửa vật tư. Mã bị khóa để bảo toàn tham chiếu.
+- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng dùng nhà cung cấp.
+- `/material-catalog/projects`: danh mục công trình + danh sách phiếu xuất gắn với công trình.
 
-## Dữ liệu và quy tắc
+## Quy tắc nghiệp vụ liên quan
 
-Giữ khóa cũ `wms_material_catalog_v1` dạng mảng; dữ liệu cũ không có loại vật tư được suy ra an toàn khi đọc và không bị ghi đè. Loại đối tác cũ `RECIPIENT` được đọc thành Khách hàng, `BOTH` được giữ tương thích như Nhà cung cấp.
-Các danh mục liên quan dùng khóa cục bộ `wms_catalog_suppliers_v1`, `wms_catalog_warehouses_v1`, `wms_catalog_units_v1`.
-Mã vật tư được giữ cách viết; so sánh trùng bỏ khoảng trắng đầu/cuối và không phân biệt hoa thường. Chặn cả mã trùng giữa các dòng trong cùng phiếu. Kiểm tra toàn bộ trước khi ghi một lần.
-Tham chiếu NCC/kho/ĐVT bằng mã. Đổi tên không làm mất liên kết. Ngừng sử dụng ẩn khỏi lựa chọn mới, không xóa tham chiếu cũ.
-Lô trong danh mục chỉ là thông tin tra cứu, không tạo phiếu nhập hoặc tăng tồn. Không chứa nghiệp vụ nhập kho, kiểm kê hoặc tính giá.
-Có thể đọc lịch sử từ khóa phiếu cũ `wms_mock_goods_receipts` qua contract nội bộ; không import hoặc sửa module nhập kho. Loại phiếu nháp, giữ phiếu hủy để đối chiếu. Mã lô dòng ưu tiên hơn mã lô chung trên phiếu.
-Các dữ liệu trong catalog.mock.ts là ví dụ demo, không phải dữ liệu doanh nghiệp đã xác nhận. Dữ liệu tài chính không có trong form.
+- Phiếu xuất chỉ duyệt được khi công trình **active** và có `contractNumber`.
+  Vì vậy số hợp đồng là trường bắt buộc về nghiệp vụ ở màn công trình.
+- Danh mục vật tư **không** cập nhật tồn kho hay dữ liệu tài chính.
+- Lô hàng thuộc nghiệp vụ nhập kho, không lưu trong danh mục vật tư.
 
 ## Tự kiểm tra UI
 
-1. Mở danh sách ở desktop (1440/1920px), tablet (768px), điện thoại (375px). Form/bộ lọc xuống dòng; bảng cuộn ngang, footer không che nút.
-2. Bấm Thêm vật tư. Nhập mã/tên/ĐVT, thêm dòng thứ hai. Thử mã giống nhau khác hoa/thường hoặc khoảng trắng -> phải báo trùng, chưa lưu dòng nào.
-3. Chọn kho và NCC, lưu phiếu hợp lệ. Kiểm tra danh sách rồi reload còn dữ liệu.
-4. Mở chi tiết, chỉnh tên/ghi chú/ngừng sử dụng. Mã bị khóa, lịch sử lô giữ nguyên.
-5. Trong NCC thêm một mã, thử thêm lại -> chặn. Đổi tên NCC đã liên kết -> chi tiết vật tư hiện tên mới.
-6. Kiểm tra danh sách kho/ĐVT tham chiếu vẫn xuất hiện trong phiếu thêm vật tư.
-7. Bổ sung mã lô tham chiếu (chọn kho bắt buộc), xem trong lịch sử vật tư và Tồn theo mã lô. Không xuất hiện phiếu nhập mới.
-8. Tìm kiếm không có kết quả -> empty state. Thử tên/mã chỉ có khoảng trắng -> form chặn.
-9. Mở trực tiếp URL chi tiết/sửa rồi reload, gồm mã có dấu `/` (URL encode).
-10. Hủy/rời phiếu đang nhập -> yêu cầu xác nhận trước khi bỏ dữ liệu chưa lưu.
+1. Mở danh sách ở desktop (1440/1920px), tablet (768px), điện thoại (375px).
+2. Thêm vật tư hợp lệ → kiểm tra xuất hiện trong danh sách, reload vẫn còn.
+3. Thử mã trùng → BE trả `409 CODE_EXISTS`, hiển thị thông báo.
+4. Sửa vật tư: mã bị khóa, tồn kho không đổi.
+5. Ngừng sử dụng vật tư → biến mất khỏi danh sách chọn ở phiếu nhập.
+6. Thêm công trình **có** số hợp đồng → tạo và duyệt được phiếu xuất gắn công trình.
+7. Công trình **không** số hợp đồng → duyệt phiếu xuất phải bị chặn với `409 APPROVAL_CONTEXT_MISSING`.
 
 ## Kiểm tra kỹ thuật
 
 - `npm run build`: PASS, còn cảnh báo bundle lớn hơn 500 kB.
-- `vitest run src/features/material-catalog/materialStorage.test.ts`: 9/9 PASS.
+- `npx tsc --noEmit`: PASS.
+- `npx vitest run`: PASS (toàn bộ suite).
 - Cần QA kiểm tra trực quan UI/responsive theo checklist trên trước khi nghiệm thu.

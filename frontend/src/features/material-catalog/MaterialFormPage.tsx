@@ -1,58 +1,332 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Col, Form, Input, Modal, Result, Row, Select, Space, Switch, Table, Tooltip, message } from 'antd';
-import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  AutoComplete,
+  Button,
+  Col,
+  Form,
+  Input,
+  Modal,
+  Result,
+  Row,
+  Space,
+  Switch,
+  message,
+} from 'antd';
+import { ArrowLeftOutlined, SaveOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CATALOG_BASE } from './CatalogLayout';
 import { useCatalogData } from './useCatalogData';
-import { normalizeCode, saveMaterials } from './materialStorage';
-import type { MaterialInput, MaterialType } from './catalog.types';
-interface Values { warehouseCode?:string; supplierCode?:string; spctCode?:string; contractCode?:string; materials:MaterialInput[] }
-const materialTypeOptions:{value:MaterialType;label:string}[]=[
- {value:'MATERIAL',label:'Vật tư'},
- {value:'CCDC',label:'Công cụ dụng cụ'},
- {value:'RECOVERED',label:'Vật tư thu hồi'},
-];
-export default function MaterialFormPage(){
- const {code}=useParams<{code:string}>();const editing=!!code;const navigate=useNavigate();const data=useCatalogData();
- const [form]=Form.useForm<Values>();const [saving,setSaving]=useState(false);const [msg,context]=message.useMessage();
- const lines=Form.useWatch('materials',form) as MaterialInput[]|undefined;
- const original=data.materials.find(item=>item.code===code);
- useEffect(()=>{if(editing&&original) form.setFieldsValue({...original,materials:[original]});},[editing,original,form]);
- function close(){if(form.isFieldsTouched())Modal.confirm({title:'Rời phiếu đang chỉnh sửa?',content:'Các thay đổi chưa lưu sẽ không được giữ lại.',okText:'Rời phiếu',cancelText:'Tiếp tục chỉnh sửa',onOk:()=>navigate(CATALOG_BASE)});else navigate(CATALOG_BASE);}
- async function save(){try{const values=await form.validateFields();setSaving(true);
- const saved=saveMaterials(values.materials.map(line=>({...line,warehouseCode:values.warehouseCode,supplierCode:values.supplierCode,spctCode:values.spctCode,contractCode:values.contractCode})),code);
- msg.success(editing?'Đã cập nhật vật tư':`Đã thêm ${saved.length} vật tư`);navigate(CATALOG_BASE);
- }catch(e){if(e instanceof Error)msg.error(e.message);}finally{setSaving(false);}}
- const unitOptions=data.units.filter(item=>item.isActive||item.code===original?.unit).map(item=>({value:item.code,label:item.name}));
- if(!data.loading&&editing&&!original&&!data.error)return <Result status="404" title="Không tìm thấy vật tư" extra={<Button onClick={()=>navigate(CATALOG_BASE)}>Về danh mục</Button>}/>;
- return <section>{context}<Button className="mc-back" type="text" icon={<ArrowLeftOutlined/>} onClick={close}>Danh mục vật tư</Button>
- <div className="mc-head"><div><h1>{editing?'Chỉnh sửa vật tư':'Thêm vật tư'}</h1><p className="mc-subtitle">{editing?'Cập nhật thông tin vận hành và giữ nguyên mã đã tham chiếu.':'Tạo danh mục từ một phiếu nhiều dòng. Mỗi vật tư có một mã riêng.'}</p></div></div>
- {data.error&&<Alert type="error" showIcon message={data.error} action={<Button onClick={data.reload}>Thử lại</Button>} style={{marginBottom:16}}/>}
- <Form form={form} layout="vertical" initialValues={{materials:[{code:'',name:'',unit:undefined,materialType:'MATERIAL',category:'',isActive:true,condition:'Bình thường'}]}} disabled={saving||data.loading||!!data.error}>
- <div className="mc-card" style={{marginBottom:18}}><div className="mc-section-head"><span className="mc-section-no">01</span><div><h2>Thông tin chung</h2><p>Thông tin liên kết áp dụng cho các vật tư trong phiếu</p></div></div><div className="mc-form-body"><Row gutter={[18,0]}>
- <Col xs={24} md={12} xl={6}><Form.Item name="warehouseCode" label="Kho quản lý"><Select allowClear placeholder="Chọn kho" options={data.warehouses.filter(item=>item.isActive||item.code===original?.warehouseCode).map(item=>({value:item.code,label:`${item.code} — ${item.name}`}))}/></Form.Item></Col>
- <Col xs={24} md={12} xl={6}><Form.Item name="supplierCode" label="Nhà cung cấp"><Select allowClear showSearch optionFilterProp="label" placeholder="Chọn nhà cung cấp" options={data.suppliers.filter(item=>item.partnerType==='SUPPLIER'&&(item.isActive||item.code===original?.supplierCode)).map(item=>({value:item.code,label:`${item.code} — ${item.name}`}))}/></Form.Item></Col>
- <Col xs={24} md={12} xl={6}><Form.Item name="spctCode" label="Mã SPCT"><Input maxLength={100} placeholder="Không bắt buộc"/></Form.Item></Col>
- <Col xs={24} md={12} xl={6}><Form.Item name="contractCode" label="Mã hợp đồng"><Input maxLength={100} placeholder="Không bắt buộc"/></Form.Item></Col>
- </Row></div></div>
- <div className="mc-card"><Form.List name="materials">{(fields,{add,remove})=><><div className="mc-section-head"><span className="mc-section-no">02</span><div><h2>Danh sách vật tư</h2><p>Mã, tên, loại, nhóm và đơn vị tính là bắt buộc; mã lô là thông tin riêng</p></div>{!editing&&<Button className="mc-section-action" icon={<PlusOutlined/>} onClick={()=>add({materialType:'MATERIAL',category:'',isActive:true,condition:'Bình thường'})}>Thêm dòng</Button>}</div>
- <Table rowKey="key" dataSource={fields} pagination={false} size="small" scroll={{x:1690}} columns={[
- {title:'STT',width:55,render:(_,field,index)=><span className="mc-row-number">{index+1}</span>},
- {title:'MÃ VẬT TƯ *',width:180,render:(_,field)=><Form.Item name={[field.name,'code']} style={{margin:0}} rules={[{required:true,whitespace:true,message:'Nhập mã vật tư'},{validator:(_,value:string)=>{
- if(!value?.trim())return Promise.resolve();const normalized=normalizeCode(value);
- if(data.materials.some(item=>normalizeCode(item.code)===normalized&&item.code!==code)||(form.getFieldValue('materials') as MaterialInput[]).filter(item=>item?.code&&normalizeCode(item.code)===normalized).length>1)return Promise.reject(new Error('Mã vật tư bị trùng'));
- return Promise.resolve();}}]}><Input disabled={editing} maxLength={100} placeholder="VD: N_A60_1"/></Form.Item>},
- {title:'TÊN VẬT TƯ *',width:245,render:(_,field)=><Form.Item name={[field.name,'name']} style={{margin:0}} rules={[{required:true,whitespace:true,message:'Nhập tên vật tư'}]}><Input maxLength={200} placeholder="Tên vật tư"/></Form.Item>},
- {title:'LOẠI VẬT TƯ *',width:175,render:(_,field)=><Form.Item name={[field.name,'materialType']} style={{margin:0}} rules={[{required:true,message:'Chọn loại vật tư'}]}><Select placeholder="Chọn loại" options={materialTypeOptions}/></Form.Item>},
- {title:'NHÓM VẬT TƯ *',width:175,render:(_,field)=><Form.Item name={[field.name,'category']} style={{margin:0}} rules={[{required:true,whitespace:true,message:'Nhập nhóm vật tư'}]}><Input maxLength={100} placeholder="VD: Module LED"/></Form.Item>},
- {title:'MÃ LÔ THAM CHIẾU',width:170,render:(_,field)=><Form.Item name={[field.name,'initialLotCode']} style={{margin:0}}><Input maxLength={100} placeholder="Không bắt buộc"/></Form.Item>},
- {title:'ĐƠN VỊ TÍNH *',width:130,render:(_,field)=><Form.Item name={[field.name,'unit']} style={{margin:0}} rules={[{required:true,message:'Chọn ĐVT'}]}><Select placeholder="Chọn ĐVT" options={unitOptions}/></Form.Item>},
- {title:'TÌNH TRẠNG',width:145,render:(_,field)=><Form.Item name={[field.name,'condition']} style={{margin:0}}><Select options={['Bình thường','Cần kiểm tra','Cần sửa'].map(value=>({value,label:value}))}/></Form.Item>},
- {title:'GHI CHÚ',width:190,render:(_,field)=><Form.Item name={[field.name,'note']} style={{margin:0}}><Input maxLength={500} placeholder="Ghi chú vật tư"/></Form.Item>},
- {title:'SỬ DỤNG',width:90,render:(_,field)=><Form.Item name={[field.name,'isActive']} valuePropName="checked" style={{margin:0}}><Switch size="small"/></Form.Item>},
- {title:'',width:55,fixed:'right',render:(_,field)=>!editing&&<Tooltip title="Xóa dòng"><Button danger type="text" aria-label={`Xóa dòng ${field.name+1}`} icon={<DeleteOutlined/>} disabled={fields.length===1} onClick={()=>remove(field.name)}/></Tooltip>},
- ]}/></>}</Form.List>
- <Alert className="mc-rule" showIcon type="info" message="Thông tin danh mục" description="Thêm mã lô ở đây chỉ bổ sung dữ liệu tra cứu. Việc xác nhận nhập kho và sinh mã lô WMS được thực hiện tại nghiệp vụ nhập kho."/></div>
- <div className="mc-footer"><p>{lines?.length??0} dòng vật tư · Kiểm tra mã trùng trước khi lưu</p><Space><Button onClick={close} disabled={saving}>Đóng</Button><Button className="mc-primary" type="primary" icon={<SaveOutlined/>} loading={saving} disabled={!!data.error||data.loading} onClick={save}>{editing?'Lưu thay đổi':'Lưu danh mục'}</Button></Space></div>
- </Form></section>;
+import {
+  createMaterial,
+  deactivateMaterial,
+  describeCatalogError,
+  updateMaterial,
+  type MaterialApi,
+} from './catalogApi';
+
+interface Values {
+  code: string;
+  name: string;
+  category: string;
+  unit: string;
+  spctCode?: string;
+  description?: string;
+  isActive: boolean;
 }
+
+/** Ant Design `validateFields` reject bằng object có `errorFields`. */
+function isFormValidationError(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { errorFields?: unknown }).errorFields)
+  );
+}
+
+/**
+ * Biểu mẫu vật tư ghi thẳng qua API BE (Giai đoạn 2, P0.2).
+ *
+ * Trước Giai đoạn 2: form lưu vào `localStorage` nên vật tư tạo trên UI
+ * không tồn tại trong DB, không thể dùng để tạo phiếu nhập/xuất.
+ *
+ * Chỉ có các trường có thật trong bảng `materials`:
+ * code, name, category, unit, spctCode, description, isActive.
+ */
+export default function MaterialFormPage() {
+  const { code } = useParams<{ code: string }>();
+  const editing = Boolean(code);
+  const navigate = useNavigate();
+  const data = useCatalogData();
+  const [form] = Form.useForm<Values>();
+  const [saving, setSaving] = useState(false);
+  const [msg, context] = message.useMessage();
+
+  const original = data.materials.find((item) => item.code === code);
+
+  useEffect(() => {
+    if (!editing || !original) return;
+    form.setFieldsValue({
+      code: original.code,
+      name: original.name,
+      category: original.category,
+      unit: original.unit,
+      spctCode: original.spctCode ?? '',
+      description: original.description ?? '',
+      isActive: original.isActive,
+    });
+  }, [editing, original, form]);
+
+  function close() {
+    if (form.isFieldsTouched()) {
+      Modal.confirm({
+        title: 'Rời phiếu đang chỉnh sửa?',
+        content: 'Các thay đổi chưa lưu sẽ không được giữ lại.',
+        okText: 'Rời phiếu',
+        cancelText: 'Tiếp tục chỉnh sửa',
+        onOk: () => navigate(CATALOG_BASE),
+      });
+    } else navigate(CATALOG_BASE);
+  }
+
+  async function save() {
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      if (editing && original) {
+        await updateMaterial(original.id, {
+          name: values.name.trim(),
+          category: values.category.trim(),
+          unit: values.unit.trim(),
+          spctCode: values.spctCode?.trim() ? values.spctCode.trim() : null,
+          description: values.description?.trim() ? values.description.trim() : null,
+          isActive: values.isActive,
+        });
+        msg.success('Đã cập nhật vật tư');
+      } else {
+        await createMaterial({
+          code: values.code.trim(),
+          name: values.name.trim(),
+          category: values.category.trim(),
+          unit: values.unit.trim(),
+          spctCode: values.spctCode?.trim() ? values.spctCode.trim() : null,
+          description: values.description?.trim() ? values.description.trim() : null,
+          isActive: values.isActive,
+        });
+        msg.success('Đã thêm vật tư');
+      }
+      await data.reload();
+      navigate(CATALOG_BASE);
+    } catch (cause) {
+      // Ant Design validateFields reject bằng object có `errorFields` — không cần báo lỗi chung.
+      if (isFormValidationError(cause)) return;
+      msg.error(describeCatalogError(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deactivate() {
+    if (!original) return;
+    Modal.confirm({
+      title: 'Ngừng sử dụng vật tư?',
+      content: `Vật tư ${original.code} sẽ bị ẩn khỏi danh sách chọn. Dữ liệu đã liên kết vẫn được giữ nguyên.`,
+      okText: 'Ngừng sử dụng',
+      cancelText: 'Hủy',
+      onOk: async () => {
+        await deactivateMaterial(original.id);
+        msg.success('Đã ngừng sử dụng vật tư');
+        await data.reload();
+        navigate(CATALOG_BASE);
+      },
+    });
+  }
+
+  const unitOptions = [...new Set(data.materials.map((item) => item.unit))]
+    .filter(Boolean)
+    .sort()
+    .map((unit) => ({ value: unit, label: unit }));
+
+  const categoryOptions = [...new Set(data.materials.map((item) => item.category))]
+    .filter(Boolean)
+    .sort()
+    .map((group) => ({ value: group, label: group }));
+
+  if (!data.loading && editing && !original && !data.error) {
+    return (
+      <Result
+        status="404"
+        title="Không tìm thấy vật tư"
+        extra={<Button onClick={() => navigate(CATALOG_BASE)}>Về danh mục</Button>}
+      />
+    );
+  }
+
+  return (
+    <section>
+      {context}
+      <Button className="mc-back" type="text" icon={<ArrowLeftOutlined />} onClick={close}>
+        Danh mục vật tư
+      </Button>
+
+      <div className="mc-head">
+        <div>
+          <h1>{editing ? 'Chỉnh sửa vật tư' : 'Thêm vật tư'}</h1>
+          <p className="mc-subtitle">
+            {editing
+              ? 'Cập nhật thông tin vận hành và giữ nguyên mã đã tham chiếu.'
+              : 'Tạo mã vật tư mới. Mã đã tạo được giữ cố định để bảo toàn liên kết.'}
+          </p>
+        </div>
+      </div>
+
+      {data.error && (
+        <Alert
+          type="error"
+          showIcon
+          message={data.error}
+          action={<Button onClick={data.reload}>Thử lại</Button>}
+          style={{ marginBottom: 16 }}
+        />
+      )}
+
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ isActive: true }}
+        disabled={saving || data.loading || Boolean(data.error)}
+      >
+        <div className="mc-card" style={{ marginBottom: 18 }}>
+          <div className="mc-section-head">
+            <span className="mc-section-no">01</span>
+            <div>
+              <h2>Thông tin vật tư</h2>
+              <p>Mã, tên, nhóm vật tư và đơn vị tính là bắt buộc</p>
+            </div>
+          </div>
+          <div className="mc-form-body">
+            <Row gutter={[18, 0]}>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="code"
+                  label="Mã vật tư *"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Nhập mã vật tư' },
+                    { max: 50, message: 'Mã tối đa 50 ký tự' },
+                  ]}
+                >
+                  <Input disabled={editing} maxLength={50} placeholder="VD: N_A60_1" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="name"
+                  label="Tên vật tư *"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Nhập tên vật tư' },
+                    { max: 200, message: 'Tên tối đa 200 ký tự' },
+                  ]}
+                >
+                  <Input maxLength={200} placeholder="Tên vật tư" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="category"
+                  label="Nhóm vật tư *"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Nhập nhóm vật tư' },
+                    { max: 100, message: 'Nhóm tối đa 100 ký tự' },
+                  ]}
+                >
+                  <AutoComplete
+                    options={categoryOptions}
+                    placeholder="Chọn hoặc nhập nhóm vật tư"
+                    filterOption={(input, option) =>
+                      String(option?.label ?? '')
+                        .toLocaleLowerCase('vi')
+                        .includes(input.toLocaleLowerCase('vi'))
+                    }
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="unit"
+                  label="Đơn vị tính *"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Nhập đơn vị tính' },
+                    { max: 50, message: 'Đơn vị tính tối đa 50 ký tự' },
+                  ]}
+                >
+                  <AutoComplete
+                    options={unitOptions}
+                    placeholder="Chọn hoặc nhập đơn vị tính"
+                    filterOption={(input, option) =>
+                      String(option?.label ?? '')
+                        .toLocaleLowerCase('vi')
+                        .includes(input.toLocaleLowerCase('vi'))
+                    }
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="spctCode"
+                  label="Mã SPCT"
+                  rules={[{ max: 100, message: 'Mã SPCT tối đa 100 ký tự' }]}
+                >
+                  <Input maxLength={100} placeholder="Không bắt buộc" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
+                  name="isActive"
+                  label="Đang sử dụng"
+                  valuePropName="checked"
+                >
+                  <Switch />
+                </Form.Item>
+              </Col>
+              <Col xs={24}>
+                <Form.Item
+                  name="description"
+                  label="Ghi chú"
+                  rules={[{ max: 1000, message: 'Ghi chú tối đa 1000 ký tự' }]}
+                >
+                  <Input.TextArea maxLength={1000} rows={3} showCount />
+                </Form.Item>
+              </Col>
+            </Row>
+          </div>
+        </div>
+
+        <div className="mc-footer">
+          <p>Dữ liệu lưu trực tiếp vào danh mục trung tâm</p>
+          <Space>
+            {editing && original?.isActive && (
+              <Button danger onClick={deactivate} disabled={saving}>
+                Ngừng sử dụng
+              </Button>
+            )}
+            <Button onClick={close} disabled={saving}>
+              Đóng
+            </Button>
+            <Button
+              className="mc-primary"
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={saving}
+              disabled={Boolean(data.error) || data.loading}
+              onClick={save}
+            >
+              {editing ? 'Lưu thay đổi' : 'Lưu danh mục'}
+            </Button>
+          </Space>
+        </div>
+      </Form>
+    </section>
+  );
+}
+
+export type { MaterialApi };

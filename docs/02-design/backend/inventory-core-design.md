@@ -41,6 +41,25 @@ Migration `20261104000000_inventory_core_posting` backfill khóa nguồn cho mov
 - Warehouse scope trong permission chưa được mô hình hóa; khi nhiều kho có quyền tách biệt, phải kiểm tra quyền kho trước khi post.
 - PostgreSQL concurrency/integration verification, migration rehearsal trên bản sao dữ liệu và CI là điều kiện trước khi bật production.
 
+## Giai đoạn 2: sửa và hủy phiếu xuất (P0.1)
+
+`goods_issue_notes.version` là khóa lạc quan cho vòng đời phiếu xuất:
+
+| Thao tác | Điều kiện | Khi từ chối |
+|----------|-----------|------------|
+| `PUT /outbound-vouchers/:id` | `status = DRAFT` và `version` khớp phiên bản client đọc | `OUTBOUND_NOT_DRAFT` (đã duyệt) · `OUTBOUND_CHANGED` (đã bị sửa) |
+| `POST /outbound-vouchers/:id/cancel` | `status ∈ {DRAFT, APPROVED}` và chưa có movement `OUTBOUND_VOUCHER` | `OUTBOUND_ALREADY_POSTED` (đã ghi sổ) · `OUTBOUND_CHANGED` |
+
+Quy tắc bất di bất dịch:
+
+- Phiếu đã `CONFIRMED` **không hủy trực tiếp** — đã làm thay đổi tồn, phải qua phiếu điều chỉnh/nhập lại.
+- Lý do hủy bắt buộc (≥ 5 ký tự) và lưu vào `cancelReason`.
+- `version` tăng 1 ở **mọi** lần đổi trạng thái (sửa, hủy, duyệt, xác nhận) để client luôn biết mình đang xem phiên bản nào.
+- Dòng phiếu được khoá `SELECT ... FOR UPDATE` xuyên suốt transaction.
+
+Số phiếu sinh ở server từ sequence PostgreSQL `next_goods_issue_number()` (`PX` + năm + 6 chữ số), không do client khai báo, để bảo đảm duy nhất kể cả khi tạo đồng thời.
+
+
 ## Nhật ký nhập – xuất GĐ2: nối API thật `GET /api/v1/inventory-journals`
 
 - Frontend `InventoryJournalPage.tsx` gọi `journalApi.ts` tới `GET /api/v1/inventory-journals` khi tài khoản có `journal:view`.

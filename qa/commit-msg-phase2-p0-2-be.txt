@@ -1,0 +1,17 @@
+feat(project-site): expose the contract fields needed to approve an issue note
+
+An outbound voucher can only be approved when the linked project site is
+active and carries a contract number. The approval policy reads that column,
+but the catalog API did not return it, so the contract number could not be
+maintained from the user interface and every approval failed with
+APPROVAL_CONTEXT_MISSING.
+
+Changes:
+- Add contractNumber, isInternal, and status to the create and update DTOs
+  and to the response DTO. These columns already exist in project_sites, so
+  no schema change is required.
+- Validate the new fields: contract number and status are trimmed strings
+  with a length limit, isInternal is a boolean.
+
+The frontend catalog screens use these fields to keep the contract number
+current when a project site is created or edited.

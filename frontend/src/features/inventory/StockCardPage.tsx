@@ -1,67 +1,139 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppIcon } from '../../components/layout/AppIcon';
 import {
-  getAllInventoryMaterials,
-  getMaterial,
-  getTransactions,
-  inventoryAsOf,
-  inventoryMaterials,
-  type StockTransaction,
-} from './inventoryData';
+  fetchStockCard,
+  fetchStockReports,
+  type StockCardApiRow,
+} from '../stock-report/stockReportApi';
 import { Badge, DataTable, FilterSelect, PageHeader } from './components';
 
+/**
+ * Thẻ kho đọc số THẬT từ GET /stock-cards/:materialCode.
+ *
+ * Trước Giai đoạn 2: màn hình này đọc `inventoryData.ts` (dữ liệu mẫu tĩnh
+ * trong code) — số hiển thị không phải tồn kho thật.
+ */
+
+interface MaterialOption {
+  code: string;
+  name: string;
+  unit: string;
+  warehouse: string;
+}
+
 interface LedgerRow {
-  transaction: StockTransaction;
+  movement: StockCardApiRow;
   balance: number;
 }
 
-function toIsoDate(value: string): string {
-  const [day, month, year] = value.split('/');
-  return `${year}-${month}-${day}`;
-}
-
-function sortByDocumentDate(transactions: StockTransaction[]) {
-  return [...transactions].sort((a, b) => toIsoDate(a.date).localeCompare(toIsoDate(b.date)));
+function formatDate(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  if (!year || !month || !day) return iso;
+  return `${day}/${month}/${year}`;
 }
 
 export default function StockCardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedCode = searchParams.get('material');
-  const initialCode = requestedCode && getMaterial(requestedCode) ? requestedCode : 'N_A35';
-  const [materialCode, setMaterialCode] = useState(initialCode);
+  const [materialCode, setMaterialCode] = useState(requestedCode ?? '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [voucher, setVoucher] = useState<StockTransaction | null>(null);
-  const material = getMaterial(materialCode) ?? inventoryMaterials[0];
-  const invalidPeriod = Boolean(from && to && from > to);
-  const allTransactions = useMemo(() => sortByDocumentDate(getTransactions(material.code)), [material.code]);
+  const [voucher, setVoucher] = useState<StockCardApiRow | null>(null);
+  const [options, setOptions] = useState<MaterialOption[]>([]);
+  const [rows, setRows] = useState<LedgerRow[]>([]);
+  const [summary, setSummary] = useState({
+    opening: 0,
+    inbound: 0,
+    outbound: 0,
+    closing: 0,
+  });
+  const [unit, setUnit] = useState('');
+  const [asOf, setAsOf] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const ledger = useMemo(() => {
-    let balance = material.opening;
-    let opening = material.opening;
-    let inbound = 0;
-    let outbound = 0;
-    const rows: LedgerRow[] = [];
-
-    if (invalidPeriod) return { opening, inbound, outbound, closing: opening, rows };
-
-    for (const transaction of allTransactions) {
-      const date = toIsoDate(transaction.date);
-      if (from && date < from) {
-        balance += transaction.type === 'in' ? transaction.quantity : -transaction.quantity;
-        opening = balance;
-        continue;
+  // Danh sách mã vật tư có phát sinh — lấy từ báo cáo tồn thật.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const report = await fetchStockReports();
+        if (cancelled) return;
+        const seen = new Map<string, MaterialOption>();
+        report.items.forEach((row) => {
+          if (seen.has(row.materialCode)) return;
+          seen.set(row.materialCode, {
+            code: row.materialCode,
+            name: row.materialName,
+            unit: row.unit,
+            warehouse: row.warehouseCode,
+          });
+        });
+        const list = Array.from(seen.values()).sort((a, b) =>
+          a.code.localeCompare(b.code),
+        );
+        setOptions(list);
+        if (!materialCode && list.length) {
+          setMaterialCode(list[0].code);
+          setSearchParams({ material: list[0].code });
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : 'Không thể tải danh mục vật tư.');
       }
-      if (to && date > to) break;
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
 
-      balance += transaction.type === 'in' ? transaction.quantity : -transaction.quantity;
-      if (transaction.type === 'in') inbound += transaction.quantity;
-      else outbound += transaction.quantity;
-      rows.push({ transaction, balance });
+  // Thẻ kho của mã vật tư đang chọn.
+  useEffect(() => {
+    if (!materialCode) {
+      setRows([]);
+      setSummary({ opening: 0, inbound: 0, outbound: 0, closing: 0 });
+      return;
     }
-    return { opening, inbound, outbound, closing: balance, rows };
-  }, [allTransactions, from, invalidPeriod, material.opening, to]);
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void (async () => {
+      try {
+        const card = await fetchStockCard(materialCode, {
+          from: from || undefined,
+          to: to || undefined,
+        });
+        if (cancelled) return;
+        setRows(
+          card.items.map((movement) => ({
+            movement,
+            balance: Number(movement.balance ?? 0),
+          })),
+        );
+        setSummary({
+          opening: Number(card.opening ?? 0),
+          inbound: Number(card.inbound ?? 0),
+          outbound: Number(card.outbound ?? 0),
+          closing: Number(card.closing ?? 0),
+        });
+        setUnit(card.items[0]?.unit ?? '');
+        setAsOf(card.asOf ? card.asOf.slice(0, 10) : '');
+        setLoading(false);
+      } catch (err) {
+        if (cancelled) return;
+        setRows([]);
+        setSummary({ opening: 0, inbound: 0, outbound: 0, closing: 0 });
+        setError(err instanceof Error ? err.message : 'Không thể tải thẻ kho.');
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [materialCode, from, to, reloadKey]);
 
   const handleMaterialChange = (code: string) => {
     setMaterialCode(code);
@@ -73,74 +145,249 @@ export default function StockCardPage() {
     setTo('');
   };
 
-  const transactionRows = ledger.rows.map(({ transaction, balance }) => [
-    transaction.date,
-    <button className="table-link" type="button" onClick={() => setVoucher(transaction)}>{transaction.voucher}</button>,
-    <span className={`type ${transaction.type}`}>{transaction.type === 'in' ? 'Nhập kho' : 'Xuất kho'}</span>,
-    transaction.warehouse,
-    transaction.projectCode || '—',
-    transaction.type === 'in' ? <b className="positive">+{transaction.quantity}</b> : '—',
-    transaction.type === 'out' ? <b className="negative">−{transaction.quantity}</b> : '—',
-    balance,
-    transaction.description,
-  ]);
+  const onRetry = useCallback(() => {
+    setReloadKey((key) => key + 1);
+  }, []);
 
-  const materialOptions = getAllInventoryMaterials()
-    .map((item) => ({ value: item.code, label: `${item.code} — ${item.name}` }));
+  const invalidPeriod = Boolean(from && to && from > to);
+
+  const transactionRows = useMemo(
+    () =>
+      rows.map(({ movement, balance }) => [
+        formatDate(movement.documentDate),
+        <button
+          className="table-link"
+          type="button"
+          onClick={() => setVoucher(movement)}
+        >
+          {movement.documentNumber}
+        </button>,
+        <span className={`type ${movement.direction === 'IN' ? 'in' : 'out'}`}>
+          {movement.direction === 'IN' ? 'Nhập kho' : 'Xuất kho'}
+        </span>,
+        movement.warehouseCode,
+        movement.projectCode || '—',
+        movement.direction === 'IN' ? (
+          <b className="positive">+{movement.quantity}</b>
+        ) : (
+          '—'
+        ),
+        movement.direction === 'OUT' ? (
+          <b className="negative">−{movement.quantity}</b>
+        ) : (
+          '—'
+        ),
+        balance,
+        movement.description || '—',
+      ]),
+    [rows],
+  );
+
+  const materialOptions = options.map((item) => ({
+    value: item.code,
+    label: `${item.code} — ${item.name}`,
+  }));
+
+  const selected = options.find((item) => item.code === materialCode);
+  const warehouseLabel = selected?.warehouse ?? '—';
 
   return (
     <div className="inventory-page">
       <PageHeader
         breadcrumb="Tồn kho / Thẻ kho"
         title="Thẻ kho"
-        description={`Biến động nhập – xuất của từng mã vật tư đến ngày ${inventoryAsOf}`}
-        action={<span className="journal-mode">Dữ liệu mock</span>}
+        description={
+          asOf
+            ? `Biến động nhập – xuất của từng mã vật tư đến ngày ${formatDate(asOf)}`
+            : 'Biến động nhập – xuất của từng mã vật tư'
+        }
+        action={<span className="journal-mode">Dữ liệu trực tiếp</span>}
       />
       <section className="card ledger">
         <div className="ledger-filters">
           <div className="filter-field filter-field-wide">
             <span>Mã vật tư</span>
-            <FilterSelect label="Mã vật tư" value={material.code} onChange={handleMaterialChange} options={materialOptions} />
+            <FilterSelect
+              label="Mã vật tư"
+              value={materialCode}
+              onChange={handleMaterialChange}
+              options={materialOptions}
+            />
           </div>
-          <div className="filter-field"><span>Mã lô</span><div className="readonly-field">Chưa có trong file nguồn</div></div>
-          <div className="filter-field"><span>Kho</span><div className="readonly-field">{material.warehouse}</div></div>
-          <div className="filter-field"><span>Từ ngày</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} aria-label="Từ ngày thẻ kho" /></div>
-          <div className="filter-field"><span>Đến ngày</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} aria-label="Đến ngày thẻ kho" /></div>
-          <div className="filter-field"><span>Đơn vị tính</span><div className="readonly-field">{material.unit}</div></div>
-          <div className="ledger-actions"><button type="button" className="btn btn-secondary" onClick={clearPeriod} disabled={!from && !to}>Xóa khoảng ngày</button></div>
+          <div className="filter-field">
+            <span>Mã lô</span>
+            <div className="readonly-field">Chưa quản lý lô</div>
+          </div>
+          <div className="filter-field">
+            <span>Kho</span>
+            <div className="readonly-field">{warehouseLabel}</div>
+          </div>
+          <div className="filter-field">
+            <span>Từ ngày</span>
+            <input
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+              aria-label="Từ ngày thẻ kho"
+            />
+          </div>
+          <div className="filter-field">
+            <span>Đến ngày</span>
+            <input
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              aria-label="Đến ngày thẻ kho"
+            />
+          </div>
+          <div className="filter-field">
+            <span>Đơn vị tính</span>
+            <div className="readonly-field">{unit || '—'}</div>
+          </div>
+          <div className="ledger-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={clearPeriod}
+              disabled={!from && !to}
+            >
+              Xóa khoảng ngày
+            </button>
+          </div>
         </div>
-        {invalidPeriod && <div className="journal-validation" role="alert">Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.</div>}
+        {invalidPeriod && (
+          <div className="journal-validation" role="alert">
+            Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.
+          </div>
+        )}
+        {error && (
+          <div className="journal-validation" role="alert">
+            {error}{' '}
+            <button type="button" className="btn btn-secondary" onClick={onRetry}>
+              Thử lại
+            </button>
+          </div>
+        )}
         <div className="balance-row">
-          <div><span>Tồn đầu kỳ</span><b>{ledger.opening} {material.unit}</b></div>
-          <div><span>Tổng nhập</span><b className="positive">+{ledger.inbound} {material.unit}</b></div>
-          <div><span>Tổng xuất</span><b className="negative">−{ledger.outbound} {material.unit}</b></div>
-          <div><span>Tồn cuối kỳ</span><b>{ledger.closing} {material.unit}</b></div>
+          <div>
+            <span>Tồn đầu kỳ</span>
+            <b>
+              {summary.opening} {unit}
+            </b>
+          </div>
+          <div>
+            <span>Tổng nhập</span>
+            <b className="positive">
+              +{summary.inbound} {unit}
+            </b>
+          </div>
+          <div>
+            <span>Tổng xuất</span>
+            <b className="negative">
+              −{summary.outbound} {unit}
+            </b>
+          </div>
+          <div>
+            <span>Tồn cuối kỳ</span>
+            <b>
+              {summary.closing} {unit}
+            </b>
+          </div>
         </div>
         <DataTable
-          headers={['Ngày', 'Số CT', 'Loại', 'Kho', 'Mã công trình', 'SL nhập', 'SL xuất', 'Tồn sau giao dịch', 'Diễn giải']}
-          rows={transactionRows}
-          emptyMessage={invalidPeriod ? 'Khoảng ngày không hợp lệ.' : 'Chưa có giao dịch của vật tư này trong khoảng thời gian đã chọn.'}
+          headers={[
+            'Ngày',
+            'Số CT',
+            'Loại',
+            'Kho',
+            'Mã công trình',
+            'SL nhập',
+            'SL xuất',
+            'Tồn sau giao dịch',
+            'Diễn giải',
+          ]}
+          rows={loading ? [] : transactionRows}
+          emptyMessage={
+            loading
+              ? 'Đang tải thẻ kho...'
+              : invalidPeriod
+                ? 'Khoảng ngày không hợp lệ.'
+                : 'Chưa có giao dịch của vật tư này trong khoảng thời gian đã chọn.'
+          }
         />
       </section>
 
       {voucher && (
         <div className="modal-backdrop" onMouseDown={() => setVoucher(null)}>
-          <div className="modal voucher-modal" role="dialog" aria-modal="true" aria-label={`Chi tiết chứng từ ${voucher.voucher}`} onMouseDown={(event) => event.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={() => setVoucher(null)} aria-label="Đóng"><AppIcon name="close" /></button>
-            <div className="detail-head"><div><span>Chi tiết chứng từ · dữ liệu mock</span><b>{voucher.voucher}</b></div><Badge tone="green">Đã ghi sổ</Badge></div>
+          <div
+            className="modal voucher-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chi tiết chứng từ ${voucher.documentNumber}`}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setVoucher(null)}
+              aria-label="Đóng"
+            >
+              <AppIcon name="close" />
+            </button>
+            <div className="detail-head">
+              <div>
+                <span>Chi tiết chứng từ · đã ghi sổ</span>
+                <b>{voucher.documentNumber}</b>
+              </div>
+              <Badge tone="green">Đã ghi sổ</Badge>
+            </div>
             <div className="info-grid">
-              <div><span>Loại phiếu</span><b>{voucher.type === 'out' ? 'Xuất kho' : 'Nhập kho'}</b></div>
-              <div><span>Ngày chứng từ</span><b>{voucher.date}</b></div>
-              <div><span>Mã công trình</span><b>{voucher.projectCode || '—'}</b></div>
-              <div><span>Đối tượng</span><b>{voucher.partner || '—'}</b></div>
-              <div><span>Kho</span><b>{voucher.warehouse}</b></div>
-              <div><span>Diễn giải</span><b>{voucher.description}</b></div>
+              <div>
+                <span>Loại phiếu</span>
+                <b>{voucher.direction === 'OUT' ? 'Xuất kho' : 'Nhập kho'}</b>
+              </div>
+              <div>
+                <span>Ngày chứng từ</span>
+                <b>{formatDate(voucher.documentDate)}</b>
+              </div>
+              <div>
+                <span>Mã công trình</span>
+                <b>{voucher.projectCode || '—'}</b>
+              </div>
+              <div>
+                <span>Đối tượng</span>
+                <b>{voucher.partnerCode || '—'}</b>
+              </div>
+              <div>
+                <span>Kho</span>
+                <b>{voucher.warehouseCode}</b>
+              </div>
+              <div>
+                <span>Diễn giải</span>
+                <b>{voucher.description || '—'}</b>
+              </div>
             </div>
             <DataTable
-              headers={['Mã VT', 'Tên vật tư', 'Nhóm vật tư', 'Mã lô', 'ĐVT', 'Số lượng']}
-              rows={[[material.code, material.name, material.category, '—', material.unit, voucher.quantity]]}
+              headers={['Mã VT', 'Tên vật tư', 'Mã lô', 'ĐVT', 'Số lượng']}
+              rows={[
+                [
+                  voucher.materialCode,
+                  voucher.materialName,
+                  voucher.lotCode || 'Chưa quản lý lô',
+                  voucher.unit,
+                  voucher.quantity,
+                ],
+              ]}
             />
-            <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => setVoucher(null)}>Đóng</button></div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setVoucher(null)}
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

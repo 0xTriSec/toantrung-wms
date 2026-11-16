@@ -1,0 +1,19 @@
+fix(qa): correct the parent used when the commit helper writes a commit
+
+The helper resolved the parent of the new commit with rev-list --parents and
+used every hash it returned. That command lists the parents of the current
+head, so the new commit was attached to the grandparent instead of the head.
+The result was a set of sibling commits on the same parent rather than a
+chain, which makes the history unreadable and breaks the pull request view.
+
+The helper now takes the first hash only, which is the head itself, so the
+new commit extends the branch.
+
+Also add a script that rebuilds a chain from sibling commits. It keeps the
+tree, the message, the author, and the timestamps of each commit and only
+changes the parent, which makes it safe to repair a history that was already
+written.
+
+Verified on the phase 2 branch: the nine phase 2 commits were rebuilt as a
+linear chain on top of the previous head, and the resulting tree is
+identical to the tree before the rebuild.

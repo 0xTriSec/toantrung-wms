@@ -1,5 +1,4 @@
-
-import { getMaterials as getCatalogMaterials } from '../material-catalog/materialStorage';
+import { fetchMaterials } from '../material-catalog/catalogApi';
 
 export interface MaterialOption {
   code: string;
@@ -7,16 +6,24 @@ export interface MaterialOption {
   unit: string;
   category: string;
   isActive: boolean;
-  note?: string;
+  description?: string | null;
 }
 
-export function getMaterials(): MaterialOption[] {
-  return getCatalogMaterials().map((material) => ({
+/**
+ * Adapter vật tư cho màn Phiếu nhập (Giai đoạn 2, P0.2).
+ *
+ * Trước Giai đoạn 2: đọc `localStorage` qua `materialStorage.ts`, nên vật tư
+ * do BE quản lý không xuất hiện trong danh sách chọn của phiếu nhập.
+ * Nay đọc trực tiếp từ `GET /materials`.
+ */
+export async function fetchMaterialOptions(): Promise<MaterialOption[]> {
+  const rows = await fetchMaterials();
+  return rows.map((material) => ({
     code: material.code,
     name: material.name,
     unit: material.unit,
     category: material.category,
     isActive: material.isActive,
-    note: material.note,
+    description: material.description,
   }));
 }

@@ -1,48 +1,50 @@
-
 import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 
-export type OutboundType =
-  | "PROJECT"
-  | "INTERNAL"
-  | "LOAN"
-  | "WARRANTY"
-  | "DISPLAY";
-
+/**
+ * Trạng thái phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
+ *
+ * `DRAFT` → `APPROVED` → `CONFIRMED`; `CANCELLED` chỉ dùng cho phiếu chưa
+ * ghi sổ. Nhãn hiển thị bám đúng quy ước đã thống nhất:
+ * Nháp / Đã duyệt / Đã xác nhận / Đã hủy.
+ */
 export type OutboundStatus =
   | "DRAFT"
-  | "PENDING"
   | "APPROVED"
-  | "COMPLETED"
+  | "CONFIRMED"
   | "CANCELLED";
 
 export interface OutboundItem {
+  id?: string;
   materialCode: string;
   materialName: string;
-  lotCode: string;
+  /** BE cho phép `null` — Giai đoạn 2 chưa quản lý lô/batch (D1-A). */
+  batchId: string | null;
   quantity: number;
   unit: string;
   materialGroup?: string;
-  unitPrice?: number;
-  amount?: number;
 }
 
 export interface OutboundVoucher {
   id: string;
+  /** Số phiếu do BE sinh (`PX{YYYY}{seq}`), `null` nếu phiếu chưa có số. */
   code: string;
   date: string;
+  /** UUID kho (BE). */
+  warehouseId: string;
+  /** Mã kho để hiển thị. */
   warehouse: string;
-  type: OutboundType;
+  /** UUID đối tượng nhận (BE). */
+  recipientId: string | null;
   receiver: string;
+  projectId: string | null;
   projectCode?: string;
-  productionOrderCode?: string;
-  spctCode?: string;
-  contractCode?: string;
-  nxCode?: string;
-  departmentCode?: string;
   description?: string;
   status: OutboundStatus;
   createdBy: string;
+  cancelReason?: string | null;
+  /** Khóa lạc quan — bắt buộc gửi lại khi sửa/hủy phiếu. */
+  version: number;
   items: OutboundItem[];
 }
 
@@ -55,80 +57,9 @@ interface OutboundListProps {
   onCreate?: () => void;
   onEdit?: (voucher: OutboundVoucher) => void;
   onCancel?: (voucher: OutboundVoucher) => void;
+  onApprove?: (voucher: OutboundVoucher) => void;
+  onConfirm?: (voucher: OutboundVoucher) => void;
 }
-
-// Dữ liệu mẫu để kiểm tra frontend
-export const demoOutboundVouchers: OutboundVoucher[] = [
-  {
-    id: "1",
-    code: "PX-2026-001",
-    date: "2026-11-01",
-    warehouse: "KCTY",
-    type: "PROJECT",
-    receiver: "Công trình LED Quận 1",
-    projectCode: "CT-001",
-    status: "COMPLETED",
-    createdBy: "Kế toán kho",
-    items: [
-      {
-        materialCode: "LED-P3",
-        materialName: "Module LED P3",
-        lotCode: "LO-001",
-        quantity: 20,
-        unit: "Tấm",
-        materialGroup: "Module LED",
-      },
-      {
-        materialCode: "PSU-5V",
-        materialName: "Nguồn LED 5V",
-        lotCode: "LO-002",
-        quantity: 10,
-        unit: "Cái",
-        materialGroup: "Nguồn LED",
-      },
-    ],
-  },
-  {
-    id: "2",
-    code: "PX-2026-002",
-    date: "2026-11-02",
-    warehouse: "KCTY",
-    type: "INTERNAL",
-    receiver: "Bộ phận kỹ thuật",
-    status: "PENDING",
-    createdBy: "Kế toán kho",
-    items: [
-      {
-        materialCode: "PSU-5V",
-        materialName: "Nguồn LED 5V",
-        lotCode: "LO-002",
-        quantity: 10,
-        unit: "Cái",
-        materialGroup: "Nguồn LED",
-      },
-    ],
-  },
-  {
-    id: "3",
-    code: "PX-2026-003",
-    date: "2026-11-03",
-    warehouse: "KHOTP",
-    type: "WARRANTY",
-    receiver: "Bộ phận bảo hành",
-    status: "DRAFT",
-    createdBy: "Kế toán tổng hợp",
-    items: [
-      {
-        materialCode: "CARD-RV",
-        materialName: "Card nhận tín hiệu",
-        lotCode: "LO-003",
-        quantity: 5,
-        unit: "Cái",
-        materialGroup: "Card",
-      },
-    ],
-  },
-];
 
 const STATUS: Record<
   OutboundStatus,
@@ -139,18 +70,13 @@ const STATUS: Record<
     bg: "#eef1f4",
     color: "#64748b",
   },
-  PENDING: {
-    label: "Chờ duyệt",
-    bg: "#fff3e1",
-    color: "#b4640a",
-  },
   APPROVED: {
     label: "Đã duyệt",
     bg: "#e8f2ff",
     color: "#0756a6",
   },
-  COMPLETED: {
-    label: "Đã ghi nhận",
+  CONFIRMED: {
+    label: "Đã xác nhận",
     bg: "#e7f6ee",
     color: "#10815b",
   },
@@ -159,14 +85,6 @@ const STATUS: Record<
     bg: "#fdebed",
     color: "#c72b36",
   },
-};
-
-const TYPE: Record<OutboundType, string> = {
-  PROJECT: "Xuất công trình",
-  INTERNAL: "Xuất nội bộ",
-  LOAN: "Cho mượn",
-  WARRANTY: "Bảo hành",
-  DISPLAY: "Trưng bày",
 };
 
 const PAGE_SIZE = 8;
@@ -218,7 +136,7 @@ const number = (value: number) =>
   value.toLocaleString("vi-VN");
 
 export default function OutboundList({
-  vouchers = demoOutboundVouchers,
+  vouchers = [],
   permissions = [],
   loading = false,
   error = null,
@@ -226,6 +144,8 @@ export default function OutboundList({
   onCreate,
   onEdit,
   onCancel,
+  onApprove,
+  onConfirm,
 }: OutboundListProps) {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -275,7 +195,7 @@ export default function OutboundList({
             voucher.projectCode || "",
             item.materialCode,
             item.materialName,
-            item.lotCode,
+            item.batchId || "",
             voucher.warehouse,
           ].some((value) =>
             value.toLowerCase().includes(query)
@@ -322,21 +242,15 @@ export default function OutboundList({
       color: "#f59e0b",
     },
     {
-      label: "Loại xuất",
-      value:
-        String(
-          new Set(
-            vouchers.map((voucher) => voucher.type)
-          ).size
-        ).padStart(2, "0") + " loại",
+      label: "Phiếu xuất",
+      value: String(vouchers.length).padStart(2, "0"),
       color: "#15a16c",
     },
     {
-      label: "Thiếu mã lô",
+      label: "Chờ duyệt",
       value: number(
-        rows.filter(
-          (row) => !row.item.lotCode?.trim()
-        ).length
+        vouchers.filter((voucher) => voucher.status === "DRAFT")
+          .length
       ),
       color: "#94a3b8",
     },
@@ -611,7 +525,7 @@ export default function OutboundList({
                             fontWeight: 600,
                           }}
                         >
-                          {voucher.code}
+                          {voucher.code || "—"}
                         </td>
 
                         <td
@@ -620,7 +534,9 @@ export default function OutboundList({
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {localDate(voucher.date)}
+                          {voucher.date
+                            ? localDate(voucher.date)
+                            : "—"}
                         </td>
 
                         <td style={td}>
@@ -642,13 +558,13 @@ export default function OutboundList({
                         </td>
 
                         <td style={td}>
-                          {item.lotCode || (
+                          {item.batchId || (
                             <span
                               style={{
                                 color: "#b45309",
                               }}
                             >
-                              Thiếu mã lô
+                              —
                             </span>
                           )}
                         </td>
@@ -662,7 +578,7 @@ export default function OutboundList({
                         </td>
 
                         <td style={td}>
-                          {voucher.receiver}
+                          {voucher.receiver || "—"}
                         </td>
 
                         <td style={td}>
@@ -705,7 +621,7 @@ export default function OutboundList({
                             </button>
 
                             {permissions.includes(
-                              "journal:update"
+                              "outbound:create"
                             ) &&
                               voucher.status === "DRAFT" &&
                               onEdit && (
@@ -724,9 +640,49 @@ export default function OutboundList({
                               )}
 
                             {permissions.includes(
-                              "journal:cancel"
+                              "outbound:approve"
                             ) &&
-                              ["DRAFT", "PENDING", "COMPLETED"].includes(
+                              voucher.status === "DRAFT" &&
+                              onApprove && (
+                                <button
+                                  onClick={() =>
+                                    onApprove(voucher)
+                                  }
+                                  style={{
+                                    ...btn,
+                                    padding: "5px 6px",
+                                    border: 0,
+                                    color: "#0756a6",
+                                  }}
+                                >
+                                  Duyệt
+                                </button>
+                              )}
+
+                            {permissions.includes(
+                              "outbound:confirm"
+                            ) &&
+                              voucher.status === "APPROVED" &&
+                              onConfirm && (
+                                <button
+                                  onClick={() =>
+                                    onConfirm(voucher)
+                                  }
+                                  style={{
+                                    ...btn,
+                                    padding: "5px 6px",
+                                    border: 0,
+                                    color: "#10815b",
+                                  }}
+                                >
+                                  Xác nhận
+                                </button>
+                              )}
+
+                            {permissions.includes(
+                              "outbound:create"
+                            ) &&
+                              ["DRAFT", "APPROVED"].includes(
                                 voucher.status
                               ) &&
                               onCancel && (
@@ -769,7 +725,7 @@ export default function OutboundList({
               </table>
             </div>
 
-            {/* THANH THÔNG BÁO PHÂN QUYỀN THEO FIGMA */}
+            {/* THANH THÔNG BÁO LUỒNG NGHIỆP VỤ */}
             <div
               style={{
                 display: "flex",
@@ -803,10 +759,11 @@ export default function OutboundList({
               </svg>
 
               <span>
-                Kế toán kho xác nhận phiếu nháp.
-                Kế toán tổng hợp là vai trò duy nhất
-                được Sửa và Hủy phiếu; khi hủy bắt
-                buộc nhập lý do.
+                Luồng nghiệp vụ: Nháp → Đã duyệt →
+                Đã xác nhận (ghi sổ tồn kho). Chỉ
+                phiếu chưa ghi sổ mới được Sửa/Hủy;
+                phiếu đã xác nhận phải lập phiếu điều
+                chỉnh.
               </span>
             </div>
 
@@ -943,37 +900,40 @@ export default function OutboundList({
             }}
           >
             <h2>
-              Chi tiết phiếu {selected.code}
+              Chi tiết phiếu {selected.code || "—"}
             </h2>
 
             <p>
-              Ngày: {localDate(selected.date)} · Kho:{" "}
-              {selected.warehouse}
+              Ngày:{" "}
+              {selected.date
+                ? localDate(selected.date)
+                : "—"}{" "}
+              · Kho: {selected.warehouse}
             </p>
 
             <p>
-              Loại: {TYPE[selected.type]} · Trạng thái:{" "}
+              Trạng thái:{" "}
               {STATUS[selected.status].label}
             </p>
 
             <p>
-              Đối tượng nhận: {selected.receiver} ·
+              Đối tượng nhận:{" "}
+              {selected.receiver || "—"} ·
               Công trình: {selected.projectCode || "—"}
             </p>
 
-            <p>
-              Lệnh xuất/SX: {selected.productionOrderCode || "—"} ·
-              SPCT: {selected.spctCode || "—"}
-            </p>
+            {selected.description && (
+              <p>Diễn giải: {selected.description}</p>
+            )}
 
-            <p>
-              Mã HĐ: {selected.contractCode || "—"} · Mã NX: {selected.nxCode || "—"} ·
-              Mã BP: {selected.departmentCode || "—"}
-            </p>
+            {selected.cancelReason && (
+              <p>
+                Lý do hủy:{" "}
+                <strong>{selected.cancelReason}</strong>
+              </p>
+            )}
 
-            <p>Diễn giải: {selected.description || "—"}</p>
-
-            <h3>Vật tư và mã lô</h3>
+            <h3>Vật tư</h3>
 
             {selected.items.map((item, index) => (
               <div
@@ -988,9 +948,8 @@ export default function OutboundList({
 
                 <div>
                   {item.materialCode} · Lô{" "}
-                  {item.lotCode || "Thiếu mã lô"} ·{" "}
+                  {item.batchId || "—"} ·{" "}
                   {number(item.quantity)} {item.unit}
-                  {item.unitPrice !== undefined ? ` · Đơn giá ${number(item.unitPrice)} đ · Thành tiền ${number(item.amount ?? item.quantity * item.unitPrice)} đ` : ""}
                 </div>
               </div>
             ))}

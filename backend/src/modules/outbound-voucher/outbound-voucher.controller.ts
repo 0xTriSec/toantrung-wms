@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
@@ -22,10 +23,12 @@ import {
 } from '../../common/current-user.decorator';
 import { RequirePermissions } from '../../common/require-permissions.decorator';
 import {
+  CancelOutboundVoucherDto,
   CreateOutboundVoucherDto,
   CreateRecipientDto,
   OutboundVoucherPageDto,
   OutboundVoucherResponseDto,
+  UpdateOutboundVoucherDto,
   VoucherQueryDto,
 } from './outbound-voucher.dto';
 import { OutboundVoucherService } from './outbound-voucher.service';
@@ -106,6 +109,33 @@ export class OutboundVoucherController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.service.get(actor, id);
+  }
+  @Put(':id')
+  @RequirePermissions('outbound:create')
+  @ApiOkResponse({ type: OutboundVoucherResponseDto })
+  @ApiOperation({
+    summary: 'Sửa phiếu xuất khi còn Nháp; chặn ghi đè nội dung đã được duyệt',
+  })
+  update(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: UpdateOutboundVoucherDto,
+  ) {
+    return this.service.update(actor, id, dto);
+  }
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequirePermissions('outbound:create')
+  @ApiOkResponse({ type: OutboundVoucherResponseDto })
+  @ApiOperation({
+    summary: 'Hủy phiếu xuất chưa ghi sổ; phiếu đã xác nhận phải lập phiếu điều chỉnh',
+  })
+  cancel(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CancelOutboundVoucherDto,
+  ) {
+    return this.service.cancel(actor, id, dto);
   }
   @Post(':id/confirm')
   @HttpCode(200)

@@ -1,67 +1,42 @@
-import type { OutboundReturnRecord } from './OutboundReturn';
-import type { OutboundVoucher } from './OutboundList';
-import type { StockTransaction, WarehouseCode } from '../inventory/inventoryData';
-import { toVietnameseDate } from '../../services/mockStockLedger';
+/**
+ * Quy tắc nghiệp vụ thuần của màn hình Xuất kho (Giai đoạn 2, P0.1).
+ *
+ * Trước đây module này còn sinh giao dịch tồn giả cho `mockStockLedger`.
+ * Nay mọi giao dịch tồn do BE ghi khi phiếu được xác nhận, nên FE chỉ còn
+ * giữ quy tắc kiểm tra dữ liệu đầu vào thuần.
+ */
 
+/** Số lượng hợp lệ: hữu hạn và lớn hơn 0. */
 export function isPositiveQuantity(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
 
-export function isOverAvailable(quantity: number, available: number): boolean {
+/** Vượt tồn khả dụng — cảnh báo (không chặn), BE mới là nơi chốt. */
+export function isOverAvailable(
+  quantity: number,
+  available: number
+): boolean {
   return isPositiveQuantity(quantity) && quantity > available;
 }
 
-export function buildOutboundTransactions(voucher: OutboundVoucher): StockTransaction[] {
-  return voucher.items.map((item) => ({
-    date: toVietnameseDate(voucher.date),
-    voucher: voucher.code,
-    materialCode: item.materialCode,
-    materialName: item.materialName,
-    unit: item.unit,
-    type: 'out',
-    operationType: voucher.type === 'WARRANTY' ? 'WARRANTY_ISSUE' : 'PROJECT_ISSUE',
-    stockType: voucher.warehouse === 'THUHOI' ? 'RECOVERED' : 'MATERIAL',
-    quantity: item.quantity,
-    unitPrice: item.unitPrice ?? 0,
-    amount: item.amount ?? (item.unitPrice ?? 0) * item.quantity,
-    warehouse: voucher.warehouse as WarehouseCode,
-    projectCode: voucher.projectCode,
-    spctCode: voucher.spctCode,
-    contractCode: voucher.contractCode,
-    departmentCode: voucher.departmentCode,
-    lotCode: item.lotCode,
-    description: voucher.description || `Xuất kho theo phiếu ${voucher.code}`,
-    partner: voucher.receiver,
-  }));
+/**
+ * Định dạng số lượng theo contract BE: chuỗi Decimal(18,3),
+ * tối đa 3 chữ số thập phân, không dấu thừa.
+ */
+export function formatQuantity(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  return (
+    value
+      .toFixed(3)
+      .replace(/0+$/, "")
+      .replace(/\.$/, "") || "0"
+  );
 }
 
-export function buildReturnTransaction(record: OutboundReturnRecord): StockTransaction {
-  return {
-    date: toVietnameseDate(record.returnDate),
-    voucher: record.returnCode,
-    materialCode: record.materialCode,
-    materialName: record.materialName,
-    unit: record.unit,
-    type: 'in',
-    operationType: 'PROJECT_RETURN',
-    stockType: record.receivingWarehouse === 'THUHOI' ? 'RECOVERED' : 'MATERIAL',
-    quantity: record.quantity,
-    unitPrice: 0,
-    amount: 0,
-    warehouse: record.receivingWarehouse,
-    projectCode: record.projectCode,
-    lotCode: record.lotCode,
-    description: `Hàng trả từ ${record.voucherCode}: ${record.reason}`,
-    partner: record.receiver,
-  };
-}
-
-export function buildCancellationTransactions(voucher: OutboundVoucher): StockTransaction[] {
-  return buildOutboundTransactions(voucher).map((item) => ({
-    ...item,
-    voucher: `HUY-${voucher.code}`,
-    type: 'in' as const,
-    operationType: 'CANCELLATION_REVERSAL' as const,
-    description: `Hoàn tồn do hủy phiếu xuất ${voucher.code}`,
-  }));
+/**
+ * Kiểm tra chuỗi số lượng trước khi gửi BE.
+ * BE chấp nhận `^(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$`.
+ */
+export function isValidQuantityString(value: string): boolean {
+  return /^(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/.test(value.trim());
 }

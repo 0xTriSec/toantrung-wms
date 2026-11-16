@@ -47,7 +47,10 @@ function fixture() {
     ],
   } as OutboundDocument;
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    // Sinh số phiếu từ sequence PostgreSQL (`next_goods_issue_number()`).
+    $queryRaw: jest
+      .fn()
+      .mockResolvedValue([{ issueNumber: 'PX2026000001' }]),
     goodsIssueNote: {
       create: jest
         .fn()
@@ -131,6 +134,9 @@ describe('OutboundVoucherService', () => {
     expect(f.tx.goodsIssueNote.create.mock.calls[0][0].data).toMatchObject({
       status: 'DRAFT',
       createdById: actor.id,
+      // Số phiếu do server sinh, không do client khai báo.
+      issueNumber: 'PX2026000001',
+      version: 1,
     });
     expect(f.inventory.postOutbound).not.toHaveBeenCalled();
   });

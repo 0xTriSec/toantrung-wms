@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UserRoleModule } from './modules/user-role/user-role.module';
 import { MaterialCatalogModule } from './modules/material-catalog/material-catalog.module';
 import { SupplierModule } from './modules/supplier/supplier.module';
+import { WarehouseModule } from './modules/warehouse/warehouse.module';
 import { ProjectSiteModule } from './modules/project-site/project-site.module';
 import { InventoryJournalModule } from './modules/inventory-journal/inventory-journal.module';
 import { StockCardModule } from './modules/stock-card/stock-card.module';
@@ -70,6 +71,7 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     UserRoleModule,
     MaterialCatalogModule,
     SupplierModule,
+    WarehouseModule,
     ProjectSiteModule,
     inventoryQueryModule,
     StockCardModule.register(inventoryQueryModule),
