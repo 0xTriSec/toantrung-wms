@@ -492,7 +492,7 @@ export default function InboundVoucherListPage() {
   // ==========================================
 
   return (
-    <section>
+    <section className="inbound-page">
       {contextHolder}
 
       {/* Input chọn file ẩn.
@@ -527,6 +527,7 @@ export default function InboundVoucherListPage() {
       >
         {/* Tiêu đề */}
         <div
+          className="page-head-main"
           style={{
             minWidth: 0,
             flex: 1,
@@ -542,7 +543,7 @@ export default function InboundVoucherListPage() {
           </h1>
 
           <p
-            className="page-subtitle"
+            className="page-subtitle inbound-subtitle"
             style={{
               marginBottom: 0,
               marginTop: 6,
@@ -555,6 +556,7 @@ export default function InboundVoucherListPage() {
 
         {/* Nhóm nút thao tác */}
         <Flex
+          className="inbound-actions"
           align="center"
           gap={10}
           wrap={isMobile ? 'wrap' : 'nowrap'}
@@ -569,17 +571,10 @@ export default function InboundVoucherListPage() {
             {permissions.canCreate && (
               <Button
                 type="primary"
+                className="inbound-btn inbound-btn-primary"
                 icon={<PlusOutlined />}
                 onClick={() => navigate(createPath)}
                 style={{
-                  height: 40,
-                  borderRadius: 8,
-                  paddingInline: 18,
-                  backgroundColor: '#06458e',
-                  borderColor: '#06458e',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  boxShadow: '0 2px 5px rgba(6,69,142,0.12)',
                   flex: isMobile ? '1 1 150px' : undefined,
                 }}
               >
@@ -590,6 +585,7 @@ export default function InboundVoucherListPage() {
             {/* Import Excel - Chỉ Kế toán kho */}
             {permissions.canImport && (
               <Button
+                className="inbound-btn inbound-btn-excel"
                 icon={
                   <FileExcelOutlined
                     style={{
@@ -600,15 +596,6 @@ export default function InboundVoucherListPage() {
                 }
                 onClick={handleOpenFilePicker}
                 style={{
-                  height: 40,
-                  borderRadius: 8,
-                  paddingInline: 18,
-                  backgroundColor: '#fff',
-                  borderColor: '#d5dee9',
-                  color: '#34465c',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  boxShadow: '0 1px 3px rgba(15,23,42,0.04)',
                   flex: isMobile ? '1 1 130px' : undefined,
                 }}
               >

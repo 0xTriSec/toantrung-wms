@@ -98,7 +98,7 @@ describe('Bộ lọc bảng kê phiếu nhập kho', () => {
   it('mọi ô lọc dùng chung chiều cao để thẳng hàng', () => {
     render(<ReceiptFilters value={emptyFilters} onChange={() => {}} />);
 
-    const search = screen.getByRole('searchbox', {
+    const search = screen.getByRole('textbox', {
       name: 'Tìm kiếm phiếu nhập kho',
     });
 

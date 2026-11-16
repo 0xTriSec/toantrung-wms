@@ -40,41 +40,41 @@ export default function ReceiptTable({
       title: 'SỐ CT',
       dataIndex: 'documentNumber',
       key: 'documentNumber',
-      width: 108,
+      width: 112,
       ellipsis: true,
     },
     {
       title: 'NGÀY CT',
       dataIndex: 'documentDate',
       key: 'documentDate',
-      width: 96,
+      width: 102,
     },
     {
       title: 'ĐỐI TƯỢNG NHẬP',
       dataIndex: 'inboundParty',
       key: 'inboundParty',
-      width: 168,
+      width: 172,
       ellipsis: true,
     },
     {
       title: 'MÃ VT',
       dataIndex: 'materialCode',
       key: 'materialCode',
-      width: 138,
+      width: 112,
       ellipsis: true,
     },
     {
       title: 'TÊN VẬT TƯ',
       dataIndex: 'materialName',
       key: 'materialName',
-      width: 180,
+      width: 152,
       ellipsis: true,
     },
     {
       title: 'MÃ LÔ',
       dataIndex: 'lotCode',
       key: 'lotCode',
-      width: 168,
+      width: 142,
       ellipsis: true,
       render: (value: string | undefined, record) =>
         value || (record.status === 'draft' ? 'Chưa sinh mã lô' : '—'),
@@ -82,8 +82,9 @@ export default function ReceiptTable({
     {
       title: 'SỐ LƯỢNG',
       key: 'quantity',
-      width: 92,
+      width: 118,
       align: 'right',
+      ellipsis: true,
       render: (_, record) =>
         `${record.quantity} ${record.unit}`,
     },
@@ -91,19 +92,20 @@ export default function ReceiptTable({
       title: 'KHO',
       dataIndex: 'warehouseCode',
       key: 'warehouseCode',
-      width: 68,
+      width: 152,
+      ellipsis: true,
     },
     {
       title: 'LOẠI NHẬP',
       dataIndex: 'receiptType',
       key: 'receiptType',
-      width: 108,
+      width: 132,
       ellipsis: true,
     },
     {
       title: 'NGƯỜI XÁC NHẬN',
       key: 'confirmedBy',
-      width: 128,
+      width: 184,
       ellipsis: true,
       render: (_, record) =>
         record.confirmedBy ?? 'Chưa xác nhận',
@@ -112,7 +114,7 @@ export default function ReceiptTable({
       title: 'TRẠNG THÁI',
       dataIndex: 'status',
       key: 'status',
-      width: 116,
+      width: 128,
       render: (status: GoodsReceipt['status']) => (
         <ReceiptStatusTag status={status} />
       ),
@@ -120,7 +122,7 @@ export default function ReceiptTable({
     {
       title: 'THAO TÁC',
       key: 'actions',
-      width: 220,
+      width: 208,
       fixed: 'right',
       render: (_, record: GoodsReceipt) => {
         const receiptId = record.receiptId;
@@ -213,15 +215,30 @@ export default function ReceiptTable({
       }}
     >
       <style>{`
+        .receipt-table-compact .ant-table { background: transparent; }
         .receipt-table-compact .ant-table-thead > tr > th {
-          font-size: 12px !important;
+          font-size: 12.5px !important;
           font-weight: 700 !important;
-          padding: 8px !important;
+          letter-spacing: .2px;
+          color: #2c4a63 !important;
+          background: linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%) !important;
+          padding: 10px 12px !important;
           white-space: nowrap;
+          border-bottom: 1px solid #dde8f1 !important;
+        }
+        .receipt-table-compact .ant-table-thead > tr > th:not(:last-child) {
+          border-right: 1px solid #e8eef4 !important;
         }
         .receipt-table-compact .ant-table-tbody > tr > td {
-          font-size: 13px !important;
-          padding: 8px !important;
+          font-size: 13.5px !important;
+          padding: 10px 12px !important;
+          color: #33475b;
+          border-bottom: 1px solid #eef3f7 !important;
+          vertical-align: middle;
+          overflow-wrap: anywhere;
+        }
+        .receipt-table-compact .ant-table-tbody > tr:hover > td {
+          background: #f2f8fe !important;
         }
         .receipt-table-compact .ant-table-tbody > tr > td:first-child {
           font-weight: 700;
@@ -241,7 +258,7 @@ export default function ReceiptTable({
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1588 }}
+        scroll={{ x: 1740 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,

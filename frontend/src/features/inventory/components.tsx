@@ -10,13 +10,13 @@ export function PageHeader({
   action,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   breadcrumb?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="page-head">
-      <div>
+      <div className="page-head-main">
         {breadcrumb && <div className="breadcrumb">{breadcrumb}</div>}
         <h1 className="page-title">{title}</h1>
         {description && <div className="page-subtitle">{description}</div>}

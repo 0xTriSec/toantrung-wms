@@ -210,12 +210,12 @@ export default function UserListPage() {
           },
           {
             title: 'Thao tác',
-            width: 290,
+            width: 390,
             fixed: 'right',
             render: (_: unknown, r: UserRow) => {
               const isSelf = me?.id === r.id;
               return (
-                <Space wrap size={4} className="al-user-actions">
+                <Space wrap={false} size={8} className="al-user-actions">
                   <Button
                     size="middle"
                     onClick={() => {

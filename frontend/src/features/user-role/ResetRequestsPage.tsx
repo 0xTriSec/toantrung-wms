@@ -61,16 +61,16 @@ export default function ResetRequestsPage() {
   };
 
   return (
-    <div style={{ padding: 24 }}>
+    <div className="reset-requests-page" style={{ padding: 24 }}>
       <h2>Yêu cầu cấp lại mật khẩu (Kế toán tổng hợp duyệt)</h2>
-      <Table rowKey="id" loading={loading} dataSource={data} columns={[
-        { title: 'Tên đăng nhập', dataIndex: 'username' },
-        { title: 'Trạng thái', dataIndex: 'status', render: (s: string) => <Tag>{s}</Tag> },
-        { title: 'Thời gian gửi', dataIndex: 'requestedAt', render: (v: string) => new Date(v).toLocaleString('vi-VN') },
-        { title: 'Thao tác', render: (_: unknown, r: ResetRow) => (
-          <Space>
-            <Button type="primary" size="small" onClick={() => approve(r.id)}>Duyệt + cấp mật khẩu tạm</Button>
-            <Button size="small" danger onClick={() => { setRejectRow(r); rejectForm.resetFields(); }}>Từ chối</Button>
+      <Table rowKey="id" loading={loading} dataSource={data} className="al-table reset-requests-table" size="middle" pagination={{ pageSize: 8, showSizeChanger: false }} locale={{ emptyText: 'Không có yêu cầu nào đang chờ duyệt' }} columns={[
+        { title: 'Tên đăng nhập', dataIndex: 'username', width: 200 },
+        { title: 'Trạng thái', dataIndex: 'status', width: 160, render: (s: string) => <Tag>{s}</Tag> },
+        { title: 'Thời gian gửi', dataIndex: 'requestedAt', width: 220, render: (v: string) => new Date(v).toLocaleString('vi-VN') },
+        { title: 'Thao tác', width: 360, render: (_: unknown, r: ResetRow) => (
+          <Space wrap={false} size={8} className="al-user-actions">
+            <Button type="primary" size="middle" onClick={() => approve(r.id)}>Duyệt + cấp mật khẩu tạm</Button>
+            <Button size="middle" danger onClick={() => { setRejectRow(r); rejectForm.resetFields(); }}>Từ chối</Button>
           </Space>
         ) },
       ]} />

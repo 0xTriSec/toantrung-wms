@@ -46,8 +46,8 @@ describe('stocktake access theo 2 vai trò', () => {
   });
 });
 
-describe('stocktake dual-mode live/offline', () => {
-  it('503 backend chưa sẵn sàng -> rơi về demo offline, không ngụy trang tồn = 0', () => {
+describe('stocktake live backend', () => {
+  it('503 backend chưa sẵn sàng -> báo lỗi thật, không dùng số giả', () => {
     const parsed = stocktakeErrorMessage({ response: { status: 503, data: {} } });
     expect(parsed.status).toBe(503);
     expect(parsed.message).toMatch(/chưa sẵn sàng/);

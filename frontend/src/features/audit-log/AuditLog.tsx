@@ -4,7 +4,6 @@ import { useLocation } from "react-router-dom";
 
 import {
   FilterOutlined,
-  PlusOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 
@@ -160,16 +159,6 @@ function PermissionMatrix({ data }: AuditPageProps) {
       <PageHeader
         title="Người dùng & phân quyền"
         description="Ba vai trò cố định phục vụ vận hành và kiểm soát kho"
-        action={
-          <Button
-            className="al-primary-button"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setActiveTab("users")}
-          >
-            Quản lý người dùng
-          </Button>
-        }
       />
 
       <Tabs

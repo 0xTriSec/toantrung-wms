@@ -76,12 +76,24 @@
 }
 .ai-send:disabled { opacity: .55; cursor: default; box-shadow: none; }
 .ai-drawer {
-  position: fixed; top: 54px; right: 12px; bottom: 12px; z-index: 40;
-  width: min(430px, calc(100vw - 24px)); padding: 14px; overflow-y: auto;
-  border: 1px solid var(--border); background: transparent; border: 0;
+  position: fixed; top: 66px; right: 12px; bottom: 12px; z-index: 60;
+  width: min(430px, calc(100vw - 24px)); padding: 14px; overflow-y: auto; display: block;
+  border: 1px solid var(--border); border-radius: 20px; background: #fff;
+  box-shadow: -8px 20px 48px rgb(10 40 68 / 18%);
 }
-.ai-drawer .ai-panel-modern { height: 100%; box-shadow: -8px 20px 48px rgb(10 40 68 / 18%); }
-.ai-toggle { min-height: 34px; border-radius: 999px !important; }
+.ai-drawer .ai-panel-modern { width: 100%; min-height: 100%; border: 0; border-radius: 12px; box-shadow: none; overflow: visible; }
+.ai-drawer .ai-messages { min-height: 120px; }
+.ai-toggle { min-height: 34px; border-radius: 999px !important; position: relative; overflow: hidden; isolation: isolate; }
+/* Nút Mela AI beta: Liquid Glass pastel, mượt, chỉ đổi ngoại hình, giữ nguyên logic mở panel */
+.top-actions .btn.ai-toggle { border: 1px solid rgb(255 255 255 / 80%) !important; background: linear-gradient(180deg, rgb(255 255 255 / 65%) 0%, rgb(255 255 255 / 0%) 45%), linear-gradient(135deg, #9fdcff 0%, #b3c2ff 38%, #f3b8ff 68%, #9fdcff 100%) !important; background-size: 100% 100%, 220% 220% !important; color: #12365e !important; font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: .15px !important; text-shadow: 0 1px 0 rgb(255 255 255 / 75%) !important; box-shadow: 0 3px 14px rgb(56 130 246 / 28%), inset 0 1px 0 #fff !important; backdrop-filter: blur(12px) saturate(1.6); -webkit-backdrop-filter: blur(12px) saturate(1.6); transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .3s ease, filter .3s ease, background-position .6s ease !important; animation: ai-glass-flow 9s ease-in-out infinite; }
+.top-actions .btn.ai-toggle::before { position: absolute; left: 10%; right: 10%; top: 0; height: 52%; border-radius: 999px; background: linear-gradient(180deg, rgb(255 255 255 / 60%), rgb(255 255 255 / 0%)); pointer-events: none; content: ""; z-index: 1; }
+.top-actions .btn.ai-toggle::after { position: absolute; top: -60%; bottom: -60%; left: -25%; width: 45%; transform: rotate(18deg); background: linear-gradient(90deg, rgb(255 255 255 / 0%), rgb(255 255 255 / 45%), rgb(255 255 255 / 0%)); pointer-events: none; content: ""; z-index: 1; opacity: 0; transition: opacity .3s ease, left .6s cubic-bezier(.22,1,.36,1); }
+.top-actions .btn.ai-toggle:hover { transform: translateY(-1px); background-position: 0 0, 100% 50% !important; box-shadow: 0 5px 18px rgb(56 130 246 / 34%), inset 0 1px 0 #fff !important; filter: brightness(1.05) saturate(1.05); }
+.top-actions .btn.ai-toggle:hover::after { opacity: 1; left: 110%; }
+.top-actions .btn.ai-toggle:active { transform: translateY(0) scale(.98); filter: brightness(.98); box-shadow: 0 1px 6px rgb(76 110 180 / 12%), inset 0 1px 2px rgb(33 73 109 / 10%) !important; animation-play-state: paused; }
+.top-actions .btn.ai-toggle:focus-visible { outline: 2px solid #a5c8f0; outline-offset: 2px; }
+@keyframes ai-glass-flow { 0%, 100% { background-position: 0 0, 0% 40%; } 50% { background-position: 0 0, 100% 60%; } }
+@media (prefers-reduced-motion: reduce) { .top-actions .btn.ai-toggle { animation: none; } .top-actions .btn.ai-toggle::after { display: none; } }
 .ai-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; border-radius: 16px; }
 .ai-card h3 { margin: 0; font-size: 17px; }
 .ai-settings-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
@@ -103,3 +115,25 @@
 .ai-switch.is-on { background: linear-gradient(135deg, var(--primary), #0b9bd8); border-color: var(--primary); }
 .ai-switch.is-on .ai-knob { left: 23px; }
 .ai-settings-page { display: flex; flex-direction: column; gap: 12px; }
+
+/* ============================================================
+   LIQUID GLASS SYNC — AI settings (chỉ giao diện, giữ logic)
+   Đồng bộ cỡ chữ với Audit log: h1 21px / sub 12.5px / body 13.5px
+   ============================================================ */
+.ai-settings-page .page-head { margin-bottom:12px; align-items:center; }
+.ai-settings-page .page-head > div:first-child { position:relative; min-width:0; max-width:100%; width:fit-content; display:inline-flex; flex-direction:column; gap:3px; padding:10px 20px 11px; border-radius:16px; overflow:hidden; border:1px solid rgb(255 255 255 / 70%); background:linear-gradient(135deg, rgb(255 255 255 / 85%) 0%, rgb(240 249 255 / 75%) 55%, rgb(224 242 254 / 60%) 100%); box-shadow:0 1px 8px rgb(2 132 199 / 8%), inset 0 1px 0 rgb(255 255 255 / 90%); backdrop-filter:blur(12px) saturate(1.25); -webkit-backdrop-filter:blur(12px) saturate(1.25); }
+.ai-settings-page .page-head > div:first-child::before { position:absolute; left:14%; right:14%; top:0; height:48%; border-radius:0 0 16px 16px; background:linear-gradient(180deg, rgb(255 255 255 / 45%), rgb(255 255 255 / 0%)); pointer-events:none; content:""; }
+.ai-settings-page .breadcrumb { position:relative; z-index:1; font-size:12px !important; color:#6b8499 !important; margin-bottom:2px !important; }
+.ai-settings-page .page-title { position:relative; z-index:1; font-size:21px !important; line-height:28px !important; letter-spacing:-.3px !important; color:#1d3f5e !important; font-weight:700 !important; }
+.ai-settings-page .page-subtitle { position:relative; z-index:1; font-size:12.5px !important; line-height:19px !important; color:#6b8499 !important; font-weight:400 !important; margin:0 !important; }
+.ai-settings-page .ai-card { position:relative; overflow:hidden; border:1px solid rgb(255 255 255 / 60%) !important; outline:1px solid #e2ecf4; border-radius:14px !important; background:linear-gradient(180deg, rgb(255 255 255 / 96%), rgb(255 255 255 / 92%)) !important; box-shadow:0 1px 6px rgb(15 60 107 / 5%), 0 8px 28px rgb(15 60 107 / 6%) !important; backdrop-filter:blur(10px) saturate(1.15); -webkit-backdrop-filter:blur(10px) saturate(1.15); padding:18px 20px !important; gap:13px !important; }
+.ai-settings-page .ai-card h3 { font-size:16px !important; font-weight:700 !important; color:#1d3f5e !important; letter-spacing:-.15px; }
+.ai-settings-page .ai-disclaimer { font-size:12.5px !important; color:#6b8499 !important; }
+.ai-settings-page .ai-settings-row { font-size:13.5px !important; font-weight:500 !important; color:#33475b !important; }
+.ai-settings-page .ai-switch-row { background:linear-gradient(135deg, rgb(255 255 255 / 88%), rgb(240 249 255 / 72%)) !important; border:1px solid #dbe6f1 !important; border-radius:12px !important; box-shadow:inset 0 1px 0 #fff, 0 1px 4px rgb(15 60 107 / 6%) !important; backdrop-filter:blur(8px) saturate(1.2); -webkit-backdrop-filter:blur(8px) saturate(1.2); }
+.ai-settings-page .ai-switch-text b { font-size:14px !important; font-weight:700 !important; color:#243d55 !important; }
+.ai-settings-page .ai-switch-text small { font-size:12.5px !important; color:#6b8499 !important; }
+.ai-settings-page .ai-reindex-hint { font-size:12.5px !important; line-height:18px !important; }
+.ai-settings-page .ai-notice { font-size:13px !important; border-radius:12px !important; }
+.ai-settings-page .ai-card .btn { font-size:13.5px !important; font-weight:600 !important; min-height:40px; border-radius:10px !important; transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .3s ease !important; }
+.ai-settings-page .ai-card .btn:hover { transform:translateY(-1px); }

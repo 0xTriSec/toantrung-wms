@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 
 import {
   ArrowRightOutlined,
-  BoxPlotOutlined,
-  ClockCircleOutlined,
-  HistoryOutlined,
-  AppstoreOutlined,
+  CloudSyncOutlined,
+  CrownOutlined,
+  DatabaseOutlined,
+  FieldTimeOutlined,
+  FireOutlined,
+  InboxOutlined,
   RightOutlined,
-  WarningOutlined,
+  SafetyOutlined,
 } from "@ant-design/icons";
 
 import {
@@ -54,8 +56,8 @@ import "./Dashboard.css";
 
 const { RangePicker } = DatePicker;
 
-const DEFAULT_START = dayjs("2026-09-01");
-const DEFAULT_END = dayjs("2026-09-30");
+const DEFAULT_END = dayjs();
+const DEFAULT_START = dayjs().startOf("month");
 
 type DateRange = [Dayjs, Dayjs];
 
@@ -75,7 +77,7 @@ function DashboardKpis({ stats }: { stats: DashboardStats }) {
       title: "Mã vật tư còn tồn",
       value: stats.materialCount,
       description: "KCTY và KHOTP",
-      icon: <BoxPlotOutlined />,
+      icon: <DatabaseOutlined />,
       color: "blue",
     },
     {
@@ -83,7 +85,7 @@ function DashboardKpis({ stats }: { stats: DashboardStats }) {
       title: "Dòng lệch kiểm kê gần nhất",
       value: stats.discrepancyCount,
       description: `${stats.unexplainedCount} dòng chưa giải trình`,
-      icon: <WarningOutlined />,
+      icon: <FireOutlined />,
       color: "orange",
     },
     {
@@ -91,7 +93,7 @@ function DashboardKpis({ stats }: { stats: DashboardStats }) {
       title: "Tồn vật tư thu hồi",
       value: stats.recoveredStock,
       description: `Kho THUHOI · ${stats.recoveredMaterialCount} mã`,
-      icon: <HistoryOutlined />,
+      icon: <InboxOutlined />,
       color: "green",
     },
     {
@@ -99,7 +101,7 @@ function DashboardKpis({ stats }: { stats: DashboardStats }) {
       title: "Tồn thành phẩm",
       value: stats.finishedStock,
       description: `Kho KHOTP · ${stats.finishedMaterialCount} mã`,
-      icon: <AppstoreOutlined />,
+      icon: <CrownOutlined />,
       color: "teal",
     },
   ];
@@ -208,14 +210,14 @@ function MovementChart({
               />
 
               <YAxis
-                domain={[0, 80]}
-                ticks={[0, 20, 40, 60, 80]}
+                domain={[0, "auto"]}
                 tickLine={false}
                 axisLine={false}
                 tick={{
                   fill: "#667889",
                   fontSize: 12,
                 }}
+                allowDecimals={false}
               />
 
               <Tooltip
@@ -311,11 +313,11 @@ function PendingTasks({
                 className={`dashboard-pending-icon ${task.type}`}
               >
                 {task.type === "warning" ? (
-                  <ClockCircleOutlined />
+                  <FieldTimeOutlined />
                 ) : task.type === "danger" ? (
-                  <WarningOutlined />
+                  <SafetyOutlined />
                 ) : (
-                  <HistoryOutlined />
+                  <CloudSyncOutlined />
                 )}
               </div>
 
@@ -345,13 +347,19 @@ function RecentTransactions({
       title: "MÃ PHIẾU",
       dataIndex: "id",
       key: "id",
-      width: 140,
+      width: 170,
+      ellipsis: true,
+      render: (value: string) => (
+        <span className="dashboard-doc-number" title={value}>
+          {value}
+        </span>
+      ),
     },
     {
       title: "LOẠI",
       dataIndex: "type",
       key: "type",
-      width: 105,
+      width: 110,
       render: (type: Transaction["type"]) => (
         <span
           className={
@@ -368,7 +376,7 @@ function RecentTransactions({
       title: "THỜI GIAN",
       dataIndex: "date",
       key: "date",
-      width: 185,
+      width: 130,
     },
     {
       title: "NỘI DUNG",
@@ -380,7 +388,7 @@ function RecentTransactions({
       title: "NGƯỜI LẬP",
       dataIndex: "createdBy",
       key: "createdBy",
-      width: 130,
+      width: 120,
     },
     {
       title: "TRẠNG THÁI",
@@ -487,9 +495,13 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="dashboard-page">
+    <div className="dashboard-page dashboard-liquid">
       <div className="dashboard-page-header">
         <div className="dashboard-heading">
+          <div className="dashboard-live-badge">
+            <span className="dashboard-live-dot" />
+            <span>Số liệu trực tiếp từ Backend · tự động cập nhật khi nhập / xử lý chứng từ</span>
+          </div>
           <h1>Tổng quan kho</h1>
           <p>
             Theo dõi số lượng thực tế trên WMS và đối chiếu độc lập

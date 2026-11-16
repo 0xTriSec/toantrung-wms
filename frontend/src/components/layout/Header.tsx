@@ -67,63 +67,65 @@ export default function Header() {
   };
 
   return (
-    <header className="topbar topbar--no-brand">
-      <div className="top-actions">
-        <div className="header-search">
-          <AppIcon name="search" size={16} />
-          <input aria-label="Tìm kiếm" placeholder="Tìm vật tư, chứng từ, mã lô..." />
-          <kbd>Ctrl K</kbd>
-        </div>
-        {canUseAi && aiReady && (
-          <button
-            type="button"
-            className="btn btn-primary ai-toggle"
-            aria-label="Mela AI beta"
-            onClick={() => setAiOpen((v) => !v)}
-          >
-            Mela AI beta
-          </button>
-        )}
-        <NotificationBell canManageUser={canManageUser} username={user?.username} />
-        <div className="user-menu-wrap" ref={wrapRef}>
-          <button
-            type="button"
-            className="user-summary"
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-label="Tài khoản người dùng"
-            onClick={() => setOpen((v) => !v)}
-          >
-            <span aria-hidden="true">{getInitials(user?.fullName)}</span>
-            <div><b>{user?.fullName ?? 'Chưa đăng nhập'}</b><small>{user ? roleLabel(user.role) : 'Vui lòng đăng nhập'}</small></div>
-            <span aria-hidden="true">⌄</span>
-          </button>
-          {open && (
-            <div className="user-dropdown" role="menu" aria-label="Menu tài khoản">
-              <div className="user-dropdown-head">
-                <b>{user?.fullName ?? 'Chưa đăng nhập'}</b>
-                {user && <small>@{user.username} · {roleLabel(user.role)}</small>}
-              </div>
-              {canManageUser && (
-                <Link role="menuitem" to={ROUTES.userPermissions} onClick={() => setOpen(false)}>
-                  Người dùng &amp; phân quyền
-                </Link>
-              )}
-              <Link role="menuitem" to={ROUTES.changePassword} onClick={() => setOpen(false)}>
-                Đổi mật khẩu
-              </Link>
-              <button type="button" role="menuitem" className="danger" onClick={() => void onLogout()}>
-                Đăng xuất
-              </button>
-            </div>
+    <>
+      <header className="topbar topbar--no-brand">
+        <div className="top-actions">
+          <div className="header-search">
+            <AppIcon name="search" size={16} />
+            <input aria-label="Tìm kiếm" placeholder="Tìm vật tư, chứng từ, mã lô..." />
+            <kbd>Ctrl K</kbd>
+          </div>
+          {canUseAi && aiReady && (
+            <button
+              type="button"
+              className="btn btn-primary ai-toggle"
+              aria-label="Mela AI beta"
+              onClick={() => setAiOpen((v) => !v)}
+            >
+              Mela AI beta
+            </button>
           )}
+          <NotificationBell canManageUser={canManageUser} username={user?.username} />
+          <div className="user-menu-wrap" ref={wrapRef}>
+            <button
+              type="button"
+              className="user-summary"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              aria-label="Tài khoản người dùng"
+              onClick={() => setOpen((v) => !v)}
+            >
+              <span aria-hidden="true">{getInitials(user?.fullName)}</span>
+              <div><b>{user?.fullName ?? 'Chưa đăng nhập'}</b><small>{user ? roleLabel(user.role) : 'Vui lòng đăng nhập'}</small></div>
+              <span aria-hidden="true">⌄</span>
+            </button>
+            {open && (
+              <div className="user-dropdown" role="menu" aria-label="Menu tài khoản">
+                <div className="user-dropdown-head">
+                  <b>{user?.fullName ?? 'Chưa đăng nhập'}</b>
+                  {user && <small>@{user.username} · {roleLabel(user.role)}</small>}
+                </div>
+                {canManageUser && (
+                  <Link role="menuitem" to={ROUTES.userPermissions} onClick={() => setOpen(false)}>
+                    Người dùng &amp; phân quyền
+                  </Link>
+                )}
+                <Link role="menuitem" to={ROUTES.changePassword} onClick={() => setOpen(false)}>
+                  Đổi mật khẩu
+                </Link>
+                <button type="button" role="menuitem" className="danger" onClick={() => void onLogout()}>
+                  Đăng xuất
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
       {aiOpen && canUseAi && aiReady && (
         <div className="ai-drawer" role="dialog" aria-label="Mela AI beta">
           <AiAssistantPanel onClose={() => setAiOpen(false)} />
         </div>
       )}
-    </header>
+    </>
   );
 }
