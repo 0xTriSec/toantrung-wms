@@ -83,8 +83,21 @@ Trả lời: đồng ý (A).
 trong cùng một phiếu. Đây là tách posting kỹ thuật, không đổi nghiệp vụ.
 Không có mã kho thì 127 phiếu lỗi `409 INVENTORY_SOURCE_ALREADY_POSTED`.
 
+## Kết quả apply thử đợt 1 (DB toantrung_wms_import_test, cutoff 2026-10-31)
+
+- Lần 1: 225 phiếu thử, 193 ghi mới, 0 replay, 32 lỗi, 200 dòng ghi.
+- Seed P1.4 lần 1: 285 NCC mới, 494 công trình mới.
+- Lần 2: 1 ghi mới, 192 replay, 32 lỗi, 4 dòng ghi — idempotent đạt
+  (lần 2 gần như không ghi thêm, seed dùng lại 285 NCC + 494 công trình).
+- 32 lỗi đều `INSUFFICIENT_STOCK` — đúng quy tắc không xuất âm, do tồn đầu
+  thiếu vì 729 mã chưa map (UNMATCHED 6130, CONTRACT 331, HELD 3).
+- Rollback all: xóa đúng 200 movement, tính lại 18 dòng tồn, tổng tồn về
+  0.000, không còn tồn âm. NCC và công trình giữ lại làm dữ liệu chủ.
+- Verify đối chiếu kiểm kho: hệ thống thiếu 170/170 dòng — đúng kỳ vọng
+  vì mapping đợt 1 quá ít, không phải lỗi code.
+
 ## Việc tiếp theo (Dev)
 
-1. Dry-run với mapping hiện tại + cutoff 2026-10-31.
-2. Apply thử trên DB `_test`, verify, rollback kiểm chứng, đối chiếu lại.
-3. Báo cáo số liệu đợt 1 (ghi được / loại có lý do) để BA bổ sung mapping theo đợt.
+1. Đã xong dry-run + apply thử + rollback kiểm chứng đợt 1.
+2. BA bổ sung mapping theo đợt, Dev chạy lại apply trên DB `_test`.
+3. Chạy lại E2E đủ ghi + đối chiếu 3 chiều khi có mapping đợt 2.
