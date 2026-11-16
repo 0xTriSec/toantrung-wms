@@ -1,6 +1,6 @@
-import { getMaterials } from './materialAdapter';
+import { fetchMaterialOptions } from './materialAdapter';
 import { QUALITY_OPTIONS } from '../quality-inspection/qualityInspection';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Button,
@@ -22,6 +22,7 @@ interface MaterialOption {
   name: string;
   unit: string;
   category?: string;
+  isActive?: boolean;
 }
 
 
@@ -45,9 +46,25 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
     | undefined;
   const materials = watchedMaterials ?? [];
 
+  const [catalogMaterials, setCatalogMaterials] = useState<MaterialOption[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchMaterialOptions()
+      .then((rows) => {
+        if (!cancelled) setCatalogMaterials(rows);
+      })
+      .catch(() => {
+        // Danh mục lỗi không chặn nhập phiếu: dòng đã nhập vẫn hiển thị được.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const materialOptions = useMemo(() => {
     const materialMap = new Map<string, MaterialOption>();
-    getMaterials().filter(item => item.isActive).forEach((item) => materialMap.set(item.code, item));
+    catalogMaterials.filter((item) => item.isActive).forEach((item) => materialMap.set(item.code, item));
     materials.forEach((item) => {
       const code = item?.materialCode?.trim();
       if (!code) return;
@@ -56,10 +73,12 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
         code,
         name: item.materialName || existing?.name || '',
         unit: item.unit || existing?.unit || '',
+        category: existing?.category ?? '',
+        isActive: existing?.isActive ?? true,
       });
     });
     return Array.from(materialMap.values());
-  }, [materials]);
+  }, [catalogMaterials, materials]);
 
   const selectOptions = useMemo(
     () => materialOptions.map((item) => ({ value: item.code, label: item.code })),
