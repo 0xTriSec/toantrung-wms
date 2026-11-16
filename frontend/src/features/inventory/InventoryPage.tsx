@@ -41,8 +41,8 @@ const viewMeta: Record<InventoryView, {
     title: 'Tồn kho theo mã lô',
     description: 'Theo dõi số lượng nhập, xuất và thực kiểm của từng mã lô',
     sourceCode: 'LÔ',
-    sourceName: 'Dữ liệu mã lô chưa sẵn sàng',
-    sourceDescription: 'Bảng kê nhập có cột Mã lô nhưng chưa có dòng nào được nhập; bảng kê xuất không có trường Mã lô',
+    sourceName: 'Chưa quản lý lô',
+    sourceDescription: 'Giai đoạn hiện tại chưa quản lý lô theo nghiệp vụ kho',
     placeholder: 'Tìm mã vật tư, tên hoặc mã lô...',
     headers: ['Mã lô', 'Mã vật tư', 'Tên vật tư', 'ĐVT', 'Kho', 'SL nhập', 'SL xuất', 'Tồn cuối', 'Thực kiểm', 'Đối chiếu'],
   },
@@ -209,7 +209,7 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
         <DataTable
           headers={meta.headers}
           rows={rows}
-          emptyMessage={view === 'lots' ? 'File nguồn chưa có dữ liệu mã lô để hiển thị.' : 'Không có dữ liệu phù hợp.'}
+          emptyMessage={view === 'lots' ? 'Chưa quản lý lô.' : 'Không có dữ liệu phù hợp.'}
         />
         <Pagination count={records.length} />
       </section>
