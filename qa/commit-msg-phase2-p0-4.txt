@@ -1,0 +1,25 @@
+feat(stock-report): show the real stock report and stock card
+
+The stock report screen rendered a static demo dataset and the stock card
+screen labelled its rows as mock data. The numbers on those screens did not
+come from the ledger, which makes them useless for any stock decision.
+
+Changes:
+- Add stockReportApi.ts as the client for the stock report and the stock
+  card. It reads GET /stock-reports and GET /stock-cards/:materialCode,
+  and it pages through the results because the backend limits a page to 100
+  rows.
+- Add StockReportPage as the screen bound to that client. It filters by
+  date, warehouse, material, lot, and stock type, and it keeps the three
+  stock groups separated: materials, tools, and recovered goods.
+- Rewrite the stock card screen on the same client. It shows the opening
+  balance, the inbound and outbound quantities, the closing balance, and
+  the movement rows for the selected material.
+- Point the reports route to the new screen.
+
+The report and the card now read the same posted movements as the journal,
+so the closing balance on the screen is the balance in the database.
+
+Verification:
+- The frontend unit test suite passes (24 files, 137 tests).
+- The frontend build passes.

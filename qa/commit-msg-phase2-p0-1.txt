@@ -1,0 +1,33 @@
+feat(outbound-voucher): support editing and cancelling draft issue notes
+
+The outbound voucher screen had no server-side path to change a draft note,
+so a wrong issue number or a wrong warehouse could only be fixed by creating
+a second document. This adds the missing backend operations and the storage
+needed to keep them safe.
+
+Endpoints:
+- Add PUT /outbound-vouchers/:id to edit a note while it is still DRAFT.
+  The request carries the version last read by the client, so a note that was
+  edited or approved in the meantime is rejected instead of overwritten.
+- Add POST /outbound-vouchers/:id/cancel to cancel a note that has not been
+  posted to the ledger. The reason is mandatory and stored on the note.
+  A confirmed note is rejected with OUTBOUND_ALREADY_POSTED because it has
+  already changed the stock and must be corrected with an adjustment.
+- Reject both operations with OUTBOUND_CHANGED when the version does not
+  match, and keep the row locked for the whole transaction.
+
+Numbering:
+- Generate the issue number on the server from a PostgreSQL sequence instead
+  of leaving it unset. The number is PX + year + a six digit counter, for
+  example PX2026000001, and the sequence guarantees uniqueness when two
+  vouchers are created at the same time.
+
+Storage:
+- Add the version column to goods_issue_notes and bump it on every state
+  change, so the client always knows which revision it read.
+
+Verification:
+- The unit test suite passes (35 suites, 335 tests).
+- The end-to-end suite passes (55 checks), including the inbound and
+  outbound voucher lifecycles, the approval separation of duties, and the
+  insufficient stock rejection.

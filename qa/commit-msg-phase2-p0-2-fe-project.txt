@@ -1,0 +1,22 @@
+feat(project-site): manage project sites through the catalog API
+
+The project site screens kept their own copy of the project sites and the
+linked issue notes in localStorage, and the inbound voucher dropdowns read
+the same local files for suppliers, warehouses, and materials.
+
+Changes:
+- Rewrite the project site screen on the catalog API client. It creates,
+  edits, and deactivates a project site, and lists the issue notes linked
+  to each project site.
+- Load the supplier, warehouse, and material options of the inbound voucher
+  screens from the API instead of localStorage, so the pickers list the
+  records the backend actually holds.
+- Keep the inbound voucher usable when a catalog request fails. The picker
+  stays empty and the user can still type the value manually.
+- Remove the duplicated project screens, the localStorage layer, the local
+  issue note mock, and their tests. The list, detail, trace, and form modal
+  screens duplicated the single management screen.
+
+Verification:
+- The frontend unit test suite passes (24 files, 137 tests).
+- The frontend build passes.

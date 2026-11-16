@@ -1,0 +1,25 @@
+test(qa): add the end-to-end and three-way reconciliation suites
+
+The phase 1 audit ran against ad hoc commands, so the coverage could not be
+repeated by another reviewer. These two scripts make the run repeatable.
+
+Scripts:
+- Add e2e-connection.mjs. It logs in as each of the five roles, calls
+  every catalog and reporting endpoint, and records the status code, the
+  payload size, and the duration of every request. It then walks the
+  inbound voucher lifecycle, the outbound voucher lifecycle, the stock
+  shortage rejection, the stocktake lifecycle, the AI helper endpoints, and
+  the password reset requests. It asserts the error code of every
+  business rejection, so a wrong reason fails the run.
+- Add reconcile-3way.mjs. It compares the stock figures from three
+  independent sources: the original spreadsheets, the SQL ledger, and the
+  API responses. It resolves the legacy material codes with the same rules
+  as the import tool, so the comparison is against the codes the system
+  actually uses.
+
+Both scripts take the base URL and the account passwords from the
+environment, so no credential is stored in the repository.
+
+Housekeeping:
+- Ignore the import reports written under backend/qa, which the import
+  command produces when it is run from the backend directory.

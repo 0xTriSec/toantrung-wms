@@ -1,0 +1,22 @@
+feat(warehouse): add read-only warehouse catalog endpoints
+
+The outbound voucher DTO requires a warehouse UUID, but the backend had no
+endpoint that returned the warehouse list, so the frontend could not offer a
+valid choice and had to guess an identifier.
+
+Endpoints:
+- Add GET /warehouses with optional code or name search, warehouse type
+  filter, and pagination.
+- Add GET /warehouses/all for dropdowns that need the full list at once.
+- Return the identifier, the code, the name, and the warehouse type. The
+  identifier is required by the voucher DTOs, while the code is what the
+  stock report and the stock card use, so the same response joins both.
+
+Access:
+- The endpoints require an authenticated user only. Every role that creates
+  or approves a voucher needs to pick a warehouse, and the director does not
+  hold the catalog read permission. The warehouse list is a reference list
+  without prices or partner data, so it does not leak anything.
+
+The warehouse catalog is maintained by the seed and the migrations, so the
+module exposes no write endpoint.

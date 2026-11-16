@@ -1,0 +1,30 @@
+feat(outbound-voucher): drive the issue note screens from the real API
+
+The outbound voucher screens kept their own copy of the issue notes in
+localStorage and built a separate list of stock movements from them. A note
+created in the interface never reached the backend and never reduced the
+stock, so the interface and the ledger disagreed.
+
+Changes:
+- Add outboundVoucherApi.ts as the single source of truth for the issue
+  note lifecycle: list, detail, create, edit, cancel, approve, and confirm,
+  plus the recipient and project site lookups.
+- Rewrite the management, create, and list screens on top of that client.
+  The screens now show the notes returned by the backend, reload after
+  every write, and report the backend error code and message to the user.
+- Add the edit and cancel actions for a draft note. Both send the version
+  that was read, so a note changed by someone else is rejected with a
+  reload prompt instead of being overwritten.
+- Load the warehouse, recipient, and project site options from the
+  catalog API. The backend limits a page to 100 rows, so the client
+  paginates until the whole list is collected.
+- Reduce the domain helpers to input validation only. Building stock
+  movements on the client is gone, because the backend posts the movements
+  when the note is confirmed.
+- Remove the return note screen. It duplicated the return workflow that
+  the issue note cancel and the adjustment flow already cover, and it
+  wrote its own local movements.
+
+Verification:
+- The frontend unit test suite passes (24 files, 137 tests).
+- The frontend build passes.

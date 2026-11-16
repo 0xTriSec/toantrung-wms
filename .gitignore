@@ -55,6 +55,9 @@ qa/data/threshold-excel-anon-report.json
 # Bao cao do luong chat luong du lieu (sinh cuc bo tu file Excel goc)
 qa/reports/
 
+# Bao cao sinh khi chay import CLI tu thu muc backend (cung noi luu)
+backend/qa/
+
 # Python bytecode
 __pycache__/
 *.py[cod]
