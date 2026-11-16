@@ -1,7 +1,3 @@
-import GoodsReceivingPage from '../features/goods-receipt/GoodsReceivingPage';
-import DeliveryRequestPage from '../features/delivery-request/DeliveryRequestPage';
-import SupplierReturnPage from '../features/supplier-return/SupplierReturnPage';
-import QualityInspectionPage from '../features/quality-inspection/QualityInspectionPage';
 import CatalogLayout from '../features/material-catalog/CatalogLayout';
 import MaterialCatalogPage from '../features/material-catalog/MaterialCatalogPage';
 import MaterialFormPage from '../features/material-catalog/MaterialFormPage';
@@ -115,10 +111,6 @@ export function AppRoutes() {
           <Route path={ROUTES.inboundCreate} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
           <Route path={`${ROUTES.inbound}/:id`} element={<RequirePermission code="journal:view"><InboundVoucherDetailPage /></RequirePermission>} />
           <Route path={`${ROUTES.inbound}/:id/edit`} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
-          <Route path={ROUTES.inboundReceiving} element={<GoodsReceivingPage />} />
-          <Route path={ROUTES.inboundQualityInspection} element={<QualityInspectionPage />} />
-          <Route path={ROUTES.inboundSupplierReturns} element={<SupplierReturnPage />} />
-          <Route path={ROUTES.inboundDeliveryRequests} element={<DeliveryRequestPage />} />
         </Route>
         <Route path={ROUTES.dashboard} element={<DashboardPage />} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />

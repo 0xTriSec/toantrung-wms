@@ -86,7 +86,7 @@ describe('inventory pages', () => {
     expect(journalMarkup).toContain('Loại nghiệp vụ');
     expect(journalMarkup).toContain('Mã HĐ');
     expect(journalMarkup).toContain('Mã BP');
-    expect(journalMarkup).toContain('Nhập mã lô (chưa có trong dữ liệu mẫu)');
+    expect(journalMarkup).toContain('Chưa quản lý lô');
     expect(journalMarkup).not.toContain('Tồn sau GD');
     expect(journalMarkup).not.toContain('Đã ghi sổ');
     const stockCardMarkup = renderPage(<StockCardPage />, ROUTES.inventoryStockCard);
