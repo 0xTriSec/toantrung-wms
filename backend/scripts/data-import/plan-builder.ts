@@ -34,8 +34,17 @@ export const IMPORT_SOURCE_TYPES = {
 export type ImportSourceType =
   (typeof IMPORT_SOURCE_TYPES)[keyof typeof IMPORT_SOURCE_TYPES];
 
-/** Ngay chot doi chieu voi bao cao kiem kho (mac dinh kiem chung). */
-export const DEFAULT_CUTOFF = '2026-09-24';
+/** Ngay chot chay that theo Q8 (toan bo 01/01 -> 31/10/2026). 2026-09-24 chi dung de kiem chung doi chieu. */
+export const DEFAULT_CUTOFF = '2026-10-31';
+
+/**
+ * Loai kho trong DB theo Q4 da chot: KCTY/KHOTP/KHAC/KHOBH la kho vat tu
+ * (NORMAL -> MATERIAL), THUHOI la kho thu hoi (RETURNS -> RECOVERED).
+ * Cot warehouse_type chi nhan NORMAL/TOOLS/RETURNS.
+ */
+export function resolveWarehouseType(warehouseCode: string): string {
+  return warehouseCode === 'THUHOI' ? 'RETURNS' : 'NORMAL';
+}
 
 export interface PlannedLine {
   sourceLineKey: string;

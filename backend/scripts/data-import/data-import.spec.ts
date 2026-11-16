@@ -24,6 +24,7 @@ import {
   OPENING_BALANCE_DATE,
   buildImportPlan,
   planOpeningBalance,
+  resolveWarehouseType,
 } from './plan-builder';
 import { planPartnersProjects } from './partners-projects';
 
@@ -473,6 +474,17 @@ describe('buildImportPlan', () => {
     const plan = build();
     expect(plan.stats.plannedLines + plan.stats.rejectedLines + plan.afterCutoffLines)
       .toBe(plan.stats.readLines);
+  });
+
+  it('Q8: mac dinh chay that cutoff 2026-10-31', () => {
+    expect(DEFAULT_CUTOFF).toBe('2026-10-31');
+  });
+
+  it('Q4: KCTY/KHOTP/KHAC/KHOBH la kho vat tu, THUHOI la kho thu hoi', () => {
+    for (const code of ['KCTY', 'KHOTP', 'KHAC', 'KHOBH']) {
+      expect(resolveWarehouseType(code)).toBe('NORMAL');
+    }
+    expect(resolveWarehouseType('THUHOI')).toBe('RETURNS');
   });
 });
 

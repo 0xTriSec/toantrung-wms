@@ -177,15 +177,17 @@ tiêu hao của kho hàng, và có thể cần trạng thái riêng. **Cần BA 
 
 `inventory-query` ánh xạ `warehouseType` của kho sang `stockType` của vật tư: `MATERIAL`, `TOOL`, `RECOVERED`.
 
-**Cần BA chốt** (chưa có quyết định cho các kho này):
+**Đã chốt theo BA (Q4, ngày 2026-11-16):** `KHOTP` / `KHAC` / `KHOBH` bản chất vẫn là
+vật tư, chỉ khác nơi chứa — cùng `warehouseType = NORMAL` như `KCTY`. Kho thu hồi giữ
+riêng theo B3.
 
-| Kho | `warehouseType` | `stockType` | Cần xác nhận |
+| Kho | `warehouseType` (DB) | `stockType` | Trạng thái |
 |---|---|---|---|
-| `KCTY` | `MATERIAL` | `MATERIAL` | theo quy ước hiện có |
-| `KHOTP` | ? | `MATERIAL` | ✅ chờ |
-| `KHAC` | ? | ? | ❓ chưa chốt |
-| `THUHOI` | `RECOVERED` | `RECOVERED` | theo B3 |
-| `KHOBH` | ? | ? | ❓ chưa chốt |
+| `KCTY` | `NORMAL` | `MATERIAL` | ✅ đã chốt |
+| `KHOTP` | `NORMAL` | `MATERIAL` | ✅ đã chốt (Q4) |
+| `KHAC` | `NORMAL` | `MATERIAL` | ✅ đã chốt (Q4) |
+| `THUHOI` | `RETURNS` | `RECOVERED` | ✅ theo B3 |
+| `KHOBH` | `NORMAL` | `MATERIAL` | ✅ đã chốt (Q4) |
 
 ### 6.3 CCDC nằm trong cùng kho `KCTY`
 
@@ -200,18 +202,17 @@ tiêu hao của kho hàng, và có thể cần trạng thái riêng. **Cần BA 
 
 ### 6.4 Kho `KHAC` và `KHOBH`
 
-| Kho | Dữ liệu | Xử lý đề xuất | Cần chốt |
-|---|---|---|---|
-| `KHAC` | nhập 23 dòng, xuất 199 dòng | Tạo kho với `warehouseType` phù hợp; **tồn đầu = 0**; tồn cuối có thể âm → **dừng và hỏi BA** | ✅ |
-| `KHOBH` | xuất 1 dòng | Tạo kho; tồn đầu = 0; nếu xuất mà không có nhập → **dừng và hỏi BA** | ✅ |
+| Kho | Dữ liệu | Xử lý đã chốt (Q3) |
+|---|---|---|
+| `KHAC` | nhập 23 dòng, xuất 199 dòng | Tạo kho `NORMAL`; **tồn đầu = 0**; cho import bình thường; xuất vượt tồn giữ lỗi `INSUFFICIENT_STOCK` đưa vào báo cáo thủ công, không tự tạo tồn âm |
+| `KHOBH` | xuất 1 dòng | Tạo kho `NORMAL`; tồn đầu = 0; xử lý như `KHAC` |
 
-> **Không tự quyết.** Nếu xử lý sai, tồn âm sẽ vi phạm quy tắc "không xuất âm".
+> Quy tắc giữ nguyên: không tự tạo tồn âm, không tự sinh tồn đầu.
 
 ### 6.5 Kho `THUHOI`
 
-Theo B3: **giữ riêng, tồn đầu nhập tay có căn cứ, không đối chiếu với kiểm kho**.
-
-Tồn đầu của kho thu hồi lấy từ đâu: **cần BA cung cấp** — đây là câu hỏi còn mở.
+Theo B3 + Q2 đã chốt: **giữ riêng, tồn đầu nhập tay có căn cứ, không đối chiếu với kiểm kho**.
+Chỗ trống = 0, không yêu cầu thêm nguồn, không chặn import.
 
 ---
 
@@ -287,8 +288,8 @@ kết quả cuối cùng — nhưng vẫn phải ghi **theo thứ tự nghiệp 
 
 | Giá trị | Ý nghĩa |
 |---|---|
-| `2026-09-24` (mặc định) | Đối chiếu với biên bản kiểm kho 24/09/2026. Dùng giá trị này khi **kiểm chứng**. |
-| Giá trị khác | Chỉ dùng khi **BA chốt nhập tiếp** giao dịch sau 24/09. |
+| `2026-10-31` (mặc định chạy thật) | Toàn kỳ 01/01 → 31/10 theo E1. Dùng giá trị này khi **chạy thật**. |
+| `2026-09-24` | Đối chiếu với biên bản kiểm kho 24/09/2026. Dùng giá trị này khi **kiểm chứng**. |
 
 **Số liệu đã đo (sẽ bị cắt nếu cutoff = 2026-09-24):**
 
@@ -301,9 +302,9 @@ kết quả cuối cùng — nhưng vẫn phải ghi **theo thứ tự nghiệp 
 > được đối chiếu lại bằng bộ đọc của công cụ nhập (`backend/scripts/data-import/`).
 > Phân bổ kho sau cutoff: KCTY = 311, KHOTP = 52, THUHOI = 1.
 
-Theo E1: **nhập toàn bộ 01/01 → 31/10/2026**; kiểm kho 24/09 **chỉ dùng để đối chiếu**.
-→ Vậy **mặc định của công cụ chạy thật là `2026-10-31`**, còn `2026-09-24` là giá trị
-dùng cho **chế độ kiểm chứng**. Cần BA xác nhận cách diễn đạt này.
+Theo E1 + Q8 đã chốt (2026-11-16): **mặc định chạy thật là `2026-10-31`** (toàn kỳ
+01/01 → 31/10/2026), còn `2026-09-24` chỉ dùng cho **chế độ kiểm chứng** đối chiếu
+kiểm kho.
 
 ---
 
@@ -534,20 +535,20 @@ Với 6628 dòng giao dịch:
 
 ## 16. Câu hỏi còn mở, cần BA / chủ module trả lời
 
-### 16.1 Cho BA
+### 16.1 Cho BA — đã chốt 2026-11-16 (xem `docs/03-implementation/ba-final-answers.md`)
 
-| # | Câu hỏi | Ảnh hưởng |
+| # | Câu hỏi | Đáp án đã chốt |
 |---|---|---|
-| Q1 | Cột *Tồn đầu* của báo cáo kiểm kho là tồn **01/01/2026** hay tồn trước kỳ 24/09? | Ngày hiệu lực `OPENING_BALANCE`, toàn bộ đối chiếu |
-| Q2 | Tồn đầu kho `THUHOI` lấy từ đâu? | B3 — chưa có nguồn |
-| Q3 | Xử lý kho `KHAC` và `KHOBH` thế nào (tồn đầu, `warehouseType`, `stockType`)? | Tồn âm nếu sai |
-| Q4 | `warehouseType` → `stockType` cho `KHOTP`, `KHAC`, `KHOBH`? | Bộ lọc báo cáo |
-| Q5 | Tiêu chí phân loại CCDC ở sheet `ĐỀ XUẤT` có khớp với hệ thống không? | §5 |
-| Q6 | Vật tư xuất dùng nội bộ có tái sử dụng xử lý thế nào? | §5.4 |
-| Q7 | Có chấp nhận hậu tố `(1)` trong tên file báo cáo kiểm kho không? | Truy vết nguồn |
-| Q8 | Chốt `cutoff` mặc định khi chạy thật: `2026-09-24` hay `2026-10-31`? | §9 |
-| Q9 | Bảng ánh xạ mã: kỳ vọng bao nhiêu mã map được trước khi import? | Điều kiện tiên quyết §4 |
-| Q10 | Xác nhận bổ sung mã kho vào `sourceId` (127 phiếu xuất nhiều kho) | §8.2 — bắt buộc để ghi được |
+| Q1 | Cột *Tồn đầu* của báo cáo kiểm kho là tồn **01/01/2026** hay tồn trước kỳ 24/09? | Tồn 01/01/2026; `OPENING_BALANCE` giữ ngày 2026-01-01 |
+| Q2 | Tồn đầu kho `THUHOI` lấy từ đâu? | Giữ số nhập tay hiện có làm tồn 01/01/2026; kho giữ riêng, không đối chiếu |
+| Q3 | Xử lý kho `KHAC` và `KHOBH` thế nào? | Tạo kho, tồn đầu = 0, cho import bình thường, xuất vượt tồn giữ lỗi `INSUFFICIENT_STOCK` |
+| Q4 | `warehouseType` → `stockType` cho `KHOTP`, `KHAC`, `KHOBH`? | Cả 3 + `KCTY` là `NORMAL` → `MATERIAL`; `THUHOI` là `RETURNS` → `RECOVERED` |
+| Q5 | Tiêu chí phân loại CCDC ở sheet `ĐỀ XUẤT` có khớp với hệ thống không? | Chấp nhận 4 nhóm của BA; cờ `isCcdc`, tồn đầu CCDC = 0, chờ kiểm kê riêng |
+| Q6 | Vật tư xuất dùng nội bộ có tái sử dụng xử lý thế nào? | Ghi như xuất thường, giữ thông tin ở diễn giải; chưa tách trạng thái |
+| Q7 | Có chấp nhận hậu tố `(1)` trong tên file báo cáo kiểm kho không? | Chấp nhận, nội dung đã khớp CHECKSUMS |
+| Q8 | Chốt `cutoff` mặc định khi chạy thật? | `2026-10-31` (toàn kỳ 01/01 → 31/10); `2026-09-24` chỉ kiểm chứng đối chiếu |
+| Q9 | Bảng ánh xạ mã: kỳ vọng bao nhiêu mã map được trước khi import? | Chốt đợt 1 với số map được hiện tại; 729 mã trống = `UNMATCHED`, bỏ qua có báo cáo |
+| Q10 | Xác nhận bổ sung mã kho vào `sourceId` (127 phiếu xuất nhiều kho) | Đồng ý, bắt buộc `{IN\|OUT}:{ngày}:{số}:{kho}` |
 
 ### 16.2 Cho chủ module
 
