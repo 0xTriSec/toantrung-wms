@@ -10,8 +10,10 @@ import { PrismaService } from '../../common/prisma.service';
 import type { AuthUser } from '../../common/current-user.decorator';
 import { InventoryCoreService } from '../inventory-core';
 import {
+  CancelOutboundVoucherDto,
   CreateOutboundVoucherDto,
   CreateRecipientDto,
+  UpdateOutboundVoucherDto,
   VoucherQueryDto,
 } from './outbound-voucher.dto';
 import {
@@ -68,12 +70,14 @@ export class OutboundVoucherService {
         await adapters.catalog.validateRecipient(tx, dto.recipientId);
         const document = await tx.goodsIssueNote.create({
           data: {
+            issueNumber: await this.nextIssueNumber(tx),
             recipientId: dto.recipientId,
             issueDate: new Date(dto.issueDate),
             warehouseId: dto.warehouseId,
             projectId: dto.projectId,
             createdById: actor.id,
             status: 'DRAFT',
+            version: 1,
             details: {
               create: dto.lines.map((line) => ({
                 materialCode: line.materialCode,
@@ -85,6 +89,168 @@ export class OutboundVoucherService {
           include: { details: true },
         });
         return this.response(document);
+      }),
+    );
+  }
+
+  /**
+   * Sinh số phiếu `PX + yyyy + 6 chữ số` từ sequence PostgreSQL.
+   *
+   * Số được sinh ở server (không phải client) để mọi phiếu có mã duy nhất,
+   * và để trường `issue_number` có thể trỏ ngược từ giao dịch tồn kho
+   * (`inventory_transactions.issue_id`).
+   */
+  private async nextIssueNumber(
+    tx: Prisma.TransactionClient,
+  ): Promise<string> {
+    const rows = await tx.$queryRaw<Array<{ issueNumber: string }>>(
+      Prisma.sql`SELECT next_goods_issue_number() AS "issueNumber"`,
+    );
+    const number = rows[0]?.issueNumber;
+    if (!number)
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'OUTBOUND_NUMBER_UNAVAILABLE',
+        message: 'Không sinh được số phiếu xuất',
+      });
+    return number;
+  }
+
+  /**
+   * Sửa phiếu khi còn Nháp.
+   *
+   * Dùng `version` làm khóa lạc quan: nếu phiếu đã được người khác sửa/duyệt
+   * trong lúc mình đang mở form, `updateMany` không khớp → trả 409 thay vì
+   * ghi đè nội dung đã duyệt (digest phê duyệt phải khớp nội dung).
+   */
+  async update(
+    actor: AuthUser,
+    id: string,
+    input: UpdateOutboundVoucherDto,
+  ) {
+    authorize(actor, 'outbound:create');
+    const dto = validated(UpdateOutboundVoucherDto, input);
+    dto.lines.forEach((line) => quantity(line.quantity));
+    const adapters = this.configured();
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM goods_issue_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const current = await tx.goodsIssueNote.findUnique({
+          where: { id },
+          include: { details: true },
+        });
+        if (!current) missing('OUTBOUND_NOT_FOUND');
+        if (current.status !== 'DRAFT' || current.version !== dto.version)
+          fail(
+            'OUTBOUND_NOT_DRAFT',
+            'Phiếu đã được duyệt hoặc đã thay đổi, vui lòng tải lại',
+          );
+        await adapters.catalog.validateWarehouse(tx, dto.warehouseId);
+        if (dto.projectId)
+          await adapters.catalog.validateProject(tx, dto.projectId);
+        for (const line of dto.lines)
+          await adapters.catalog.validateLine(
+            tx,
+            line.materialCode,
+            line.batchId,
+          );
+        await adapters.catalog.validateRecipient(tx, dto.recipientId);
+        const updated = await tx.goodsIssueNote.updateMany({
+          where: { id, status: 'DRAFT', version: dto.version },
+          data: {
+            recipientId: dto.recipientId,
+            issueDate: new Date(dto.issueDate),
+            warehouseId: dto.warehouseId,
+            projectId: dto.projectId,
+            version: dto.version + 1,
+          },
+        });
+        if (!updated.count)
+          fail(
+            'OUTBOUND_NOT_DRAFT',
+            'Phiếu đã được duyệt hoặc đã thay đổi, vui lòng tải lại',
+          );
+        await tx.goodsIssueDetail.deleteMany({ where: { issueId: id } });
+        await tx.goodsIssueDetail.createMany({
+          data: dto.lines.map((line) => ({
+            issueId: id,
+            materialCode: line.materialCode,
+            batchId: line.batchId ?? null,
+            quantity: quantity(line.quantity),
+          })),
+        });
+        return this.response(
+          await tx.goodsIssueNote.findUniqueOrThrow({
+            where: { id },
+            include: { details: true },
+          }),
+        );
+      }),
+    );
+  }
+
+  /**
+   * Hủy phiếu chưa ghi sổ (DRAFT hoặc APPROVED).
+   *
+   * Phiếu đã CONFIRMED đã trừ tồn nên không hủy trực tiếp — phải lập phiếu
+   * điều chỉnh/nhập lại; hủy ở đây chỉ áp dụng khi **chưa** có giao dịch
+   * tồn kho nào được ghi cho phiếu đó.
+   */
+  async cancel(actor: AuthUser, id: string, input: CancelOutboundVoucherDto) {
+    authorize(actor, 'outbound:create');
+    const dto = validated(CancelOutboundVoucherDto, input);
+    const reason = dto.cancelReason.trim();
+    if (reason.length < 5)
+      fail('INVALID_CANCEL_REASON', 'Lý do hủy phiếu phải có ít nhất 5 ký tự');
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM goods_issue_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const current = await tx.goodsIssueNote.findUnique({
+          where: { id },
+          include: { details: true },
+        });
+        if (!current) missing('OUTBOUND_NOT_FOUND');
+        if (!['DRAFT', 'APPROVED'].includes(current.status))
+          fail(
+            'OUTBOUND_ALREADY_POSTED',
+            'Phiếu đã ghi sổ, không thể hủy trực tiếp',
+          );
+        if (current.version !== dto.version)
+          fail(
+            'OUTBOUND_CHANGED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        const posted = await tx.inventoryTransaction.count({
+          where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: id },
+        });
+        if (posted)
+          fail(
+            'OUTBOUND_ALREADY_POSTED',
+            'Phiếu đã ghi sổ, không thể hủy trực tiếp',
+          );
+        const updated = await tx.goodsIssueNote.updateMany({
+          where: { id, status: current.status, version: dto.version },
+          data: {
+            status: 'CANCELLED',
+            cancelReason: reason,
+            version: dto.version + 1,
+          },
+        });
+        if (!updated.count)
+          fail(
+            'OUTBOUND_CHANGED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        return this.response(
+          await tx.goodsIssueNote.findUniqueOrThrow({
+            where: { id },
+            include: { details: true },
+          }),
+        );
       }),
     );
   }
@@ -199,7 +365,7 @@ export class OutboundVoucherService {
         return this.response(
           await tx.goodsIssueNote.update({
             where: { id },
-            data: { status: 'CONFIRMED' },
+            data: { status: 'CONFIRMED', version: { increment: 1 } },
             include: { details: true },
           }),
         );
@@ -273,6 +439,7 @@ export class OutboundVoucherService {
               approvedById: actor.id,
               approvedAt: new Date(),
               approvalDigest: digest,
+              version: { increment: 1 },
             },
             include: { details: true },
           }),
@@ -294,6 +461,8 @@ export class OutboundVoucherService {
       createdById: document.createdById,
       approvedById: document.approvedById,
       approvedAt: document.approvedAt,
+      cancelReason: document.cancelReason,
+      version: document.version,
       lines: document.details.map((line) => ({
         id: line.id,
         materialCode: line.materialCode,

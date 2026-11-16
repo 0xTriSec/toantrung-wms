@@ -54,6 +54,42 @@ export class CreateOutboundVoucherDto {
   lines!: VoucherLineDto[];
 }
 
+/**
+ * Sửa phiếu nháp: cùng bộ trường với `CreateOutboundVoucherDto` nhưng bắt buộc
+ * kèm `version` để chặn ghi đè khi phiếu đã bị người khác duyệt hoặc sửa.
+ */
+export class UpdateOutboundVoucherDto extends CreateOutboundVoucherDto {
+  @ApiProperty({ example: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  version!: number;
+}
+
+/**
+ * Hủy phiếu chưa ghi sổ (DRAFT hoặc APPROVED). Phiếu đã CONFIRMED đã làm
+ * thay đổi tồn nên không hủy được trực tiếp — phải qua phiếu điều chỉnh.
+ */
+export class CancelOutboundVoucherDto {
+  @ApiProperty({
+    example: 'Nhập lại số lượng theo biên bản kiểm kê',
+    minLength: 5,
+    maxLength: 500,
+  })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(500)
+  cancelReason!: string;
+
+  @ApiProperty({ example: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  version!: number;
+}
+
 export class VoucherQueryDto {
   @ApiPropertyOptional({ default: 1 })
   @Type(() => Number)
@@ -88,6 +124,8 @@ export class OutboundVoucherResponseDto {
   @ApiProperty({ type: String, nullable: true }) approvedById!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt!: Date | null;
+  @ApiProperty({ type: String, nullable: true }) cancelReason!: string | null;
+  @ApiProperty({ example: 1, minimum: 1 }) version!: number;
   @ApiProperty({ type: [OutboundLineResponseDto] })
   lines!: OutboundLineResponseDto[];
 }
