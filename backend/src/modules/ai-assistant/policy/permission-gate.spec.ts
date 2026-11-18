@@ -4,24 +4,24 @@ describe('permission-gate (matrix 5 vai tro x tool)', () => {
   const perms: Record<string, string[]> = {
     WAREHOUSE_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'],
     GENERAL_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','outbound:approve','journal:view','journal:update','journal:cancel','history:view','stock:view','stocktake:manage','stocktake:approve','recovery:manage','ccdc:manage','costing:adjust','report:export','user:manage','ai:use'],
-    DIRECTOR: ['outbound:view','outbound:approve','stock:view','report:export'],
+    DIRECTOR: ['catalog:view', 'outbound:view', 'outbound:approve', 'journal:view', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'report:export', 'ai:use'],
     SALES: ['outbound:view'],
     SUPPLIER: ['supplier-order:view-own'],
   };
 
-  it('search_knowledge chi cho 2 vai ke toan co ai:use', () => {
+  it('search_knowledge cho vai co ai:use (2 ke toan + giam doc mo rong)', () => {
     expect(canUseTool('search_knowledge', perms.WAREHOUSE_ACCOUNTANT)).toBe(true);
     expect(canUseTool('search_knowledge', perms.GENERAL_ACCOUNTANT)).toBe(true);
-    expect(canUseTool('search_knowledge', perms.DIRECTOR)).toBe(false);
+    expect(canUseTool('search_knowledge', perms.DIRECTOR)).toBe(true);
     expect(canUseTool('search_knowledge', perms.SALES)).toBe(false);
     expect(canUseTool('search_knowledge', perms.SUPPLIER)).toBe(false);
   });
 
-  it('Giam doc duoc mo phong co ai:use van bi chan journal va kiem ke', () => {
+  it('Giam doc mo rong van dung tool theo quyen moi (journal + kiem ke duoc phep)', () => {
     const directorWithAi = [...perms.DIRECTOR, 'ai:use'];
     expect(canUseTool('search_knowledge', directorWithAi)).toBe(true);
-    expect(canUseTool('list_recent_transactions', directorWithAi)).toBe(false);
-    expect(canUseTool('list_stocktake_differences', directorWithAi)).toBe(false);
+    expect(canUseTool('list_recent_transactions', directorWithAi)).toBe(true);
+    expect(canUseTool('list_stocktake_differences', directorWithAi)).toBe(true);
     expect(canUseTool('get_stock_balance', directorWithAi)).toBe(true);
     expect(canUseTool('get_issued_by_project', directorWithAi)).toBe(true);
   });

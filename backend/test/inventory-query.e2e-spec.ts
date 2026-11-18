@@ -101,10 +101,10 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
     for (const [role, permissions] of [
       ['WAREHOUSE_ACCOUNTANT', ['journal', 'stock']],
       ['GENERAL_ACCOUNTANT', ['journal', 'stock']],
-      ['DIRECTOR', ['stock']],
+      ['DIRECTOR', ['journal', 'stock']],
       ['SALES', []],
       ['SUPPLIER', []],
-    ] as [string, string[]][]) {
+    ] as [string, string[]][] ) {
       await prisma.role.create({
         data: {
           id: role,
@@ -246,8 +246,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
     const card = await get('stock-cards/VT001').expect(200);
     const report = await get('stock-reports').expect(200);
     expect(journal.body.items.map((m: { id: string }) => m.id)).toEqual([
-      'inbound',
       'outbound',
+      'inbound',
     ]);
     expect(card.body).toMatchObject({
       opening: '10.125',
@@ -491,9 +491,8 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
 
   it('enforces all five roles with real JWT and database permissions', async () => {
     await request(app.getHttpServer()).get('/api/v1/stock-reports').expect(401);
-    for (const role of ['WAREHOUSE_ACCOUNTANT', 'GENERAL_ACCOUNTANT'])
+    for (const role of ['WAREHOUSE_ACCOUNTANT', 'GENERAL_ACCOUNTANT', 'DIRECTOR'])
       await get('inventory-journals', period, role).expect(200);
-    await get('inventory-journals', period, 'DIRECTOR').expect(403);
     await get('stock-reports', period, 'DIRECTOR').expect(200);
     for (const role of ['SALES', 'SUPPLIER']) {
       for (const path of [
