@@ -21,4 +21,6 @@ export interface GoodsReceipt {
   confirmedBy: string | null;
   status: ReceiptStatus;
   receiptId?: string;
+  /** BE createdBy (account id). Local/mock rows may omit it (treated as own browser data). */
+  createdById?: string;
 }

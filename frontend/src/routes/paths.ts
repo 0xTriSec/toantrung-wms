@@ -20,6 +20,7 @@ export const ROUTES = {
   inventoryJournal: '/inventory/journal',
   inventoryStockCard: '/inventory/stock-card',
   inventoryMaterialDetail: '/inventory/materials/:materialCode',
+  supplierOrders: '/supplier-orders',
   materialCatalog: '/material-catalog',
   materialCatalogCreate: '/material-catalog/new',
   materialCatalogProjects: '/material-catalog/projects',

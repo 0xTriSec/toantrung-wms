@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../routes/paths';
-import { api } from '../../services/api';
 import {
   getAllInventoryMaterials,
   getVariance,
   inventoryAsOf,
   type InventoryMaterial,
 } from './inventoryData';
+import { fetchStockReports, type StockReportApiRow } from '../stock-report/stockReportApi';
+import { fetchMaterials } from '../material-catalog/catalogApi';
+import { fetchStocktakes } from '../stocktake/stocktakeApi';
+import { useAuth } from '../auth/AuthContext';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox, SourceBanner } from './components';
 
 export type InventoryView = 'materials' | 'lots';
@@ -18,6 +21,10 @@ interface InventoryRecord {
   materialCode?: string;
   cells: ReactNode[];
   exportCells: Array<string | number>;
+}
+
+interface LiveLotRecord extends InventoryRecord {
+  lotCode: string;
 }
 
 const viewMeta: Record<InventoryView, {
@@ -85,6 +92,21 @@ function displayQuantity(value: number | null): string | number {
   return value === null ? '—' : value;
 }
 
+function formatAsOf(raw: string): string {
+  if (!raw) return inventoryAsOf;
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    const [y, m, d] = raw.slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  }
+  return raw;
+}
+
+function stockTypeLabel(stockType: StockReportApiRow['stockType']): string {
+  if (stockType === 'TOOL') return 'Công cụ dụng cụ (CCDC)';
+  if (stockType === 'RECOVERED') return 'Vật tư thu hồi';
+  return 'Vật tư';
+}
+
 function varianceBadge(item: InventoryMaterial) {
   const variance = getVariance(item);
   if (variance === null) return <Badge tone="gray">Chưa kiểm</Badge>;
@@ -113,12 +135,91 @@ function materialRecord(item: InventoryMaterial, index?: number): InventoryRecor
   };
 }
 
-function getRecords(view: InventoryView): InventoryRecord[] {
+function getSampleRecords(view: InventoryView): InventoryRecord[] {
   if (view === 'materials') {
     return getAllInventoryMaterials()
       .map((item, index) => materialRecord(item, index));
   }
   return [];
+}
+
+/** Gộp các dòng báo cáo (kho, vật tư, lô, loại tồn) thành tồn theo mã vật tư. */
+function toLiveMaterials(
+  rows: StockReportApiRow[],
+  categoryByCode: Map<string, string>,
+  countedByKey: Map<string, number>,
+): InventoryMaterial[] {
+  const groups = new Map<string, InventoryMaterial & { lots: number }>();
+  for (const row of rows) {
+    const key = `${row.warehouseCode}::${row.materialCode}`;
+    const opening = Number(row.opening ?? 0);
+    const inbound = Number(row.inbound ?? 0);
+    const outbound = Number(row.outbound ?? 0);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.opening += opening;
+      existing.inbound = (existing.inbound ?? 0) + inbound;
+      existing.outbound = (existing.outbound ?? 0) + outbound;
+      existing.closing += opening + inbound - outbound;
+      existing.lots += 1;
+    } else {
+      const closing = opening + inbound - outbound;
+      groups.set(key, {
+        code: row.materialCode,
+        name: row.materialName,
+        category: categoryByCode.get(row.materialCode) ?? stockTypeLabel(row.stockType),
+        unit: row.unit,
+        warehouse: row.warehouseCode as InventoryMaterial['warehouse'],
+        opening,
+        inbound,
+        outbound,
+        closing,
+        counted: null,
+        lots: 1,
+      });
+    }
+  }
+  const items = Array.from(groups.values()).map(({ lots: _lots, ...item }) => ({
+    ...item,
+    counted: countedByKey.get(`${item.warehouse}::${item.code}`) ?? null,
+  }));
+  items.sort((a, b) => a.warehouse.localeCompare(b.warehouse, 'vi') || a.code.localeCompare(b.code, 'vi'));
+  return items;
+}
+
+/** Dựng dòng tồn theo lô trực tiếp từ báo cáo (giữ riêng từng lô có mã). */
+function toLiveLotRecords(rows: StockReportApiRow[]): LiveLotRecord[] {
+  return rows
+    .filter((row) => (row.lotCode ?? '').trim() !== '')
+    .map((row) => {
+      const closing = Number(row.opening ?? 0) + Number(row.inbound ?? 0) - Number(row.outbound ?? 0);
+      const item: InventoryMaterial = {
+        code: row.materialCode,
+        name: row.materialName,
+        category: stockTypeLabel(row.stockType),
+        unit: row.unit,
+        warehouse: row.warehouseCode as InventoryMaterial['warehouse'],
+        opening: Number(row.opening ?? 0),
+        inbound: Number(row.inbound ?? 0),
+        outbound: Number(row.outbound ?? 0),
+        closing,
+        counted: null,
+      };
+      const record = materialRecord(item);
+      const lotCode = row.lotCode as string;
+      return {
+        searchText: `${lotCode} ${row.materialCode} ${row.materialName} ${row.warehouseCode}`,
+        warehouse: row.warehouseCode,
+        materialCode: row.materialCode,
+        lotCode,
+        cells: [
+          lotCode, row.materialCode, row.materialName, row.unit, row.warehouseCode,
+          Number(row.inbound ?? 0), Number(row.outbound ?? 0), <b>{closing}</b>,
+          '—', <Badge tone="gray">Chưa kiểm</Badge>,
+        ],
+        exportCells: [lotCode, row.materialCode, row.materialName, row.unit, row.warehouseCode, Number(row.inbound ?? 0), Number(row.outbound ?? 0), closing, '', ''],
+      };
+    });
 }
 
 function downloadCsv(filename: string, headers: string[], records: InventoryRecord[]) {
@@ -135,50 +236,190 @@ function downloadCsv(filename: string, headers: string[], records: InventoryReco
   URL.revokeObjectURL(url);
 }
 
+function isFallbackError(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } })?.response?.status;
+  if (status === 401 || status === 403 || status === 503) return true;
+  if (status === undefined) return true;
+  return false;
+}
+
+function describeFallback(err: unknown): string {
+  const status = (err as { response?: { status?: number } })?.response?.status;
+  if (status === 401) return 'Phiên đăng nhập hết hạn (401) — đang hiển thị dữ liệu mẫu đối chiếu 24/09/2026.';
+  if (status === 403) return 'Tài khoản chưa có quyền xem tồn kho (403) — đang hiển thị dữ liệu mẫu đối chiếu 24/09/2026.';
+  if (status === 503) return 'Nguồn sổ cái chưa sẵn sàng (503) — đang hiển thị dữ liệu mẫu đối chiếu 24/09/2026.';
+  return 'Mất kết nối máy chủ — đang hiển thị dữ liệu mẫu đối chiếu 24/09/2026.';
+}
+
 export default function InventoryPage({ view }: { view: InventoryView }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const warehouseParam = searchParams.get('warehouse');
   const warehouse = warehouseParam && warehouseValues.has(warehouseParam) ? warehouseParam : 'all';
-  // Ngày hiển thị lấy từ BE (/stock-reports.asOf), fallback về dữ liệu mẫu nếu BE chưa sẵn sàng.
-  // Chỉ dùng để hiển thị, không ảnh hưởng filter/phân trang/export.
+
+  let permissions: string[] = [];
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const { user } = useAuth();
+    permissions = user?.permissions ?? [];
+  } catch {
+    permissions = [];
+  }
+  const canViewStock = permissions.includes('stock:view') || permissions.length === 0;
+
+  // --- Nguồn trực tiếp: GET /stock-reports + danh mục + thực kiểm ---
+  const [apiRows, setApiRows] = useState<StockReportApiRow[] | null>(null);
   const [apiAsOf, setApiAsOf] = useState('');
+  const [categoryByCode, setCategoryByCode] = useState<Map<string, string>>(new Map());
+  const [countedByKey, setCountedByKey] = useState<Map<string, number>>(new Map());
+  const [apiError, setApiError] = useState('');
+  const [apiIsFallback, setApiIsFallback] = useState(false);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
+    if (!canViewStock || view !== 'materials') return;
     let cancelled = false;
+    setApiLoading(true);
+    setApiError('');
+    setApiIsFallback(false);
     void (async () => {
       try {
-        const res = await api.get('/stock-reports', { params: { page: 1, pageSize: 1 } });
-        const asOf = (res.data as { asOf?: string })?.asOf ?? '';
-        if (!cancelled && asOf) setApiAsOf(asOf);
-      } catch {
-        if (!cancelled) setApiAsOf('');
+        const [report, materials, stocktakes] = await Promise.all([
+          fetchStockReports(),
+          fetchMaterials().catch(() => []),
+          fetchStocktakes(1, 20).catch(() => null),
+        ]);
+        if (cancelled) return;
+        setApiRows(report.items ?? []);
+        setApiAsOf(report.asOf ?? '');
+        setCategoryByCode(new Map(materials.map((m) => [m.code, m.category])));
+        const counted = new Map<string, number>();
+        const docs = [...(stocktakes?.items ?? [])].sort((a, b) =>
+          (b.stockTakeDate ?? '').localeCompare(a.stockTakeDate ?? ''),
+        );
+        for (const doc of docs) {
+          const warehouseCode = doc.warehouseCode ?? '';
+          for (const line of doc.lines ?? []) {
+            if (!line.isCounted || line.actualQuantity === null) continue;
+            const key = `${warehouseCode}::${line.materialCode}`;
+            if (!counted.has(key)) counted.set(key, Number(line.actualQuantity));
+          }
+        }
+        setCountedByKey(counted);
+        setApiIsFallback(false);
+      } catch (err) {
+        if (cancelled) return;
+        if (isFallbackError(err)) {
+          // 401/403/503/mất mạng: giữ số mẫu + biểu ngữ (đúng BUG-R17-01).
+          setApiRows(null);
+          setApiError(describeFallback(err));
+          setApiIsFallback(true);
+        } else {
+          // Lỗi nghiệp vụ (400/404/500...): KHÔNG rớt về mẫu, hiện trống + lỗi thật.
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          setApiRows([]);
+          setApiError(`Không tải được tồn kho trực tiếp (mã ${status ?? 'lỗi mạng'}). Vui lòng thử lại.`);
+          setApiIsFallback(false);
+        }
+      } finally {
+        if (!cancelled) setApiLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
+  }, [canViewStock, view, reloadKey]);
+
+  // Lô: chỉ cần báo cáo tồn, không cần danh mục/kiểm kê.
+  useEffect(() => {
+    if (!canViewStock || view !== 'lots') return;
+    let cancelled = false;
+    setApiLoading(true);
+    setApiError('');
+    setApiIsFallback(false);
+    void fetchStockReports()
+      .then((report) => {
+        if (cancelled) return;
+        setApiRows(report.items ?? []);
+        setApiAsOf(report.asOf ?? '');
+        setApiIsFallback(false);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (isFallbackError(err)) {
+          setApiRows(null);
+          setApiError(describeFallback(err));
+          setApiIsFallback(true);
+        } else {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          setApiRows([]);
+          setApiError(`Không tải được tồn kho trực tiếp (mã ${status ?? 'lỗi mạng'}). Vui lòng thử lại.`);
+          setApiIsFallback(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setApiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewStock, view, reloadKey]);
+
+  const onRetry = useCallback(() => {
+    setReloadKey((key) => key + 1);
   }, []);
-  const displayAsOf = useMemo(() => {
-    const raw = apiAsOf || inventoryAsOf;
-    // BE trả ISO (2026-..) thì đổi sang dd/mm/yyyy, còn mẫu đã là dd/mm/yyyy giữ nguyên.
-    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-      const [y, m, d] = raw.slice(0, 10).split('-');
-      return `${d}/${m}/${y}`;
-    }
-    return raw;
-  }, [apiAsOf]);
+
+  const useApi = canViewStock && apiRows !== null && !apiError;
+  const isBusinessError = Boolean(apiError) && !apiIsFallback;
+  const isFallback = Boolean(apiError) && apiIsFallback;
+
+  const displayAsOf = useMemo(() => formatAsOf(apiAsOf || inventoryAsOf), [apiAsOf]);
   const meta = viewMeta[view];
   const metaWithDate = useMemo(() => (
     view === 'materials'
       ? { ...meta, description: `Số liệu nhập – xuất – tồn và thực kiểm đến ngày ${displayAsOf}` }
       : meta
   ), [meta, view, displayAsOf]);
-  const source = view === 'materials' ? warehouseSources[warehouse] : {
-    code: meta.sourceCode,
-    name: meta.sourceName,
-    description: meta.sourceDescription,
-  };
+  const source = useMemo(() => {
+    if (view !== 'materials') {
+      return { code: meta.sourceCode, name: meta.sourceName, description: meta.sourceDescription };
+    }
+    if (useApi && apiRows !== null) {
+      const scope = warehouse === 'all'
+        ? 'Tất cả kho'
+        : (warehouseOptions.find((o) => o.value === warehouse)?.label ?? warehouse);
+      return {
+        code: 'LIVE',
+        name: 'Dữ liệu trực tiếp',
+        description: `Số tồn tính từ sổ cái đã ghi sổ đến ${displayAsOf} · Phạm vi: ${scope} · Thực kiểm lấy từ đợt kiểm kê mới nhất (nếu có).`,
+      };
+    }
+    return warehouseSources[warehouse];
+  }, [view, meta, useApi, apiRows, warehouse, displayAsOf]);
+
+  const liveMaterialRecords = useMemo(() => {
+    if (!useApi || apiRows === null || view !== 'materials') return null;
+    return toLiveMaterials(apiRows, categoryByCode, countedByKey)
+      .map((item, index) => materialRecord(item, index));
+  }, [useApi, apiRows, view, categoryByCode, countedByKey]);
+
+  const liveLotRecords = useMemo(() => {
+    if (!useApi || apiRows === null || view !== 'lots') return null;
+    return toLiveLotRecords(apiRows);
+  }, [useApi, apiRows, view]);
+
+  const sampleRecords = useMemo(() => getSampleRecords(view), [view]);
+
+  const baseRecords = useMemo(() => {
+    if (isBusinessError) return [];
+    if (view === 'materials' && liveMaterialRecords !== null) return liveMaterialRecords;
+    if (view === 'lots' && liveLotRecords !== null) return liveLotRecords;
+    // Chưa có API (đang tải / fallback 401-403-503 / không quyền): giữ số mẫu để không trắng màn hình.
+    if (view === 'lots') return [];
+    return sampleRecords;
+  }, [isBusinessError, view, liveMaterialRecords, liveLotRecords, sampleRecords]);
 
   const changeWarehouse = (value: string) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -186,14 +427,14 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
     else nextParams.set('warehouse', value);
     setSearchParams(nextParams, { replace: true });
   };
-  const allRecords = useMemo(() => getRecords(view), [view]);
+
   const records = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('vi');
-    return allRecords.filter((record) => (
+    return baseRecords.filter((record) => (
       (warehouse === 'all' || record.warehouse === warehouse)
       && (!normalizedQuery || record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery))
     ));
-  }, [allRecords, query, warehouse]);
+  }, [baseRecords, query, warehouse]);
 
   const rows = records.map((record) => {
     if (!record.materialCode) return record.cells;
@@ -211,6 +452,14 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
     return cells;
   });
 
+  const emptyMessage = isBusinessError
+    ? apiError
+    : view === 'lots'
+      ? (useApi ? 'Chưa có lô nào trong hệ thống.' : 'Chưa quản lý lô.')
+      : apiLoading && !isFallback
+        ? 'Đang tải tồn kho trực tiếp...'
+        : 'Không có dữ liệu phù hợp.';
+
   return (
     <div className="inventory-page">
       <PageHeader
@@ -218,18 +467,41 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
         title={metaWithDate.title}
         description={metaWithDate.description}
         action={(
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={records.length === 0}
-            onClick={() => downloadCsv(`ton-kho-${view}-${displayAsOf.replaceAll('/', '-')}.csv`, metaWithDate.headers, records)}
-          >
-            Xuất CSV
-          </button>
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+            {useApi && <span className="journal-mode">Dữ liệu trực tiếp</span>}
+            {apiLoading && useApi && <span style={{ fontSize: 12, color: '#64748b' }}>Đang cập nhật…</span>}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={records.length === 0}
+              onClick={() => downloadCsv(`ton-kho-${view}-${displayAsOf.replaceAll('/', '-')}.csv`, metaWithDate.headers, records)}
+            >
+              Xuất CSV
+            </button>
+          </span>
         )}
       />
       {view === 'materials' && (
-        <SourceBanner code={source.code} name={source.name} description={source.description} />
+        <>
+          {isFallback && (
+            <div role="alert" style={{ marginBottom: 12, padding: 12, background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, color: '#92400e', fontSize: 13 }}>
+              {`Dữ liệu mẫu: ${apiError} Số liệu thật xem tại Báo cáo nhập – xuất – tồn khi kết nối được khôi phục.`}
+            </div>
+          )}
+          {isBusinessError && (
+            <div role="alert" style={{ marginBottom: 12, padding: 12, background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, color: '#991b1b', fontSize: 13 }}>
+              {`${apiError} `}
+              <button type="button" className="btn btn-secondary" onClick={onRetry}>Thử lại</button>
+            </div>
+          )}
+          <SourceBanner code={source.code} name={source.name} description={source.description} />
+        </>
+      )}
+      {view === 'lots' && isBusinessError && (
+        <div role="alert" style={{ marginBottom: 12, padding: 12, background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, color: '#991b1b', fontSize: 13 }}>
+          {`${apiError} `}
+          <button type="button" className="btn btn-secondary" onClick={onRetry}>Thử lại</button>
+        </div>
       )}
       <section className="card table-card">
         <div className="filters inventory-filters">
@@ -244,11 +516,10 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
         <DataTable
           headers={metaWithDate.headers}
           rows={rows}
-          emptyMessage={view === 'lots' ? 'Chưa quản lý lô.' : 'Không có dữ liệu phù hợp.'}
+          emptyMessage={emptyMessage}
         />
         <Pagination count={records.length} />
       </section>
     </div>
   );
 }
-

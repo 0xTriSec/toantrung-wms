@@ -1025,7 +1025,7 @@
   border-radius: 50%;
 }
 
-/* ===== LOADING / DEV STATES ===== */
+/* ===== LOADING STATES ===== */
 
 .dashboard-loading {
   margin-top: 20px;
@@ -1033,23 +1033,6 @@
   background: #fff;
   border: 1px solid var(--wms-border);
   border-radius: 6px;
-}
-
-.dashboard-dev-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 7px 10px;
-  margin-top: 12px;
-  background: #eef4fa;
-  border: 1px dashed #b6cce0;
-  border-radius: 6px;
-}
-
-.dashboard-dev-tools > span {
-  font-size: 12px;
-  color: #667889;
 }
 
 /* ===== LIQUID GLASS — header filters, live badge, tags ===== */

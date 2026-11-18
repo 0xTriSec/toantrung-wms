@@ -31,14 +31,16 @@ import type {
   PermissionRow,
 } from "./auditLogtypes";
 
-import { getAuditLogData } from "./auditLogservice";
+import { fetchAuditLogs, getAuditLogData } from "./auditLogservice";
 import UserListPage from "../user-role/UserListPage";
 import ResetRequestsPage from "../user-role/ResetRequestsPage";
 
 import "./AuditLog.css";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
+  create: "Tạo",
   edit: "Sửa",
+  confirm: "Xác nhận",
   cancel: "Hủy",
   adjust: "Điều chỉnh",
 };
@@ -225,16 +227,83 @@ function PermissionMatrix({ data }: AuditPageProps) {
 
 function ActivityLogTable({ data }: AuditPageProps) {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loadingApi, setLoadingApi] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [fallbackLogs, setFallbackLogs] = useState<AuditLogEntry[] | null>(null);
 
-  const pageSize = 3;
+  const pageSize = 10;
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setCurrentPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingApi(true);
+    setApiError(null);
+    const backendAction =
+      actionFilter === "create" ? "CREATE"
+      : actionFilter === "edit" ? "UPDATE"
+      : actionFilter === "confirm" ? "CONFIRM"
+      : actionFilter === "cancel" ? "CANCEL"
+      : undefined;
+    // adjust không có mã BE tương ứng -> lọc client trên kết quả thật.
+    void fetchAuditLogs({
+      page: currentPage,
+      pageSize,
+      q: debouncedSearch || undefined,
+      action: backendAction,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setLogs(res.logs);
+        setTotal(res.total);
+        setFallbackLogs(null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const status = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response?.status;
+        const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+        if (status === 401) setApiError("Phiên đăng nhập hết hạn (401). Hãy đăng nhập lại.");
+        else if (status === 403) setApiError("Tài khoản chưa có quyền xem nhật ký hoạt động (403, cần history:view).");
+        else if (status === 503) setApiError(`Nguồn nhật ký chưa sẵn sàng (503${code ? `, ${code}` : ""}). Vui lòng thử lại.`);
+        else setApiError("Không tải được nhật ký hoạt động trực tiếp. Vui lòng thử lại.");
+        // Fallback hiển thị dữ liệu mẫu chỉ khi mất mạng / chưa đăng nhập / chưa phân quyền / nguồn chưa sẵn sàng,
+        // kèm biểu ngữ rõ ràng — đúng quy ước BUG-R17-01, không im lặng dùng mock.
+        if (status === 401 || status === 403 || status === 503 || status === undefined) {
+          setFallbackLogs(data.logs);
+        } else {
+          setLogs([]);
+          setTotal(0);
+          setFallbackLogs(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingApi(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, debouncedSearch, actionFilter, data.logs]);
+
+  const visibleBase = fallbackLogs ?? logs;
   const filteredLogs = useMemo(() => {
-    const keyword = search.trim().toLocaleLowerCase("vi-VN");
-
-    return data.logs.filter((log) => {
+    const keyword = debouncedSearch.trim().toLocaleLowerCase("vi-VN");
+    return visibleBase.filter((log) => {
+      // BE đã lọc q + action server-side; chỉ lọc bổ sung nhóm + adjust client.
+      if (actionFilter === "adjust" && log.action !== "adjust") return false;
+      if (groupFilter !== "all" && log.materialGroup !== groupFilter) return false;
+      if (!fallbackLogs && keyword.length > 0) return true;
       const searchContent = [
         log.actor,
         log.target,
@@ -245,34 +314,27 @@ function ActivityLogTable({ data }: AuditPageProps) {
       ]
         .join(" ")
         .toLocaleLowerCase("vi-VN");
-
-      const matchesSearch =
-        keyword.length === 0 || searchContent.includes(keyword);
-
-      const matchesAction =
-        actionFilter === "all" || log.action === actionFilter;
-
-      const matchesGroup =
-        groupFilter === "all" ||
-        log.materialGroup === groupFilter;
-
-      return matchesSearch && matchesAction && matchesGroup;
+      return keyword.length === 0 || searchContent.includes(keyword);
     });
-  }, [data.logs, search, actionFilter, groupFilter]);
+  }, [visibleBase, debouncedSearch, actionFilter, groupFilter, fallbackLogs]);
 
-  const total = filteredLogs.length;
+  const totalLabel = fallbackLogs ? filteredLogs.length : total;
+  const totalPages = Math.max(1, Math.ceil(totalLabel / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
 
-  const visibleLogs = filteredLogs.slice(
-    startIndex,
-    startIndex + pageSize
-  );
+  // API thật đã phân trang server-side nên giữ nguyên trang; chỉ cắt trang client khi đang xem dữ liệu mẫu fallback.
+  const visibleLogs = fallbackLogs
+    ? filteredLogs.slice(startIndex, startIndex + pageSize)
+    : filteredLogs;
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const resetPage = () => setCurrentPage(1);
 
   const handleSearch = (value: string) => {
     setSearch(value);
-    resetPage();
   };
 
   const handleActionFilter = (value: string) => {
@@ -287,6 +349,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
 
   const resetFilters = () => {
     setSearch("");
+    setDebouncedSearch("");
     setActionFilter("all");
     setGroupFilter("all");
     resetPage();
@@ -362,6 +425,19 @@ function ActivityLogTable({ data }: AuditPageProps) {
       />
 
       <section className="al-panel al-audit-panel">
+        {fallbackLogs && apiError && (
+          <div style={{ margin: '12px 12px 0', padding: '10px 12px', borderRadius: 8, background: '#fff7e6', border: '1px solid #ffd591', color: '#873800', fontSize: 13 }}>
+            Đang hiển thị dữ liệu mẫu: {apiError}
+          </div>
+        )}
+        {loadingApi && (
+          <div style={{ padding: '10px 12px', color: '#667889', fontSize: 13 }}>Đang tải nhật ký hoạt động trực tiếp...</div>
+        )}
+        {!loadingApi && !fallbackLogs && apiError && (
+          <div style={{ margin: '12px 12px 0', padding: '10px 12px', borderRadius: 8, background: '#fff1f0', border: '1px solid #ffa39e', color: '#a8071a', fontSize: 13 }}>
+            {apiError}
+          </div>
+        )}
         <div className="al-filter-bar">
           <Input
             className="al-search"
@@ -379,7 +455,9 @@ function ActivityLogTable({ data }: AuditPageProps) {
             onChange={handleActionFilter}
             options={[
               { label: "Trạng thái", value: "all" },
+              { label: "Tạo", value: "create" },
               { label: "Sửa", value: "edit" },
+              { label: "Xác nhận", value: "confirm" },
               { label: "Hủy", value: "cancel" },
               { label: "Điều chỉnh", value: "adjust" },
             ]}
@@ -425,18 +503,18 @@ function ActivityLogTable({ data }: AuditPageProps) {
 
         <div className="al-pagination-footer">
           <span>
-            {total === 0
+            {totalLabel === 0
               ? "Hiển thị 0 trong 0 kết quả"
-              : `Hiển thị ${startIndex + 1}–${Math.min(
+              : `Hiển thị ${visibleLogs.length === 0 ? 0 : startIndex + 1}–${Math.min(
                   startIndex + pageSize,
-                  total
-                )} trong ${total} kết quả`}
+                  totalLabel
+                )} trong ${totalLabel} kết quả`}
           </span>
 
           <Pagination
             size="small"
             current={currentPage}
-            total={total}
+            total={totalLabel}
             pageSize={pageSize}
             onChange={(page) => setCurrentPage(page)}
             showSizeChanger={false}

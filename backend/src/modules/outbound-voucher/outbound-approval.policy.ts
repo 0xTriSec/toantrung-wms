@@ -59,16 +59,35 @@ export async function approvalDigest(
 }
 @Injectable()
 export class OutboundApprovalPolicy implements OutboundPolicyPort {
+  /**
+   * Phase 3 (DESIGN DECISION — Q27 chưa chốt):
+   * - Tài liệu xác nhận: SALES được xem đơn xuất (Q18), quy trình KD ký hợp
+   *   đồng → KTT/GĐ duyệt theo hợp đồng → kho xác nhận (Q8).
+   * - Mô hình dữ liệu hiện tại KHÔNG có liên kết đáng tin cậy Account(SALES)
+   *   → Project/Recipient (Account.partnerId chỉ dùng cho SUPPLIER, SALES = null).
+   *   Không dùng userId/partnerId một cách máy móc để suy diễn sở hữu hợp đồng.
+   * - Quyết định least-privilege: SALES chỉ thấy phiếu đã qua duyệt
+   *   (APPROVED/CONFIRMED), ẩn DRAFT nội bộ và CANCELLED. Response đã không
+   *   trả giá/digest nên không lộ giá vốn. Khi BA chốt Q27 (scope theo hợp đồng
+   *   phụ trách), thay filter này bằng quan hệ hợp đồng cụ thể.
+   */
+  async salesReadScope(): Promise<Prisma.GoodsIssueNoteWhereInput> {
+    return { status: { in: ['APPROVED', 'CONFIRMED'] } };
+  }
+
   async canConfirm(
     tx: Prisma.TransactionClient,
     doc: OutboundDocument,
   ): Promise<boolean> {
+    // FULL QUYỀN KTT/GĐ (quyết định vận hành 2026-11-18):
+    // cho phép tự duyệt (approvedById === createdById). Vết duyệt vẫn lưu
+    // đầy đủ approvedById/At/digest để truy vết; confirm vẫn xác minh
+    // vai trò người duyệt + digest khớp nội dung.
     if (
       doc.status !== 'APPROVED' ||
       !doc.approvedById ||
       !doc.approvedAt ||
       !doc.approvalDigest ||
-      doc.approvedById === doc.createdById ||
       doc.approvedAt.getTime() > Date.now()
     )
       return false;

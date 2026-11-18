@@ -42,12 +42,14 @@ import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import {
   getReceiptById,
   getReceiptDocuments,
+  getSavedReceipts,
   cancelReceipt,
 } from './receiptStorage';
 import type { SavedReceipt } from './receiptForm.types';
 import {
   fetchInboundVouchers,
   fetchInboundVoucher,
+  cancelInboundVoucher,
   type InboundVoucher,
 } from './inboundVoucherApi';
 
@@ -58,6 +60,7 @@ import type { GoodsReceipt } from './receipt.types';
 import {
   useReceiptPermissions,
 } from './receiptPermissions';
+import { useAuth } from '../auth/AuthContext';
 const { TextArea } = Input;
 
 export default function InboundVoucherListPage() {
@@ -80,6 +83,10 @@ export default function InboundVoucherListPage() {
   const [apiVouchers, setApiVouchers] = useState<InboundVoucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // BUG-R17-01: chi 401/403/503/mat mang moi duoc roi ve du lieu mau/local,
+  // va khi do PHAI hien bieu ngu. API tra rong (200 + items: []) la trang thai
+  // rong hop le, khong fallback.
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
 
   const [selectedReceiptId, setSelectedReceiptId] =
     useState<string | null>(null);
@@ -166,6 +173,11 @@ export default function InboundVoucherListPage() {
   };
 
   const permissions = useReceiptPermissions();
+  const { user } = useAuth();
+  // KTT (journal:cancel): hủy mọi trạng thái — DRAFT hủy trực tiếp,
+  // CONFIRMED đã ghi sổ vẫn hủy được (backend tự đảo tồn bằng REVERSE_IN).
+  // KHO (inbound:manage, không có journal:cancel) chỉ hủy DRAFT do mình tạo.
+  const canCancelAny = user?.permissions?.includes('journal:cancel') ?? false;
   // ==========================================
   // 5. TẢI DỮ LIỆU: API THẬT -> FALLBACK LOCAL
   // BA UC04/UC05 + authorization-matrix: bảng kê thuộc journal:view.
@@ -182,20 +194,21 @@ export default function InboundVoucherListPage() {
       v.lines.map((line, index) => ({
         id: `${v.id}-${index}`,
         receiptId: v.id,
-        documentNumber: (v as unknown as { receiptNumber?: string }).receiptNumber || v.id.slice(0, 8).toUpperCase(),
+        createdById: v.createdBy,
+        documentNumber: v.receiptNumber || v.id.slice(0, 8).toUpperCase(),
         documentDate: toDisplay(v.receivedDate),
         documentDateIso: v.receivedDate,
-        inboundParty: v.supplierId,
+        inboundParty: v.supplierName ? `${v.supplierCode ?? v.supplierId} · ${v.supplierName}` : (v.supplierCode ?? v.supplierId),
         materialCode: line.materialId,
-        materialName: line.materialId,
-        lotCode: line.lotId,
+        materialName: line.materialName || line.materialId,
+        lotCode: line.lotCode || line.lotId,
         materialGroup: '',
         quantity: Number(line.quantity),
-        unit: '',
-        warehouseCode: v.warehouseId,
+        unit: line.unit ?? '',
+        warehouseCode: v.warehouseCode ?? v.warehouseId,
         receiptType: 'Mua hàng',
         confirmedBy: v.confirmedBy ?? null,
-        status: (v.status === 'CONFIRMED' ? 'recorded' : 'draft') as GoodsReceipt['status'],
+        status: (v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft') as GoodsReceipt['status'],
       })),
     );
   };
@@ -203,51 +216,83 @@ export default function InboundVoucherListPage() {
   const mapApiVoucherToSavedReceipt = (v: InboundVoucher): SavedReceipt => ({
     id: v.id,
     documentNumber:
-      (v as unknown as { receiptNumber?: string }).receiptNumber ||
+      v.receiptNumber ||
       v.id.slice(0, 8).toUpperCase(),
     documentDate: v.receivedDate,
-    inboundParty: v.supplierId,
-    warehouseCode: v.warehouseId,
+    inboundParty: v.supplierName ? `${v.supplierCode ?? v.supplierId} · ${v.supplierName}` : (v.supplierCode ?? v.supplierId),
+    warehouseCode: v.warehouseCode ?? v.warehouseId,
     receiptType: 'Mua hàng',
     description: v.note ?? '',
     materials: v.lines.map((line) => ({
       materialCode: line.materialId,
-      materialName: line.materialId,
+      materialName: line.materialName || line.materialId,
       quantity: Number(line.quantity),
-      lotCode: line.lotId,
-      unit: '',
+      lotCode: line.lotCode || line.lotId,
+      unit: line.unit ?? '',
       projectCode: v.projectId,
     })),
-    status: v.status === 'CONFIRMED' ? 'recorded' : 'draft',
-    lotCode: v.lines[0]?.lotId ?? null,
+    status: v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft',
+    lotCode: (v.lines[0]?.lotCode ?? v.lines[0]?.lotId) ?? null,
     createdAt: `${v.receivedDate}T00:00:00.000Z`,
     confirmedBy: v.confirmedBy,
     confirmedAt: v.confirmedAt,
   });
 
+  const isFallbackError = (err: unknown): boolean => {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 401 || status === 403 || status === 503) return true;
+    // Khong co response: mat mang / loi ket noi.
+    if (status === undefined) return true;
+    return false;
+  };
+
+  const describeFallback = (err: unknown): string => {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 401) return 'Phiên đăng nhập hết hạn (401) — đang hiển thị dữ liệu mẫu.';
+    if (status === 403) return 'Tài khoản không có quyền xem (403) — đang hiển thị dữ liệu mẫu.';
+    if (status === 503) return 'Nguồn dữ liệu chưa sẵn sàng (503) — đang hiển thị dữ liệu mẫu.';
+    return 'Mất kết nối máy chủ — đang hiển thị dữ liệu mẫu.';
+  };
+
   const refreshReceipts = async () => {
     setLoading(true);
     try {
       const res = await fetchInboundVouchers(1, 100);
-      if (res.items.length) {
-        setApiVouchers(res.items);
-        setSavedRows(mapApiToRows(res.items));
-        setLoadError(false);
-        return;
-      }
-      // API rỗng: vẫn hiện dữ liệu mẫu/local để đối chiếu BA.
-      setApiVouchers([]);
-      setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
-      setLoadError(false);
-    } catch {
+      setApiVouchers(res.items);
+      const apiRows = mapApiToRows(res.items);
+      // Bảng kê gộp 2 nguồn: API thật + phiếu local do người dùng tự lưu
+      // (offline/401/403/503). Phiếu local là nguồn chưa đồng bộ nên luôn
+      // hiển thị kèm, tránh tạo xong trắng danh sách. Dữ liệu mẫu mock chỉ
+      // dùng khi mất kết nối, không trộn vào khi API sống.
+      let localRows: GoodsReceipt[] = [];
       try {
-        setApiVouchers([]);
-        setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
-        setLoadError(false);
+        localRows = mapSavedReceiptsToRows(getSavedReceipts());
       } catch {
+        localRows = [];
+      }
+      setSavedRows([...apiRows, ...localRows]);
+      setFallbackReason(null);
+      setLoadError(false);
+      return;
+    } catch (err) {
+      // BUG-R17-01: chi 401/403/503/mat mang moi duoc fallback + PHAI co bieu ngu.
+      if (!isFallbackError(err)) {
         setApiVouchers([]);
         setSavedRows([]);
+        setFallbackReason(null);
         setLoadError(true);
+      } else {
+        try {
+          setApiVouchers([]);
+          setSavedRows(mapSavedReceiptsToRows(getReceiptDocuments()));
+          setFallbackReason(describeFallback(err));
+          setLoadError(false);
+        } catch {
+          setApiVouchers([]);
+          setSavedRows([]);
+          setFallbackReason(null);
+          setLoadError(true);
+        }
       }
     } finally {
       setLoading(false);
@@ -398,21 +443,37 @@ export default function InboundVoucherListPage() {
     allReceipts.map((receipt) => receipt.warehouseCode).filter(Boolean),
   )).sort().map((value) => ({ value, label: value })), [allReceipts]);
 
-  const isApiVoucher = (receiptId: string) =>
-    apiVouchers.some((v) => v.id === receiptId);
-
   // ==========================================
-  // 10. MỞ MODAL HỦY (CHỈ LOCAL/MOCK)
-  // Backend inbound hiện chỉ có DRAFT -> CONFIRMED, chưa có API hủy/đảo phiếu
-  // (xem backend/src/modules/inbound-voucher/README.md). Phiếu API thật do đó
-  // không cho hủy ở client để tránh lệch tồn kho và nhật ký đã over-post.
+  // 10. MỞ MODAL HỦY (LOCAL + API THẬT)
+  // KTT (journal:cancel) hủy mọi trạng thái: DRAFT hủy trực tiếp, CONFIRMED
+  // đã ghi sổ vẫn hủy được (backend tự đảo tồn bằng REVERSE_IN + ghi
+  // INBOUND_CANCEL nên nhật ký/thẻ kho/báo cáo đều hiện vết).
+  // KHO chỉ mở modal hủy cho DRAFT do mình tạo.
   // ==========================================
 
   const handleOpenCancel = (receiptId: string) => {
-    if (isApiVoucher(receiptId)) {
-      messageApi.warning(
-        'Phiếu API đã ghi sổ, chưa hỗ trợ hủy trên máy chủ',
-      );
+    const api = apiVouchers.find((v) => v.id === receiptId);
+    if (api) {
+      if (api.status === 'CANCELLED') {
+        messageApi.warning('Phiếu đã hủy');
+        return;
+      }
+      // KTT mở hủy cho cả DRAFT lẫn CONFIRMED; KHO chỉ DRAFT do mình tạo
+      // và chưa ghi sổ. Backend vẫn kiểm tra cuối cùng.
+      if (!canCancelAny) {
+        if (api.status !== 'DRAFT') {
+          messageApi.warning(
+            'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
+          );
+          return;
+        }
+        if (api.createdBy !== user?.id) {
+          messageApi.warning('Bạn chỉ được hủy phiếu nháp do chính mình tạo');
+          return;
+        }
+      }
+      setCancelReason('');
+      setCancelReceiptId(receiptId);
       return;
     }
     const receipt = getReceiptById(receiptId);
@@ -446,7 +507,7 @@ export default function InboundVoucherListPage() {
   // 12. XÁC NHẬN HỦY PHIẾU
   // ==========================================
 
-  const handleConfirmCancel = () => {
+  const handleConfirmCancel = async () => {
     if (
       !permissions.canCancel ||
       !cancelReceiptId ||
@@ -458,19 +519,43 @@ export default function InboundVoucherListPage() {
     setIsCancelling(true);
 
     try {
-      const success = cancelReceipt(
-        cancelReceiptId,
-        cancelReason.trim(),
-      );
-
-      if (!success) {
-        messageApi.error(
-          'Không thể hủy phiếu nhập kho',
+      const api = apiVouchers.find((v) => v.id === cancelReceiptId);
+      if (api) {
+        // Phiếu API thật: KTT hủy được cả CONFIRMED (backend tự đảo tồn
+        // bằng REVERSE_IN + ghi INBOUND_CANCEL); KHO chỉ DRAFT của mình.
+        try {
+          await cancelInboundVoucher(api.id, api.version, cancelReason.trim());
+        } catch (err) {
+          const status = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response?.status;
+          const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+          const serverMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+          if (status === 409 || code === 'INBOUND_ALREADY_POSTED' || code === 'INSUFFICIENT_STOCK') {
+            messageApi.warning(
+              serverMessage ||
+                'Không thể hủy: tồn kho không đủ để đảo (vật tư đã xuất đi nơi khác).',
+            );
+          } else if (status === 403) {
+            messageApi.warning('Bạn không có quyền hủy phiếu nhập kho');
+          } else {
+            messageApi.error('Không thể hủy phiếu nhập kho');
+          }
+          return;
+        }
+      } else {
+        const success = cancelReceipt(
+          cancelReceiptId,
+          cancelReason.trim(),
         );
-        return;
+
+        if (!success) {
+          messageApi.error(
+            'Không thể hủy phiếu nhập kho',
+          );
+          return;
+        }
       }
 
-      refreshReceipts();
+      await refreshReceipts();
 
       setCancelReceiptId(null);
       setCancelReason('');
@@ -639,16 +724,28 @@ export default function InboundVoucherListPage() {
           <Alert type="error" showIcon message="Không đọc được dữ liệu phiếu nhập."
             action={<Button onClick={refreshReceipts}>Thử lại</Button>} />
         )}
+        {fallbackReason && !loadError && (
+          <Alert type="warning" showIcon message="Dữ liệu mẫu" description={fallbackReason} style={{ margin: '12px 14px 0' }} />
+        )}
         <ReceiptTable
             loading={loading}
             canResumeDraft={permissions.canCreate}
             data={filteredReceipts}
             onView={setSelectedReceiptId}
             onEdit={(receiptId) => {
-              const localDraft = getReceiptById(receiptId)?.status === 'draft';
-              const apiDraft = apiVouchers.find((v) => v.id === receiptId)?.status === 'DRAFT';
-              const draft = localDraft || apiDraft;
-              if (!permissions.canEdit && !(draft && permissions.canCreate)) {
+              const localStatus = getReceiptById(receiptId)?.status;
+              const apiStatus = apiVouchers.find((v) => v.id === receiptId)?.status;
+              const isDraft = localStatus
+                ? localStatus === 'draft'
+                : apiStatus === 'DRAFT';
+              // Chứng từ đã ghi sổ (CONFIRMED/recorded) KHÔNG sửa trực tiếp.
+              if (!isDraft) {
+                messageApi.warning(
+                  'Phiếu đã ghi sổ, không thể sửa trực tiếp. Hãy lập phiếu điều chỉnh.',
+                );
+                return;
+              }
+              if (!permissions.canEdit && !permissions.canCreate) {
                 messageApi.warning(
                   'Bạn không có quyền sửa phiếu nhập kho',
                 );
@@ -667,8 +764,84 @@ export default function InboundVoucherListPage() {
 
               handleOpenCancel(receiptId);
             }}
+            onAdjust={(receiptId) => {
+              if (!permissions.canCreate) {
+                messageApi.warning(
+                  'Bạn không có quyền lập phiếu điều chỉnh',
+                );
+                return;
+              }
+              const api = apiVouchers.find((v) => v.id === receiptId);
+              if (api) {
+                if (api.status !== 'CONFIRMED') {
+                  messageApi.warning('Chỉ phiếu đã ghi sổ mới cần lập phiếu điều chỉnh');
+                  return;
+                }
+                navigate(createPath, {
+                  state: {
+                    adjustmentSource: {
+                      sourceDocumentNumber: api.receiptNumber || api.id.slice(0, 8).toUpperCase(),
+                      inboundParty: api.supplierName
+                        ? `${api.supplierCode ?? api.supplierId} · ${api.supplierName}`
+                        : api.supplierId,
+                      warehouseCode: api.warehouseCode ?? api.warehouseId,
+                      description: `Điều chỉnh cho phiếu ${api.receiptNumber || api.id.slice(0, 8).toUpperCase()} đã ghi sổ — nhập số chênh lệch cần bổ sung, không sửa trực tiếp chứng từ gốc.`,
+                      materials: api.lines.map((line) => ({
+                        materialCode: line.materialId,
+                        materialName: line.materialName || line.materialId,
+                        unit: line.unit ?? '',
+                        quantity: Number(line.quantity) || 1,
+                        lotCode: line.lotCode || line.lotId,
+                        projectCode: api.projectId,
+                      })),
+                    },
+                  },
+                });
+                return;
+              }
+              const local = getReceiptById(receiptId);
+              if (!local) {
+                messageApi.warning('Không tìm thấy phiếu gốc để điều chỉnh');
+                return;
+              }
+              if (local.status !== 'recorded') {
+                messageApi.warning('Chỉ phiếu đã ghi sổ mới cần lập phiếu điều chỉnh');
+                return;
+              }
+              navigate(createPath, {
+                state: {
+                  adjustmentSource: {
+                    sourceDocumentNumber: local.documentNumber,
+                    inboundParty: local.inboundParty,
+                    warehouseCode: local.warehouseCode,
+                    description: `Điều chỉnh cho phiếu ${local.documentNumber} đã ghi sổ — nhập số chênh lệch cần bổ sung, không sửa trực tiếp chứng từ gốc.`,
+                    materials: (local.materials ?? []).map((m) => ({
+                      materialCode: m.materialCode ?? '',
+                      materialName: m.materialName ?? m.materialCode ?? '',
+                      unit: m.unit ?? '',
+                      quantity: m.quantity ?? 1,
+                      unitPrice: m.unitPrice,
+                      lotCode: m.lotCode ?? m.supplierLotCode,
+                      projectCode: m.projectCode,
+                      contractCode: m.contractCode,
+                      sourceDocumentCode: m.sourceDocumentCode,
+                      counterAccount: m.counterAccount,
+                      cost: m.cost,
+                      sourceAmount: m.sourceAmount,
+                      foreignUnitPrice: m.foreignUnitPrice,
+                      foreignAmount: m.foreignAmount,
+                      groupName: m.groupName,
+                      lineDescription: m.lineDescription,
+                    })),
+                  },
+                },
+              });
+            }}
             canEdit={permissions.canEdit}
             canCancel={permissions.canCancel}
+            canAdjust={permissions.canCreate}
+            currentUserId={user?.id}
+            canCancelAny={canCancelAny}
           />
       </Card>
 
@@ -746,24 +919,42 @@ export default function InboundVoucherListPage() {
           </Flex>
 
           {/* Thông báo */}
-          <Typography.Paragraph
-            style={{
-              color: '#73849a',
-              fontSize: 13,
-              textAlign: 'center',
-              marginBottom: 24,
-            }}
-          >
-            Phiếu đã ghi nhận chỉ được hủy bởi{' '}
-            <strong
+            <Typography.Paragraph
               style={{
-                color: '#263a50',
+                color: '#73849a',
+                fontSize: 13,
+                textAlign: 'center',
+                marginBottom: 24,
               }}
             >
-              Kế toán tổng hợp
-            </strong>
-            . Thao tác này được lưu vào lịch sử.
-          </Typography.Paragraph>
+              {canCancelAny ? (
+                <>
+                  Kế toán tổng hợp được hủy{' '}
+                  <strong
+                    style={{
+                      color: '#263a50',
+                    }}
+                  >
+                    mọi trạng thái
+                  </strong>
+                  {' '}(kể cả phiếu đã ghi sổ — tồn kho sẽ được đảo và lưu vết
+                  vào nhật ký). Bắt buộc nhập lý do hủy.
+                </>
+              ) : (
+                <>
+                  Bạn chỉ được hủy phiếu{' '}
+                  <strong
+                    style={{
+                      color: '#263a50',
+                    }}
+                  >
+                    nháp do chính mình tạo
+                  </strong>
+                  . Phiếu đã ghi sổ hãy liên hệ Kế toán tổng hợp. Thao tác này
+                  được lưu vào lịch sử.
+                </>
+              )}
+            </Typography.Paragraph>
 
           {/* Lý do hủy */}
           <div

@@ -3,7 +3,7 @@ import type { DashboardData, Transaction } from "../features/dashboard/dashboard
 import { fetchStockReports } from "../features/stock-report/stockReportApi";
 import { fetchInventoryJournal, type JournalMovement } from "../features/inventory/journalApi";
 import { fetchInboundVouchers } from "../features/inbound-voucher/inboundVoucherApi";
-import { fetchOutboundVouchers } from "../features/outbound-voucher/outboundVoucherApi";
+import { fetchOutboundVouchersPage } from "../features/outbound-voucher/outboundVoucherApi";
 import { fetchStocktakes } from "../features/stocktake/stocktakeApi";
 import { fetchWarehouses } from "../features/stock-report/stockReportApi";
 
@@ -14,6 +14,24 @@ export interface DashboardQuery {
   endDate: string;
   warehouseCode?: string;
   mode?: MockMode;
+}
+
+/** 429 = default throttle BE (100 req/phút/IP). Dashboard gọi ~10 request/lần tải
+ * (StrictMode còn gọi 2 lần), cộng chuông thông báo poll 10s nên dễ chạm trần khi
+ * reload dồn dập. Tự thử lại 2 lần với backoff để banner tự hết mà không cần F5 tay. */
+async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status !== 429 || attempt === retries) throw err;
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
 }
 
 function toDisplayDateTime(isoDate: string): string {
@@ -122,6 +140,7 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
       chart: [],
       pendingTasks: [],
       transactions: [],
+      isMock: false,
     };
   }
 
@@ -131,36 +150,65 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
   try {
     const [stockRes, journalRes, inboundRes, outboundRes, stocktakeRes, warehouseRes] =
       await Promise.allSettled([
-        fetchStockReports({
-          from: query.startDate,
-          to: query.endDate,
-          ...(warehouseFilter ? { warehouseCode: warehouseFilter } : {}),
-        }),
-        collectJournal(query.startDate, query.endDate, warehouseFilter),
-        fetchInboundVouchers(1, 20),
-        fetchOutboundVouchers(),
-        fetchStocktakes(1, 20),
-        fetchWarehouses(),
+        withRetry(() =>
+          fetchStockReports({
+            from: query.startDate,
+            to: query.endDate,
+            ...(warehouseFilter ? { warehouseCode: warehouseFilter } : {}),
+          }),
+        ),
+        withRetry(() => collectJournal(query.startDate, query.endDate, warehouseFilter)),
+        withRetry(() => fetchInboundVouchers(1, 20)),
+        withRetry(() => fetchOutboundVouchersPage(1, 100)),
+        withRetry(() => fetchStocktakes(1, 20)),
+        withRetry(() => fetchWarehouses()),
       ]);
 
     const stockItems = stockRes.status === "fulfilled" ? stockRes.value.items : [];
     const movements = journalRes.status === "fulfilled" ? journalRes.value : [];
     const inboundVouchers = inboundRes.status === "fulfilled" ? inboundRes.value.items ?? [] : [];
-    const outboundVouchers = outboundRes.status === "fulfilled" ? outboundRes.value : [];
+    const outboundVouchers =
+      outboundRes.status === "fulfilled" ? outboundRes.value.items ?? [] : [];
     const stocktakeDocs =
       stocktakeRes.status === "fulfilled" ? stocktakeRes.value.items ?? [] : [];
     const warehouseList = warehouseRes.status === "fulfilled" ? warehouseRes.value : [];
 
-    // Nếu toàn bộ nguồn thật đều lỗi (mất mạng / chưa đăng nhập / chưa có quyền),
-    // giữ khung hình bằng dữ liệu mẫu để test và demo không vỡ layout.
-    // Khi BE sẵn sàng, nhánh này không bao giờ chạy.
+    // BUG-R8-01: loi tung nguon de UI hien trang thai loi rieng tung the, khong hien 0 gia.
+    const describeSourceError = (r: PromiseSettledResult<unknown>, label: string): string | null => {
+      if (r.status === "fulfilled") return null;
+      const err = r.reason as { response?: { status?: number }; message?: string };
+      const http = err?.response?.status;
+      if (http === 401) return `${label}: phien dang nhap het han (401).`;
+      if (http === 403) return `${label}: tai khoan chua co quyen (403).`;
+      if (http === 429) return `${label}: qua nhieu yeu cau trong 1 phut (429), vui long doi chut roi tai lai.`;
+      if (http === 503) return `${label}: nguon chua san sang (503).`;
+      if (http !== undefined) return `${label}: khong tai duoc (ma ${http}).`;
+      return `${label}: mat mang hoac loi khong xac dinh.`;
+    };
+    const errors: Record<string, string> = {};
+    const stockErr = describeSourceError(stockRes, "Ton kho");
+    if (stockErr) errors.stock = stockErr;
+    const journalErr = describeSourceError(journalRes, "Nhat ky");
+    if (journalErr) errors.journal = journalErr;
+    const inboundErr = describeSourceError(inboundRes, "Phieu nhap");
+    if (inboundErr) errors.inbound = inboundErr;
+    const outboundErr = describeSourceError(outboundRes, "Phieu xuat");
+    if (outboundErr) errors.outbound = outboundErr;
+    const stocktakeErr = describeSourceError(stocktakeRes, "Kiem ke");
+    if (stocktakeErr) errors.stocktake = stocktakeErr;
+    const warehouseErr = describeSourceError(warehouseRes, "Kho");
+    if (warehouseErr) errors.warehouses = warehouseErr;
+
+    // BUG-R8-01: neu toan bo nguon that deu loi (mat mang / chua dang nhap /
+    // chua co quyen), giu khung hinh bang du lieu mau + danh dau isMock de UI
+    // hien bieu ngu "Du lieu mau". Khi BE san sang, nhanh nay khong bao gio chay.
     const allFailed =
       stockRes.status === "rejected" &&
       journalRes.status === "rejected" &&
       inboundRes.status === "rejected" &&
       outboundRes.status === "rejected" &&
       stocktakeRes.status === "rejected";
-    if (allFailed) return structuredClone(dashboardMockData);
+    if (allFailed) return { ...structuredClone(dashboardMockData), isMock: true, errors };
 
     const num = (v: string | number | null | undefined): number => {
       const n = Number(v ?? 0);
@@ -289,9 +337,11 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
         },
       ],
       transactions,
+      isMock: false,
+      ...(Object.keys(errors).length ? { errors } : {}),
     };
   } catch {
-    // Rớt mạng / 403 giữa chừng: trả khung mẫu để UI không trắng trang.
-    return structuredClone(dashboardMockData);
+    // BUG-R8-01: rot mang / 403 giua chung: tra khung mau + isMock de UI hien bieu ngu.
+    return { ...structuredClone(dashboardMockData), isMock: true, errors: { all: "Mat mang hoac loi khong xac dinh." } };
   }
 }

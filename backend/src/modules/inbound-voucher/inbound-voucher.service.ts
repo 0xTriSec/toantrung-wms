@@ -4,6 +4,7 @@ import type { AuthUser } from '../../common/current-user.decorator';
 import { InventoryCoreService } from '../inventory-core';
 import {
   ConfirmInboundVoucherDto,
+  CancelInboundVoucherDto,
   CreateInboundVoucherDto,
   ListInboundVouchersDto,
   UpdateInboundVoucherDto,
@@ -11,6 +12,7 @@ import {
 import { PrismaInboundRepositoryAdapter } from './prisma-inbound-repository.adapter';
 import {
   authorize,
+  denied,
   fail,
   missing,
   quantity,
@@ -135,6 +137,95 @@ export class InboundVoucherService {
         });
         await this.repo().audit(tx, {
           action: 'CONFIRM',
+          actor: { userId: actor.id },
+          before,
+          after,
+        });
+        return after;
+      }),
+    );
+  }
+
+  /**
+   * Hủy phiếu nhập ở mọi trạng thái (DESIGN DECISION 2026-11-18 theo yêu cầu
+   * nghiệp vụ: hủy mua / hủy hợp tác sau khi đã xác nhận vẫn phải hủy được).
+   * - KHO (inbound:manage, không có journal:cancel): chỉ tự hủy DRAFT do
+   *   chính mình tạo và chưa ghi sổ (giữ nguyên luật cũ).
+   * - KTT (journal:cancel): hủy mọi DRAFT, và hủy cả CONFIRMED đã ghi sổ —
+   *   khi đó trong cùng transaction ghi thêm bút toán REVERSE_IN để đảo tồn,
+   *   phiếu chuyển CONFIRMED -> CANCELLED, lý do hủy bắt buộc ≥ 5 ký tự,
+   *   ghi INBOUND_CANCEL (before/after đầy đủ) nên nhật ký nhập – xuất,
+   *   thẻ kho, báo cáo tồn đều hiện vết.
+   * CONFIRMED đã bị xuất đi nơi khác (không đủ tồn để đảo) thì trả 409
+   * INSUFFICIENT_STOCK, không đổi trạng thái phiếu.
+   */
+  async cancel(actor: AuthUser, id: string, input: CancelInboundVoucherDto) {
+    const canCancelAny = actor.permissions?.includes('journal:cancel') ?? false;
+    const canManageInbound =
+      actor.permissions?.includes('inbound:manage') ?? false;
+    if (!canCancelAny && !canManageInbound) denied();
+    if (!actor?.id) denied();
+    const dto = validated(CancelInboundVoucherDto, input);
+    const reason = dto.cancelReason.trim();
+    if (reason.length < 5) {
+      fail('INVALID_CANCEL_REASON', 'Lý do hủy phiếu phải có ít nhất 5 ký tự');
+    }
+    return write(() =>
+      this.repo().transaction(async (tx) => {
+        const before = await this.repo().lock(tx, id);
+        if (!before) missing('INBOUND_NOT_FOUND');
+        if (before.status === 'CANCELLED') return before;
+        if (before.version !== dto.version) {
+          fail(
+            'INBOUND_ALREADY_POSTED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        }
+        // KHO không có journal:cancel: chỉ hủy DRAFT do chính mình tạo,
+        // không đụng tới phiếu CONFIRMED của bất kỳ ai.
+        if (!canCancelAny) {
+          if (before.createdBy !== actor.id) denied();
+          if (before.status !== 'DRAFT') {
+            fail(
+              'INBOUND_ALREADY_POSTED',
+              'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
+            );
+          }
+          const posted = await this.repo().hasPostings(tx, id);
+          if (posted) {
+            fail(
+              'INBOUND_ALREADY_POSTED',
+              'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
+            );
+          }
+        } else if (before.status === 'CONFIRMED') {
+          // KTT hủy phiếu đã ghi sổ: đảo tồn trước, hết tồn để đảo thì
+          // reverseConfirmedPostings ném 409 và transaction rollback.
+          await this.repo().reverseConfirmedPostings(tx, id, actor.id);
+        } else if (before.status === 'DRAFT') {
+          // DRAFT lẽ ra chưa ghi sổ; nếu đã có bút toán (dữ liệu lệch)
+          // thì chặn để tránh mồ côi sổ cái — phải xác nhận rồi hủy đúng luồng.
+          const posted = await this.repo().hasPostings(tx, id);
+          if (posted) {
+            fail(
+              'INBOUND_ALREADY_POSTED',
+              'Phiếu đã ghi sổ, không thể hủy trực tiếp',
+            );
+          }
+        } else {
+          fail(
+            'INBOUND_ALREADY_POSTED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        }
+        const after = await this.repo().markCancelled(
+          tx,
+          id,
+          dto.version,
+          reason,
+        );
+        await this.repo().audit(tx, {
+          action: 'CANCEL',
           actor: { userId: actor.id },
           before,
           after,

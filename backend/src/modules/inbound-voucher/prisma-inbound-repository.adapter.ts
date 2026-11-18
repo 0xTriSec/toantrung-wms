@@ -1,5 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service';
 import type {
   CreateInboundVoucherDto,
@@ -9,7 +10,11 @@ import type { Actor, Transaction } from './inbound-voucher.ports';
 import { InboundCatalogAdapter } from './prisma-catalog.adapter';
 
 type ReceiptWithDetails = Prisma.GoodsReceiptNoteGetPayload<{
-  include: { details: true };
+  include: {
+    warehouse: true;
+    supplier: true;
+    details: { include: { material: true; batch: true } };
+  };
 }>;
 
 /**
@@ -41,25 +46,39 @@ export class PrismaInboundRepositoryAdapter {
       row.receivedDate instanceof Date
         ? row.receivedDate.toISOString().slice(0, 10)
         : String((row as unknown as { receivedDate: string }).receivedDate);
+    const warehouse = (row as unknown as { warehouse?: { warehouseCode?: string; warehouseName?: string } }).warehouse;
+    const supplier = (row as unknown as { supplier?: { code?: string; name?: string } }).supplier;
     const result: InboundVoucherResponseDto = {
       id: row.id,
-      warehouseId: row.warehouseId,
+      warehouseId: warehouse?.warehouseCode ?? row.warehouseId,
       receivedDate,
-      supplierId: row.supplierId,
-      status: (row.status === 'CONFIRMED' ? 'CONFIRMED' : 'DRAFT') as
+      supplierId: supplier?.code ?? row.supplierId,
+      status: (row.status === 'CONFIRMED' ? 'CONFIRMED' : row.status === 'CANCELLED' ? 'CANCELLED' : 'DRAFT') as
         | 'DRAFT'
-        | 'CONFIRMED',
+        | 'CONFIRMED'
+        | 'CANCELLED',
       version: (row as unknown as { version: number }).version ?? 1,
       createdBy: row.createdById,
       lines: row.details
         .slice()
         .sort((a, b) => a.id.localeCompare(b.id))
-        .map((line) => ({
-          materialId: line.materialCode,
-          ...(line.batchId ? { lotId: line.batchId } : {}),
-          quantity: line.quantity.toFixed(3),
-        })),
+        .map((line) => {
+          const material = (line as unknown as { material?: { name?: string; unit?: string } }).material;
+          const batch = (line as unknown as { batch?: { batchCode?: string | null } }).batch;
+          return {
+            materialId: line.materialCode,
+            ...(material?.name ? { materialName: material.name } : {}),
+            ...(material?.unit ? { unit: material.unit } : {}),
+            ...(line.batchId ? { lotId: line.batchId } : {}),
+            ...(batch?.batchCode ? { lotCode: batch.batchCode } : {}),
+            quantity: line.quantity.toFixed(3),
+          };
+        }),
     };
+    if (warehouse?.warehouseCode) result.warehouseCode = warehouse.warehouseCode;
+    if (warehouse?.warehouseName) result.warehouseName = warehouse.warehouseName;
+    if (supplier?.code) result.supplierCode = supplier.code;
+    if (supplier?.name) result.supplierName = supplier.name;
     const receiptNumber = (row as unknown as { receiptNumber: string | null }).receiptNumber;
     if (receiptNumber) result.receiptNumber = receiptNumber;
     const projectId = (row as unknown as { projectId: string | null })
@@ -74,6 +93,9 @@ export class PrismaInboundRepositoryAdapter {
       .confirmedAt;
     if (confirmedAt instanceof Date)
       result.confirmedAt = confirmedAt.toISOString();
+    const cancelReason = (row as unknown as { cancelReason: string | null })
+      .cancelReason;
+    if (cancelReason) result.cancelReason = cancelReason;
     return result;
   }
 
@@ -112,6 +134,7 @@ export class PrismaInboundRepositoryAdapter {
         line.materialId,
         line.lotId,
         line.quantity,
+        header.supplierId,
       );
       details.push({
         materialCode: resolved.materialCode,
@@ -121,6 +144,9 @@ export class PrismaInboundRepositoryAdapter {
     }
     const created = await client.goodsReceiptNote.create({
       data: {
+        ...(data.receiptNumber?.trim()
+          ? { receiptNumber: data.receiptNumber.trim().toUpperCase() }
+          : {}),
         warehouseId: header.warehouseId,
         supplierId: header.supplierId,
         projectId: header.projectId,
@@ -131,7 +157,11 @@ export class PrismaInboundRepositoryAdapter {
         version: 1,
         details: { create: details },
       } as unknown as Prisma.GoodsReceiptNoteUncheckedCreateInput,
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
     });
     return this.toResponse(created as unknown as ReceiptWithDetails);
   }
@@ -139,7 +169,11 @@ export class PrismaInboundRepositoryAdapter {
   async get(id: string): Promise<InboundVoucherResponseDto | null> {
     const row = await this.prisma.goodsReceiptNote.findUnique({
       where: { id },
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
     });
     if (!row) return null;
     return this.toResponse(row as unknown as ReceiptWithDetails);
@@ -156,7 +190,11 @@ export class PrismaInboundRepositoryAdapter {
   }> {
     const total = await this.prisma.goodsReceiptNote.count();
     const rows = await this.prisma.goodsReceiptNote.findMany({
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: (query.page - 1) * query.pageSize,
       take: query.pageSize,
@@ -181,10 +219,27 @@ export class PrismaInboundRepositoryAdapter {
     );
     const row = await client.goodsReceiptNote.findUnique({
       where: { id },
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
     });
     if (!row) return null;
     return this.toResponse(row as unknown as ReceiptWithDetails);
+  }
+
+  async hasPostings(tx: Transaction, id: string): Promise<boolean> {
+    const client = this.client(tx);
+    const posted = await client.inventoryTransaction.count({
+      where: {
+        OR: [
+          { sourceType: 'INBOUND_VOUCHER', sourceId: id },
+          { receiptId: id },
+        ],
+      },
+    });
+    return posted > 0;
   }
 
   async replace(
@@ -202,6 +257,7 @@ export class PrismaInboundRepositoryAdapter {
         line.materialId,
         line.lotId,
         line.quantity,
+        header.supplierId,
       );
       details.push({
         materialCode: resolved.materialCode,
@@ -210,8 +266,12 @@ export class PrismaInboundRepositoryAdapter {
       });
     }
     const updated = await client.goodsReceiptNote.updateMany({
-      where: { id, status: 'DRAFT', version },
+      // DB thật còn tồn PENDING (default migration) — coi như DRAFT.
+      where: { id, status: { in: ['DRAFT', 'PENDING'] }, version },
       data: {
+        ...(data.receiptNumber?.trim()
+          ? { receiptNumber: data.receiptNumber.trim().toUpperCase() }
+          : { receiptNumber: null }),
         warehouseId: header.warehouseId,
         supplierId: header.supplierId,
         projectId: header.projectId,
@@ -233,7 +293,11 @@ export class PrismaInboundRepositoryAdapter {
     }
     const row = await client.goodsReceiptNote.findUniqueOrThrow({
       where: { id },
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
     });
     return this.toResponse(row as unknown as ReceiptWithDetails);
   }
@@ -246,7 +310,8 @@ export class PrismaInboundRepositoryAdapter {
   ): Promise<InboundVoucherResponseDto> {
     const client = this.client(tx);
     const updated = await client.goodsReceiptNote.updateMany({
-      where: { id, status: 'DRAFT', version },
+      // DB thật còn tồn PENDING (default migration) — coi như DRAFT.
+      where: { id, status: { in: ['DRAFT', 'PENDING'] }, version },
       data: {
         status: 'CONFIRMED',
         version: version + 1,
@@ -261,15 +326,156 @@ export class PrismaInboundRepositoryAdapter {
     }
     const row = await client.goodsReceiptNote.findUniqueOrThrow({
       where: { id },
-      include: { details: true },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
     });
     return this.toResponse(row as unknown as ReceiptWithDetails);
+  }
+
+  async markCancelled(
+    tx: Transaction,
+    id: string,
+    version: number,
+    cancelReason: string,
+  ): Promise<InboundVoucherResponseDto> {
+    const client = this.client(tx);
+    // Hủy được cả DRAFT và CONFIRMED (CONFIRMED chỉ KTT journal:cancel,
+    // service đã kiểm tra; tồn kho được đảo bằng bút toán REVERSE_IN
+    // trước khi gọi hàm này nên ở đây chỉ đổi trạng thái).
+    const updated = await client.goodsReceiptNote.updateMany({
+      // DB thật còn tồn PENDING (default migration) — coi như DRAFT.
+      where: { id, status: { in: ['DRAFT', 'PENDING', 'CONFIRMED'] }, version },
+      data: {
+        status: 'CANCELLED',
+        version: version + 1,
+        cancelReason,
+      } as unknown as Prisma.GoodsReceiptNoteUncheckedUpdateInput,
+    });
+    if (!updated.count) {
+      throw new ConflictException(
+        'Phiếu đã xác nhận hoặc đã thay đổi, vui lòng tải lại',
+      );
+    }
+    const row = await client.goodsReceiptNote.findUniqueOrThrow({
+      where: { id },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+      },
+    });
+    return this.toResponse(row as unknown as ReceiptWithDetails);
+  }
+
+  /**
+   * Đảo tồn cho phiếu CONFIRMED bị hủy (hủy mua / hủy hợp tác sau ghi sổ).
+   * Mỗi bút toán IN gốc của phiếu được đảo bằng một bút toán REVERSE_IN
+   * cùng kho/vật tư/lô/dự án/số lượng (sourceLineKey `REVERSAL-<key>` để
+   * không đụng unique (sourceType, sourceId, sourceLineKey)).
+   * INVENTORY_QUERY_POLICY ánh xạ REVERSE_IN -> OUT nên nhật ký nhập – xuất,
+   * thẻ kho, báo cáo tồn tự hiện dòng đảo và trừ tồn đúng.
+   * Hết tồn để đảo (đã xuất đi nơi khác) thì ném 409 INSUFFICIENT_STOCK,
+   * không đổi trạng thái phiếu.
+   */
+  async reverseConfirmedPostings(
+    tx: Transaction,
+    id: string,
+    actorId: string,
+  ): Promise<void> {
+    const client = this.client(tx);
+    const originals = await client.inventoryTransaction.findMany({
+      where: {
+        OR: [
+          { sourceType: 'INBOUND_VOUCHER', sourceId: id },
+          { receiptId: id },
+        ],
+      },
+      orderBy: { sourceLineKey: 'asc' },
+    });
+    // Phiếu CONFIRMED nhưng chưa có bút toán (dữ liệu cũ / ghi sổ lỗi):
+    // cho hủy trạng thái, không cần đảo tồn.
+    if (!originals.length) return;
+    // Chặn đảo 2 lần: phiếu đã có REVERSE_IN thì không tạo thêm.
+    if (originals.some((row) => row.transactionType === 'REVERSE_IN')) return;
+    // Chỉ đảo các bút toán IN gốc của phiếu; các loại khác (nếu có do
+    // dữ liệu lệch) giữ nguyên để không ảnh hưởng sổ cái ngoài phạm vi.
+    const inboundOnly = originals.filter(
+      (row) => row.transactionType === 'IN',
+    );
+    if (!inboundOnly.length) return;
+    const now = new Date();
+    for (const src of inboundOnly) {
+      const reversalKey = `REVERSAL-${src.sourceLineKey}`.slice(0, 100);
+      const existed = await client.inventoryTransaction.findUnique({
+        where: {
+          sourceType_sourceId_sourceLineKey: {
+            sourceType: src.sourceType,
+            sourceId: src.sourceId,
+            sourceLineKey: reversalKey,
+          },
+        },
+        select: { id: true },
+      });
+      if (existed) continue;
+      await client.inventoryTransaction.create({
+        data: {
+          sourceType: src.sourceType,
+          sourceId: src.sourceId,
+          sourceLineKey: reversalKey,
+          receiptId: src.receiptId ?? id,
+          issueId: null,
+          returnId: null,
+          transactionType: 'REVERSE_IN',
+          warehouseId: src.warehouseId,
+          materialCode: src.materialCode,
+          batchId: src.batchId,
+          projectId: src.projectId,
+          quantity: src.quantity,
+          unitPrice: src.unitPrice ?? new Prisma.Decimal(0),
+          totalAmount: new Prisma.Decimal(0),
+          transactionDate: now,
+          performedById: actorId,
+        },
+      });
+      const batchKey = src.batchId ?? '';
+      await client.$executeRaw(Prisma.sql`
+        INSERT INTO "inventories" (
+          "id", "warehouse_id", "material_code", "batch_id", "batch_key",
+          "opening_stock", "total_imported", "total_exported", "closing_stock", "updated_at"
+        ) VALUES (
+          ${randomUUID()}, ${src.warehouseId}, ${src.materialCode}, ${src.batchId}, ${batchKey},
+          0, 0, 0, 0, CURRENT_TIMESTAMP
+        )
+        ON CONFLICT ("warehouse_id", "material_code", "batch_key") DO NOTHING
+      `);
+      const changed = await client.$queryRaw<Array<{ closing_stock: Prisma.Decimal }>>(Prisma.sql`
+        UPDATE "inventories"
+        SET "total_exported" = COALESCE("total_exported", 0) + ${src.quantity},
+            "closing_stock" = COALESCE("closing_stock", 0) - ${src.quantity},
+            "updated_at" = CURRENT_TIMESTAMP
+        WHERE "warehouse_id" = ${src.warehouseId}
+          AND "material_code" = ${src.materialCode}
+          AND "batch_key" = ${batchKey}
+          AND COALESCE("closing_stock", 0) >= ${src.quantity}
+        RETURNING "closing_stock"
+      `);
+      if (!changed.length) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'INSUFFICIENT_STOCK',
+          message: `Tồn kho không đủ để hủy phiếu (vật tư ${src.materialCode} đã xuất đi nơi khác)`,
+        });
+      }
+    }
   }
 
   async audit(
     tx: Transaction,
     event: {
-      action: 'CREATE' | 'UPDATE' | 'CONFIRM';
+      action: 'CREATE' | 'UPDATE' | 'CONFIRM' | 'CANCEL';
       actor: Actor;
       before: InboundVoucherResponseDto | null;
       after: InboundVoucherResponseDto;

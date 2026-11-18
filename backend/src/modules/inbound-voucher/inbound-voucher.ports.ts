@@ -6,7 +6,10 @@ import type {
 export interface Actor { userId: string }
 // BA + authorization-matrix: xem bảng kê thuộc journal:view (UC04/UC05),
 // tạo/sửa/xác nhận thuộc inbound:manage (UC02).
-export type Permission = 'journal:view' | 'inbound:manage';
+// Hủy: KHO dùng inbound:manage để tự hủy DRAFT do mình tạo;
+// KTT giữ journal:cancel — hủy mọi DRAFT và cả CONFIRMED đã ghi sổ
+// (backend tự đảo tồn bằng REVERSE_IN trong cùng transaction).
+export type Permission = 'journal:view' | 'inbound:manage' | 'journal:cancel';
 export type Transaction = InventoryTransactionContext;
 export interface InboundAdapters {
   authenticate(request: unknown): Promise<Actor | null>;
@@ -22,7 +25,8 @@ export interface InboundAdapters {
     lock(tx: Transaction, id: string): Promise<InboundVoucherResponseDto | null>;
     replace(tx: Transaction, id: string, version: number, data: CreateInboundVoucherDto): Promise<InboundVoucherResponseDto>;
     markConfirmed(tx: Transaction, id: string, version: number, actor: Actor): Promise<InboundVoucherResponseDto>;
-    audit(tx: Transaction, event: {action: 'CREATE' | 'UPDATE' | 'CONFIRM'; actor: Actor; before: InboundVoucherResponseDto | null; after: InboundVoucherResponseDto}): Promise<void>;
+    markCancelled(tx: Transaction, id: string, version: number, cancelReason: string): Promise<InboundVoucherResponseDto>;
+    audit(tx: Transaction, event: {action: 'CREATE' | 'UPDATE' | 'CONFIRM' | 'CANCEL'; actor: Actor; before: InboundVoucherResponseDto | null; after: InboundVoucherResponseDto}): Promise<void>;
   };
 }
 export const INBOUND_ADAPTERS = Symbol('INBOUND_ADAPTERS');

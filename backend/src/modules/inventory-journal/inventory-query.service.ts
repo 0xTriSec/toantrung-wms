@@ -1,4 +1,4 @@
-﻿import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   INVENTORY_QUERY_SOURCE,
@@ -102,7 +102,11 @@ export class InventoryQueryService {
       }
       return true;
     });
-    return { ...period, ...this.page(items, query) };
+    // UX nhật ký: mới nhất lên đầu để phiếu vừa xác nhận hiện ngay trang 1,
+    // không phải lật tới trang cuối. `load()` vẫn giữ thứ tự tăng dần để
+    // tính số dư thẻ kho/báo cáo nhất quán; ở đây chỉ đảo thứ tự hiển thị.
+    const newestFirst = items.slice().reverse();
+    return { ...period, ...this.page(newestFirst, query) };
   }
 
   async card(materialCode: string, query: InventoryQueryDto) {

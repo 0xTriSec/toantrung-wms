@@ -525,7 +525,9 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     const filtered = (rows as any[]).filter((r: any) =>
       isRecoveredWarehouse(r.warehouse?.warehouseType),
     );
-    const useRows = (filtered.length ? filtered : (rows as any[]).filter(() => !params.warehouseCode)).slice(0, limit);
+    // K11: chi tra ve kho thu hoi that (warehouse_type RETURNS -> RECOVERED).
+    // Khong fallback ve kho thuong khi khong co dong thu hoi.
+    const useRows = filtered.slice(0, limit);
     const details = useRows.length
       ? await (this.prisma as any).materialReturnDetail.findMany({
         where: { materialCode: { in: [...new Set(useRows.map((r: any) => r.materialCode))] } },

@@ -21,9 +21,11 @@ const { Title, Text } = Typography;
 
 function toSavedReceipt(id: string, v: {
   receivedDate: string; supplierId: string; warehouseId: string;
+  supplierCode?: string; supplierName?: string;
+  warehouseCode?: string; warehouseName?: string;
   projectId?: string; note?: string;
-  lines: Array<{ materialId: string; lotId?: string; quantity: string }>;
-  status: 'DRAFT' | 'CONFIRMED'; confirmedBy?: string; confirmedAt?: string;
+  lines: Array<{ materialId: string; materialName?: string; unit?: string; lotId?: string; lotCode?: string; quantity: string }>;
+  status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED'; confirmedBy?: string; confirmedAt?: string;
   receiptNumber?: string;
 }): SavedReceipt {
   const [y, m, d] = v.receivedDate.split('-');
@@ -31,22 +33,22 @@ function toSavedReceipt(id: string, v: {
     id,
     documentNumber: v.receiptNumber || id.slice(0, 8).toUpperCase(),
     documentDate: v.receivedDate,
-    inboundParty: v.supplierId,
-    warehouseCode: v.warehouseId,
+    inboundParty: v.supplierName ? `${v.supplierCode ?? v.supplierId} · ${v.supplierName}` : (v.supplierCode ?? v.supplierId),
+    warehouseCode: v.warehouseCode ?? v.warehouseId,
     receiptType: 'Mua hàng',
     description: v.note ?? '',
     materials: v.lines.map((line) => ({
       materialCode: line.materialId,
-      materialName: line.materialId,
+      materialName: line.materialName || line.materialId,
       quantity: Number(line.quantity),
-      lotCode: line.lotId,
+      lotCode: line.lotCode || line.lotId,
       projectCode: v.projectId,
-      unit: '',
+      unit: line.unit ?? '',
       countedQuantity: Number(line.quantity),
       qualityResult: 'passed' as const,
     })),
-    status: v.status === 'CONFIRMED' ? 'recorded' : 'draft',
-    lotCode: v.lines[0]?.lotId ?? null,
+    status: v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft',
+    lotCode: (v.lines[0]?.lotCode ?? v.lines[0]?.lotId) ?? null,
     createdAt: `${y}-${m}-${d}T00:00:00.000Z`,
     confirmedBy: v.confirmedBy,
     confirmedAt: v.confirmedAt,

@@ -55,6 +55,14 @@ const { Title, Text } = Typography;
 
 interface GoodsReceiptLocationState {
   importedReceipt?: ImportedReceipt;
+  /** Phiếu điều chỉnh cho chứng từ đã ghi sổ nhập nhầm: tạo DRAFT mới kế thừa NCC/kho/vật tư. */
+  adjustmentSource?: {
+    sourceDocumentNumber: string;
+    inboundParty: string;
+    warehouseCode: string;
+    description: string;
+    materials: ImportedReceipt['materials'];
+  };
 }
 
 // Kiểm tra vật tư có đủ thông tin cơ bản hay không.
@@ -77,11 +85,16 @@ export default function InboundVoucherFormPage() {
   const { user } = useAuth();
   const [apiVoucher, setApiVoucher] = useState<InboundVoucher | null>(null);
   const [apiLoading, setApiLoading] = useState(false);
+  // BUG-K3-EDIT-RACE: fetch effect + load effect cùng chạy sau mount.
+  // setApiLoading(true) chưa kịp lan tới load effect trong cùng commit nên
+  // load effect thấy apiLoading=false + apiVoucher=null và điều hướng nhầm
+  // về danh sách. Cờ apiFetchDone chỉ true khi đã xong (local hoặc API xong).
+  const [apiFetchDone, setApiFetchDone] = useState(() => Boolean(!id || getReceiptById(id)));
   const sourceReceipt = id ? getReceiptById(id) : undefined;
   // BA UC02: DRAFT được tiếp tục bởi người tạo (inbound:manage), CONFIRMED
-  // chỉ sửa bởi Kế toán tổng hợp (journal:update). API + local dùng chung luật.
-  const effectiveStatus = sourceReceipt?.status ?? (apiVoucher ? (apiVoucher.status === 'CONFIRMED' ? 'recorded' : 'draft') : undefined);
-  const isEditMode = Boolean(id) && (effectiveStatus !== 'draft' || !permissions.canCreate);
+  // đã ghi sổ nên KHÔNG sửa trực tiếp; CANCELLED không sửa. API + local dùng chung luật.
+  const effectiveStatus = sourceReceipt?.status ?? (apiVoucher ? (apiVoucher.status === 'CONFIRMED' ? 'recorded' : apiVoucher.status === 'CANCELLED' ? 'cancelled' : 'draft') : undefined);
+  const isEditMode = Boolean(id) && effectiveStatus !== 'draft';
   const workingId = useRef(id ?? crypto.randomUUID());
   useEffect(() => { workingId.current = id ?? crypto.randomUUID(); }, [id]);
 
@@ -90,10 +103,12 @@ export default function InboundVoucherFormPage() {
   useEffect(() => {
     if (!id || getReceiptById(id)) {
       setApiVoucher(null);
+      setApiFetchDone(true);
       return;
     }
     let cancelled = false;
     setApiLoading(true);
+    setApiFetchDone(false);
     void fetchInboundVoucher(id)
       .then((v) => {
         if (!cancelled) setApiVoucher(v);
@@ -102,7 +117,10 @@ export default function InboundVoucherFormPage() {
         if (!cancelled) setApiVoucher(null);
       })
       .finally(() => {
-        if (!cancelled) setApiLoading(false);
+        if (!cancelled) {
+          setApiLoading(false);
+          setApiFetchDone(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -114,7 +132,7 @@ export default function InboundVoucherFormPage() {
   // ==========================================
 
   const canAccessPage = isEditMode
-    ? permissions.canEdit
+    ? (permissions.canEdit || permissions.canCreate)
     : permissions.canCreate;
 
   const screens = Grid.useBreakpoint();
@@ -131,6 +149,7 @@ export default function InboundVoucherFormPage() {
     location.state as GoodsReceiptLocationState | null;
 
   const importedReceipt = locationState?.importedReceipt;
+  const adjustmentSource = !id ? locationState?.adjustmentSource : undefined;
 
   // ==========================================
   // 3. LOAD DỮ LIỆU KHI SỬA / TIẾP TỤC PHIẾU (LOCAL -> API)
@@ -142,9 +161,10 @@ export default function InboundVoucherFormPage() {
   useEffect(() => {
     if (!id) return;
     const local = getReceiptById(id);
+    const apiStatus = apiVoucher ? (apiVoucher.status === 'CONFIRMED' ? 'recorded' : apiVoucher.status === 'CANCELLED' ? 'cancelled' : 'draft') : undefined;
     const canContinueDraft =
       permissions.canEdit ||
-      ((local?.status ?? (apiVoucher ? (apiVoucher.status === 'CONFIRMED' ? 'recorded' : 'draft') : undefined)) === 'draft' &&
+      ((local?.status ?? apiStatus) === 'draft' &&
         permissions.canCreate);
     if (!canContinueDraft) return;
 
@@ -170,7 +190,7 @@ export default function InboundVoucherFormPage() {
     }
 
     // Phiếu API thật: chờ nạp xong mới đổ form.
-    if (apiLoading) return;
+    if (!apiFetchDone || apiLoading) return;
     if (!apiVoucher) {
       // Chưa nạp được (404/offline) mới báo lỗi, tránh giật khi vừa vào trang.
       if (id) {
@@ -179,32 +199,36 @@ export default function InboundVoucherFormPage() {
       }
       return;
     }
-    if (apiVoucher.status === 'CONFIRMED' && !permissions.canEdit) {
-      messageApi.warning('Bạn không có quyền sửa phiếu nhập kho');
+    if (apiVoucher.status !== 'DRAFT') {
+      messageApi.warning(
+        apiVoucher.status === 'CANCELLED'
+          ? 'Phiếu đã hủy, không thể chỉnh sửa'
+          : 'Phiếu đã ghi sổ, không thể sửa trực tiếp. Hãy lập phiếu điều chỉnh.',
+      );
       navigate(INBOUND_PATH, { replace: true });
       return;
     }
     form.setFieldsValue({
       documentNumber:
-        (apiVoucher as unknown as { receiptNumber?: string }).receiptNumber ??
+        apiVoucher.receiptNumber ??
         apiVoucher.id.slice(0, 8).toUpperCase(),
       documentDate: apiVoucher.receivedDate ? dayjs(apiVoucher.receivedDate) : dayjs(),
-      inboundParty: apiVoucher.supplierId,
-      warehouseCode: apiVoucher.warehouseId,
+      inboundParty: apiVoucher.supplierName ? `${apiVoucher.supplierCode ?? apiVoucher.supplierId} · ${apiVoucher.supplierName}` : (apiVoucher.supplierCode ?? apiVoucher.supplierId),
+      warehouseCode: apiVoucher.warehouseCode ?? apiVoucher.warehouseId,
       receiptType: 'Mua hàng',
       description: apiVoucher.note ?? '',
       materials:
         apiVoucher.lines.length > 0
           ? apiVoucher.lines.map((line: InboundApiLine) => ({
               materialCode: line.materialId,
-              materialName: line.materialId,
+              materialName: line.materialName || line.materialId,
               quantity: Number(line.quantity),
               // Phiếu DRAFT từ API chưa có kiểm đếm/chất lượng nên để trống
               // để luồng "tiếp tục" bắt buộc đếm + QC như phiếu local.
               countedQuantity: undefined,
               qualityResult: 'pending' as const,
-              lotCode: line.lotId,
-              unit: '',
+              lotCode: line.lotCode || line.lotId,
+              unit: line.unit ?? '',
               projectCode: apiVoucher.projectId,
             }))
           : [{}],
@@ -213,6 +237,7 @@ export default function InboundVoucherFormPage() {
     id,
     apiVoucher,
     apiLoading,
+    apiFetchDone,
     sourceReceipt,
     form,
     navigate,
@@ -231,24 +256,61 @@ export default function InboundVoucherFormPage() {
       id ||
       isEditMode ||
       !permissions.canCreate ||
-      !importedReceipt
+      (!importedReceipt && !adjustmentSource)
     ) {
       return;
     }
 
-    form.setFieldsValue({
-      documentNumber: importedReceipt.documentNumber,
+    // Phiếu điều chỉnh cho chứng từ đã ghi sổ nhập nhầm: kế thừa NCC/kho/vật tư,
+    // số CT để trống để BE cấp/sinh mới, diễn giải ghi rõ phiếu gốc để truy vết.
+    // Số lượng giữ nguyên để KTT sửa thành số chênh lệch cần bổ sung rồi xác nhận.
+    if (adjustmentSource && !importedReceipt) {
+      form.setFieldsValue({
+        documentNumber: undefined as unknown as string,
+        documentDate: dayjs(),
+        inboundParty: adjustmentSource.inboundParty,
+        warehouseCode: adjustmentSource.warehouseCode,
+        receiptType: undefined,
+        description: adjustmentSource.description,
+        materials: adjustmentSource.materials.map(
+          (material) => ({
+            materialCode: material.materialCode,
+            materialName: material.materialName,
+            unit: material.unit,
+            quantity: material.quantity,
+            unitPrice: material.unitPrice,
+            projectCode: material.projectCode,
+            contractCode: material.contractCode,
+            sourceDocumentCode: material.sourceDocumentCode,
+            counterAccount: material.counterAccount,
+            cost: material.cost,
+            sourceAmount: material.sourceAmount,
+            foreignUnitPrice: material.foreignUnitPrice,
+            foreignAmount: material.foreignAmount,
+            groupName: material.groupName,
+            lineDescription: material.lineDescription,
+            supplierLotCode: material.lotCode,
+            countedQuantity: undefined,
+            qualityResult: 'pending' as const,
+          }),
+        ),
+      });
+      return;
+    }
 
-      documentDate: importedReceipt.documentDate
-        ? dayjs(importedReceipt.documentDate)
+    form.setFieldsValue({
+      documentNumber: importedReceipt!.documentNumber,
+
+      documentDate: importedReceipt!.documentDate
+        ? dayjs(importedReceipt!.documentDate)
         : dayjs(),
 
-      inboundParty: importedReceipt.inboundParty,
-      warehouseCode: importedReceipt.warehouseCode,
-      receiptType: /^MH/i.test(importedReceipt.documentNumber) ? 'purchase' : undefined,
-      description: importedReceipt.description,
+      inboundParty: importedReceipt!.inboundParty,
+      warehouseCode: importedReceipt!.warehouseCode,
+      receiptType: /^MH/i.test(importedReceipt!.documentNumber) ? 'purchase' : undefined,
+      description: importedReceipt!.description,
 
-      materials: importedReceipt.materials.map(
+      materials: importedReceipt!.materials.map(
         (material) => ({
           materialCode: material.materialCode,
           materialName: material.materialName,
@@ -281,6 +343,7 @@ export default function InboundVoucherFormPage() {
   }, [
     isEditMode,
     importedReceipt,
+    adjustmentSource,
     form,
     permissions.canCreate,
   ]);
@@ -299,13 +362,28 @@ export default function InboundVoucherFormPage() {
   // ==========================================
 
   const toApiPayload = (values: ReceiptFormValues) => {
-    const codeOf = (v?: string) => (v ?? '').split('·')[0].trim() || (v ?? '').trim();
-    const firstProject = (values.materials ?? []).map((m) => m.projectCode?.trim()).find(Boolean);
+    // Mã danh mục BE chỉ nhận id HOẶC code, không nhận cả cụm "mã · tên".
+    // Ô NCC dùng AutoComplete cho gõ tay nên phải tách mã thật trước khi POST,
+    // nếu không BE trả 400 INVALID_SUPPLIER dù kho/vật tư đúng.
+    const codeOf = (v?: string) => {
+      const raw = (v ?? '').trim();
+      if (!raw) return '';
+      if (raw.includes('·')) return raw.split('·')[0].trim() || raw;
+      // Dự phòng người dùng gõ "MÃ - Tên" hoặc "MÃ Tên": lấy token đầu làm mã.
+      const first = raw.split(/\s+/)[0]?.trim() ?? '';
+      return first || raw;
+    };
+    const rawProject = (values.materials ?? []).map((m) => m.projectCode?.trim()).find(Boolean);
+    // Mã công trình BE kiểm tra tồn tại + đang hoạt động. Text tự do như
+    // "admin test" (có dấu cách) chắc chắn không phải mã thật nên không gửi,
+    // tránh 400 INVALID_PROJECT oan; projectId là trường tùy chọn.
+    const cleanProject = rawProject && !/\s/.test(rawProject) ? rawProject : undefined;
     return {
+      receiptNumber: (values.documentNumber ?? '').trim().toUpperCase() || undefined,
       warehouseId: codeOf(values.warehouseCode),
       receivedDate: values.documentDate ? dayjs(values.documentDate).format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
       supplierId: codeOf(values.inboundParty),
-      ...(firstProject ? { projectId: firstProject } : {}),
+      ...(cleanProject ? { projectId: cleanProject } : {}),
       ...(values.description ? { note: values.description } : {}),
       lines: (values.materials ?? []).filter(isValidMaterial).map((m) => ({
         materialId: (m.materialCode ?? '').trim(),
@@ -313,6 +391,38 @@ export default function InboundVoucherFormPage() {
         quantity: String(m.quantity),
       })),
     };
+  };
+
+  const describeInboundError = (err: unknown): string => {
+    const resp = (err as { response?: { status?: number; data?: { code?: string; message?: unknown } } })?.response;
+    const code = resp?.data?.code;
+    const rawMsg = resp?.data?.message;
+    const msg = Array.isArray(rawMsg) ? rawMsg.join('; ') : (rawMsg as string | undefined);
+    if (resp?.status === 401) return 'Phiên đăng nhập hết hạn (401). Hãy đăng nhập lại rồi lưu.';
+    if (resp?.status === 403) return 'Tài khoản chưa có quyền ghi phiếu nhập (403, cần inbound:manage).';
+    if (resp?.status === 503) return 'Máy chủ chưa sẵn sàng (503). Hãy thử lại sau.';
+    if (!resp) return 'Mất kết nối máy chủ. Kiểm tra mạng rồi thử lại.';
+    if (code === 'DOCUMENT_EXISTS') {
+      return `${msg || 'Số chứng từ đã tồn tại'} (${code}). Hãy đổi số chứng từ khác rồi thử lại.`;
+    }
+    if (code === 'INVALID_SUPPLIER' || code === 'INVALID_WAREHOUSE' || code === 'INVALID_PROJECT' || code === 'INVALID_MATERIAL' || code === 'INVALID_BATCH' || code === 'INVALID_QUANTITY' || code === 'INVALID_INPUT' || code === 'INVALID_INVENTORY_CONTEXT' || code === 'VALIDATION_ERROR') {
+      const hint = code === 'INVALID_SUPPLIER'
+        ? 'Nhà cung cấp phải chọn trong danh sách, không gõ tay cả cụm tên.'
+        : code === 'INVALID_MATERIAL'
+          ? 'Vật tư phải chọn trong danh sách từ danh mục.'
+          : code === 'INVALID_BATCH'
+            ? 'Mã lô mới sẽ được tự tạo theo vật tư + nhà cung cấp; nếu nhập mã đã có thì phải thuộc đúng vật tư đó.'
+            : code === 'INVALID_PROJECT'
+              ? 'Mã công trình phải để trống hoặc nhập đúng mã đã có trong danh mục.'
+              : '';
+      return `${msg || 'Dữ liệu không hợp lệ'} (${code}). ${hint}`.trim();
+    }
+    return msg || `Không lưu được phiếu (mã ${resp.status}).`;
+  };
+
+  const isNetworkFallbackError = (err: unknown): boolean => {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    return status === 401 || status === 403 || status === 503 || status === undefined;
   };
 
   const handleSaveDraft = async () => {
@@ -353,8 +463,8 @@ export default function InboundVoucherFormPage() {
         messageApi.success('Đã lưu phiếu nhập ở trạng thái nháp');
         navigate(INBOUND_PATH);
         return;
-      } catch {
-        messageApi.error('Không thể lưu phiếu nháp');
+      } catch (err) {
+        messageApi.error(describeInboundError(err));
         return;
       }
     }
@@ -368,8 +478,14 @@ export default function InboundVoucherFormPage() {
         navigate(INBOUND_PATH);
         return;
       }
-    } catch {
-      // Rơi xuống local khi API chưa sẵn sàng.
+    } catch (err) {
+      // Lỗi 400 kiểm tra dữ liệu (mã NCC / mã lô / mã công trình / vật tư)
+      // phải báo rõ và dừng, không rơi xuống local gây 2 nguồn số liệu.
+      if (!isNetworkFallbackError(err)) {
+        messageApi.error(describeInboundError(err));
+        return;
+      }
+      // Chỉ rơi xuống local khi mất mạng / 401 / 403 / 503.
     }
 
     // Tiếp tục phiếu local/mock: chỉ cập nhật local, không POST tạo trùng
@@ -551,8 +667,13 @@ export default function InboundVoucherFormPage() {
             return;
           }
         }
-      } catch {
-        // Rơi xuống local khi API chưa sẵn sàng.
+      } catch (err) {
+        // Lỗi 400 kiểm tra dữ liệu phải báo rõ và dừng; chỉ mất mạng /
+        // 401 / 403 / 503 mới rơi local. Tránh ghi local trùng khi BE từ chối.
+        if (!isNetworkFallbackError(err)) {
+          messageApi.error(describeInboundError(err));
+          return;
+        }
         // Nếu đang tiếp tục phiếu API thật thì không rơi local để tránh
         // 2 nguồn 2 số liệu: báo lỗi để user thử lại thay vì ghi local trùng.
         if (id && !getReceiptById(id) && apiVoucher) {
@@ -620,12 +741,15 @@ export default function InboundVoucherFormPage() {
 
   // ==========================================
   // 8. CẬP NHẬT PHIẾU NHẬP KHO (LOCAL -> API DRAFT)
-  // Backend PUT /:id chỉ cho DRAFT + đúng version; CONFIRMED đã over-post
-  // tồn kho + nhật ký nên không cho sửa qua API ở GĐ này.
+  // Backend PUT /:id chỉ cho DRAFT + đúng version; CONFIRMED đã ghi tăng tồn
+  // + tự lên nhật ký nên KHÔNG cho sửa (giữ nguyên tắc kế toán: chứng từ đã
+  // ghi sổ không sửa trực tiếp, phải lập phiếu điều chỉnh).
+  // Quyền: DRAFT được sửa bởi người tạo (inbound:manage); CONFIRMED (nếu mở
+  // rộng trong tương lai) mới cần journal:update của Kế toán tổng hợp.
   // ==========================================
 
   const handleUpdateReceipt = async () => {
-    if (!id || !permissions.canEdit) {
+    if (!id || (!permissions.canEdit && !permissions.canCreate)) {
       messageApi.warning(
         'Bạn không có quyền sửa phiếu nhập kho',
       );
@@ -667,8 +791,8 @@ export default function InboundVoucherFormPage() {
           messageApi.success('Cập nhật phiếu nhập kho thành công');
           navigate(INBOUND_PATH);
           return;
-        } catch {
-          messageApi.error('Có lỗi xảy ra khi cập nhật phiếu nhập kho');
+        } catch (err) {
+          messageApi.error(describeInboundError(err));
           return;
         }
       }
@@ -847,13 +971,15 @@ export default function InboundVoucherFormPage() {
               >
                 {isEditMode
                   ? 'Sửa phiếu nhập kho'
-                  : id ? 'Tiếp tục tiếp nhận hàng' : 'Tạo phiếu nhập kho'}
+                  : id ? 'Tiếp tục tiếp nhận hàng' : adjustmentSource ? 'Lập phiếu điều chỉnh nhập kho' : 'Tạo phiếu nhập kho'}
               </Title>
 
               <Text type="secondary" className="inbound-form-subtitle">
                 {isEditMode
                   ? 'Chỉnh sửa thông tin chứng từ và danh sách vật tư'
-                  : importedReceipt
+                  : adjustmentSource
+                    ? `Điều chỉnh cho phiếu ${adjustmentSource.sourceDocumentNumber} đã ghi sổ — chứng từ gốc giữ nguyên để giữ sổ, phiếu mới ghi số chênh lệch cần bổ sung. Nhập thừa (ghi tăng quá) thì lập thêm phiếu xuất tương ứng.`
+                    : importedReceipt
                     ? 'Kiểm tra dữ liệu đã import từ Excel trước khi lưu'
                     : 'Nhập thông tin chứng từ và danh sách vật tư'}
               </Text>

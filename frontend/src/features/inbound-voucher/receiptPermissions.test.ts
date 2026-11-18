@@ -14,10 +14,10 @@ const SEED_MATRIX: Record<string, string[]> = {
 };
 
 describe('receiptPermissions từ mã quyền seed', () => {
-  it('WAREHOUSE: 5 cờ inbound true, sửa/hủy false', () => {
+  it('WAREHOUSE: 5 cờ inbound true, sửa false; hủy true (tự hủy DRAFT của mình — Phase 2)', () => {
     expect(getReceiptPermissionsFromCodes(SEED_MATRIX.WAREHOUSE_ACCOUNTANT)).toEqual({
       canView: true, canCreate: true, canImport: true, canSaveDraft: true,
-      canConfirm: true, canEdit: false, canCancel: false,
+      canConfirm: true, canEdit: false, canCancel: true,
     });
   });
 

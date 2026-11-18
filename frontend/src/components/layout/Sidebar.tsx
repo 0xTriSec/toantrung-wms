@@ -22,6 +22,7 @@ const railItems: RailItem[] = [
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
+  { label: 'Đơn của NCC', icon: 'in', to: ROUTES.supplierOrders, permission: 'supplier-order:view-own' },
   { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
@@ -67,6 +68,7 @@ export default function Sidebar() {
   const stocktakeActive = pathname.startsWith(ROUTES.stocktake);
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
+  const supplierActive = pathname.startsWith(ROUTES.supplierOrders);
   const rawMenuItems: MenuItem[] = inventoryActive ? [
     { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, end: true, permission: 'journal:view' },
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
@@ -89,6 +91,8 @@ export default function Sidebar() {
     { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
     { label: 'Danh mục công trình', to: ROUTES.materialCatalogProjects, permission: 'catalog:view' },
     { label: 'Danh mục đối tác', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
+  ] : supplierActive ? [
+    { label: 'Đơn hàng của tôi', to: ROUTES.supplierOrders, end: true, permission: 'supplier-order:view-own' },
   ] : settingsActive ? [
     { label: 'Nhật ký hoạt động', to: ROUTES.auditLog, end: true, permission: 'history:view' },
     { label: 'Người dùng & phân quyền', to: ROUTES.userPermissions, permission: 'user:manage' },
@@ -109,9 +113,11 @@ export default function Sidebar() {
               ? 'Kiểm kê'
               : catalogActive
                 ? 'Danh mục'
-                : settingsActive
-                  ? 'Thiết lập'
-                  : 'Tổng quan';
+                : supplierActive
+                  ? 'Nhà cung cấp'
+                  : settingsActive
+                    ? 'Thiết lập'
+                    : 'Tổng quan';
 
   function isRailGroupActive(to: string) {
     if (to === ROUTES.inventory || to === ROUTES.inventoryJournal) return inventoryActive;
@@ -120,6 +126,7 @@ export default function Sidebar() {
     if (to === ROUTES.materialCatalog) return catalogActive;
     if (to === ROUTES.reports) return reportsActive;
     if (to === ROUTES.stocktake) return stocktakeActive;
+    if (to === ROUTES.supplierOrders) return supplierActive;
     if (to === ROUTES.auditLog) return settingsActive;
     if (to === ROUTES.dashboard) return pathname === ROUTES.dashboard;
     return false;

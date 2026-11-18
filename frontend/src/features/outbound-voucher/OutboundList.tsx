@@ -51,6 +51,7 @@ export interface OutboundVoucher {
 interface OutboundListProps {
   vouchers?: OutboundVoucher[];
   permissions?: string[];
+  currentUserId?: string;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -139,6 +140,7 @@ const number = (value: number) =>
 export default function OutboundList({
   vouchers = [],
   permissions = [],
+  currentUserId = "",
   loading = false,
   error = null,
   onRetry,

@@ -15,7 +15,9 @@ describe('Mã lô khi xác nhận', () => {
     expect(lines[0].lotCode).toBe('LO-A');
   });
 
-  it('chặn xác nhận khi còn dòng chưa có mã lô', () => {
-    expect(() => assignConfirmedLot([{ materialCode: 'A' }])).toThrow(/mã lô/i);
+  it('cho phep dong chua co ma lo (BE tu tao lo moi theo nghiep vu da chot)', () => {
+    const result = assignConfirmedLot([{ materialCode: 'A' }]);
+    expect(result.lotCode).toBeNull();
+    expect(result.materials[0].lotCode).toBeUndefined();
   });
 });

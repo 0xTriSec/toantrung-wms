@@ -86,6 +86,7 @@ export class InboundCatalogAdapter {
     materialIdOrCode: string,
     lotIdOrCode?: string | null,
     quantity?: string,
+    supplierId?: string,
   ): Promise<{ materialCode: string; batchId: string | null }> {
     const client = this.client(tx);
     if (quantity !== undefined) {
@@ -125,25 +126,53 @@ export class InboundCatalogAdapter {
         message: 'Vật tư không hợp lệ',
       });
     }
-    if (!lotIdOrCode) return { materialCode: material.code, batchId: null };
+    const lotCode = (lotIdOrCode ?? '').trim();
+    if (!lotCode) return { materialCode: material.code, batchId: null };
     await client.$queryRaw(
-      Prisma.sql`SELECT id FROM batches WHERE id = ${lotIdOrCode} OR batch_code = ${lotIdOrCode} FOR SHARE`,
+      Prisma.sql`SELECT id FROM batches WHERE id = ${lotCode} OR batch_code = ${lotCode} FOR SHARE`,
     );
     const batch = await client.batch.findFirst({
       where: {
         materialCode: material.code,
-        OR: [{ id: lotIdOrCode }, { batchCode: lotIdOrCode }],
+        OR: [{ id: lotCode }, { batchCode: lotCode }],
       },
       select: { id: true },
     });
-    if (!batch) {
+    if (batch) return { materialCode: material.code, batchId: batch.id };
+    // Nghiệp vụ đã chốt: "Mã lô do Kế toán kho tự nhập" — lô mới chưa có
+    // trong danh mục được tự tạo trong cùng transaction chứng từ, thay vì
+    // trả 400 INVALID_BATCH bắt người dùng phải nhập lô cũ.
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lotCode);
+    if (isUuid) {
       throw new BadRequestException({
         statusCode: 400,
         code: 'INVALID_BATCH',
         message: 'Lô không thuộc vật tư',
       });
     }
-    return { materialCode: material.code, batchId: batch.id };
+    if (lotCode.length > 100) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_BATCH',
+        message: 'Mã lô tối đa 100 ký tự',
+      });
+    }
+    if (!supplierId) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_BATCH',
+        message: 'Thiếu nhà cung cấp để tạo lô mới',
+      });
+    }
+    const created = await client.batch.create({
+      data: {
+        batchCode: lotCode,
+        materialCode: material.code,
+        supplierId,
+      },
+      select: { id: true },
+    });
+    return { materialCode: material.code, batchId: created.id };
   }
 
   /** Validate toàn bộ DTO nhập kho (dùng cho cả create/update/confirm). */
@@ -152,10 +181,10 @@ export class InboundCatalogAdapter {
     data: CreateInboundVoucherDto,
   ): Promise<void> {
     await this.validateWarehouse(tx, data.warehouseId);
-    await this.validateSupplier(tx, data.supplierId);
+    const supplierId = await this.validateSupplier(tx, data.supplierId);
     if (data.projectId) await this.validateProject(tx, data.projectId);
     for (const line of data.lines) {
-      await this.validateLine(tx, line.materialId, line.lotId, line.quantity);
+      await this.validateLine(tx, line.materialId, line.lotId, line.quantity, supplierId);
     }
   }
 }

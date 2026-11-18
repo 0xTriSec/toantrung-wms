@@ -197,9 +197,11 @@ describe('Inventory Query configured adapter HTTP contract', () => {
       .get('/api/v1/stock-reports')
       .query(period)
       .expect(200);
+    // Nhật ký hiển thị mới nhất lên đầu để phiếu vừa xác nhận hiện ngay trang 1;
+    // thẻ kho/báo cáo vẫn giữ thứ tự tăng dần để tính số dư.
     expect(journal.body.items.map((m: InventoryMovement) => m.id)).toEqual([
-      'inbound',
       'outbound',
+      'inbound',
     ]);
     expect(card.body).toMatchObject({
       opening: '10.125',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import OutboundList, { type OutboundVoucher } from "./OutboundList";
@@ -47,6 +47,7 @@ type PageMode = "LIST" | "CREATE" | "EDIT";
 interface OutboundManagementProps {
   permissions?: string[];
   currentUserName?: string;
+  currentUserId?: string;
 }
 
 const COLORS = {
@@ -82,10 +83,16 @@ function toIsoDate(value: string | null): string {
 export default function OutboundManagement({
   permissions = [],
   currentUserName = "",
+  currentUserId = "",
 }: OutboundManagementProps) {
-  const [vouchers, setVouchers] = useState<OutboundVoucher[]>([]);
+  const [rawVouchers, setRawVouchers] = useState<OutboundVoucherApi[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Chặn tải chồng nhau (StrictMode/mount kép, click Thử lại liên tục).
+  // Không có chốt này, mỗi lần mapVoucher đổi identity là một vòng fetch
+  // mới bắn hàng chục request dồn dập → BE trả 429 → trắng trang.
+  const loadingRef = useRef(false);
+  const catalogsLoadedRef = useRef(false);
 
   const [warehouses, setWarehouses] = useState<OutboundWarehouseOption[]>([]);
   const [materials, setMaterials] = useState<OutboundMaterialOption[]>([]);
@@ -169,66 +176,99 @@ export default function OutboundManagement({
     [warehouseMap, projectMap, recipientMap, materialMap]
   );
 
+  // Danh sách hiển thị: map từ raw + catalog tại render, không đưa map
+  // vào deps của hàm tải → hàm tải giữ identity ổn định, hết vòng lặp.
+  const vouchers = useMemo(
+    () => rawVouchers.map((voucher) => mapVoucher(voucher)),
+    [rawVouchers, mapVoucher],
+  );
+
   const loadCatalogs = useCallback(async () => {
+    // Chịu lỗi từng phần (2026-11-18): mỗi danh mục tải độc lập, một
+    // endpoint 403/500 không được làm trắng cả màn hình. Phiếu vẫn hiển
+    // thị với mã gốc khi thiếu catalog chi tiết.
     try {
-      const [warehouseRows, materialRows, recipientRows, projectRows] =
-        await Promise.all([
+      const [warehouseRes, materialRes, recipientRes, projectRes] =
+        await Promise.allSettled([
           fetchWarehouses(),
           fetchMaterials({ isActive: true }),
           fetchOutboundRecipients(),
           fetchProjectSites(),
         ]);
 
-      setWarehouses(
-        warehouseRows.map((item) => ({
-          id: item.id,
-          code: item.warehouseCode,
-          name: item.warehouseName,
-        }))
-      );
-      setMaterials(
-        materialRows.map((item) => ({
-          code: item.code,
-          name: item.name,
-          unit: item.unit,
-          category: item.category,
-        }))
-      );
-      setRecipients(
-        recipientRows.map((item) => ({
-          id: item.id,
-          code: item.code,
-          name: item.name,
-        }))
-      );
-      setProjects(
-        projectRows.map((item) => ({
-          id: item.id,
-          code: item.code,
-          name: item.name,
-        }))
-      );
-      setCatalogError(null);
+      const errors: string[] = [];
+      if (warehouseRes.status === 'fulfilled') {
+        setWarehouses(
+          warehouseRes.value.map((item) => ({
+            id: item.id,
+            code: item.warehouseCode,
+            name: item.warehouseName,
+          }))
+        );
+      } else {
+        errors.push(`kho (${describeApiError(warehouseRes.reason)})`);
+      }
+      if (materialRes.status === 'fulfilled') {
+        setMaterials(
+          materialRes.value.map((item) => ({
+            code: item.code,
+            name: item.name,
+            unit: item.unit,
+            category: item.category,
+          }))
+        );
+      } else {
+        errors.push(`vật tư (${describeApiError(materialRes.reason)})`);
+      }
+      if (recipientRes.status === 'fulfilled') {
+        setRecipients(
+          recipientRes.value.map((item) => ({
+            id: item.id,
+            code: item.code,
+            name: item.name,
+          }))
+        );
+      } else {
+        errors.push(`đối tượng nhận (${describeApiError(recipientRes.reason)})`);
+      }
+      if (projectRes.status === 'fulfilled') {
+        setProjects(
+          projectRes.value.map((item) => ({
+            id: item.id,
+            code: item.code,
+            name: item.name,
+          }))
+        );
+      } else {
+        errors.push(`công trình (${describeApiError(projectRes.reason)})`);
+      }
+      setCatalogError(errors.length ? `Một số danh mục chưa tải được: ${errors.join('; ')}.` : null);
     } catch (error) {
       setCatalogError(describeApiError(error));
     }
   }, []);
 
   const loadVouchers = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     try {
       const rows = await fetchOutboundVouchers();
-      setVouchers(rows.map(mapVoucher));
+      setRawVouchers(rows);
       setLoadError(null);
     } catch (error) {
-      setVouchers([]);
+      // Giữ lại dữ liệu cũ khi lỗi thoáng qua (429/retry thất bại):
+      // không xóa trắng danh sách như trước.
       setLoadError(describeApiError(error));
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }, [mapVoucher]);
+  }, []);
 
   useEffect(() => {
+    if (catalogsLoadedRef.current) return;
+    catalogsLoadedRef.current = true;
     void loadCatalogs();
   }, [loadCatalogs]);
 
@@ -293,7 +333,9 @@ export default function OutboundManagement({
 
     setEditingVoucher(null);
     setMode("LIST");
-    await refreshAll();
+    // Chỉ tải lại phiếu sau ghi: catalog hầu như không đổi, tải lại cả
+    // 4 catalog sau mỗi thao tác là 8-10 request thừa → dễ dính 429.
+    await loadVouchers();
     setMessage(
       mode === "EDIT"
         ? "Đã cập nhật phiếu nháp."
@@ -308,10 +350,12 @@ export default function OutboundManagement({
       setMessage("Bạn không có quyền duyệt phiếu xuất.");
       return;
     }
+    // FULL QUYỀN KTT/GĐ (2026-11-18): được duyệt cả phiếu do chính mình tạo.
+    // Không chặn sớm ở FE nữa; BE lưu vết duyệt đầy đủ.
     setBusyId(voucher.id);
     try {
       await approveOutboundVoucher(voucher.id);
-      await refreshAll();
+      await loadVouchers();
       setMessage(`Đã duyệt phiếu ${voucher.code || "xuất"}.`);
     } catch (error) {
       setMessage(describeApiError(error));
@@ -330,7 +374,7 @@ export default function OutboundManagement({
     setBusyId(voucher.id);
     try {
       await confirmOutboundVoucher(voucher.id);
-      await refreshAll();
+      await loadVouchers();
       setMessage(
         `Đã xác nhận phiếu ${voucher.code || "xuất"} và ghi sổ tồn kho.`
       );
@@ -389,7 +433,7 @@ export default function OutboundManagement({
       });
       setCancelTarget(null);
       setCancelReason("");
-      await refreshAll();
+      await loadVouchers();
       setMessage(`Đã hủy phiếu ${cancelTarget.code || "xuất"}.`);
     } catch (error) {
       setCancelError(describeApiError(error));
@@ -452,6 +496,7 @@ export default function OutboundManagement({
           <OutboundList
             vouchers={vouchers}
             permissions={permissions}
+            currentUserId={currentUserId}
             loading={loading}
             error={loadError}
             onRetry={loadVouchers}

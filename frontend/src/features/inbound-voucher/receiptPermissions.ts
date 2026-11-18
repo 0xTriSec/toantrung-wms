@@ -28,7 +28,7 @@ export const RECEIPT_PERMISSIONS: Record<
     canSaveDraft: true,
     canConfirm: true,
     canEdit: false,
-    canCancel: false,
+    canCancel: true,
   },
 
   general_accountant: {
@@ -48,7 +48,8 @@ export const RECEIPT_PERMISSIONS: Record<
  * - canView/canCreate/canImport/canSaveDraft/canConfirm = có inbound:manage
  *   (canView thêm journal:view để người chỉ xem nhật ký vẫn thấy danh sách)
  * - canEdit = có journal:update
- * - canCancel = có journal:cancel
+ * - canCancel = có journal:cancel (KTT, hủy mọi DRAFT) HOẶC có inbound:manage
+ *   (KHO, chỉ tự hủy DRAFT do mình tạo — backend kiểm tra quyền sở hữu cuối cùng)
  * Giữ overload với tên vai trò cũ để test cũ vẫn chạy.
  */
 export function getReceiptPermissions(permissions: string[]): ReceiptPermissions;
@@ -72,7 +73,7 @@ export function getReceiptPermissionsFromCodes(permissions: string[]): ReceiptPe
     canSaveDraft: canManageInbound,
     canConfirm: canManageInbound,
     canEdit: has('journal:update'),
-    canCancel: has('journal:cancel'),
+    canCancel: has('journal:cancel') || canManageInbound,
   };
 }
 
