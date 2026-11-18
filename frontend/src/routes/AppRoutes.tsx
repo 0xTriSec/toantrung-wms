@@ -30,6 +30,7 @@ import AiReportPage from '../features/ai-assistant/AiReportPage';
 
 // Stocktake - module cần bổ sung
 import Stocktake from '../features/stocktake/Stocktake';
+import SupplierPortalPage from '../features/supplier-portal/SupplierPortalPage';
 
 // Layout và đường dẫn chung
 import MainLayout from '../layouts/MainLayout';
@@ -56,18 +57,36 @@ function OutboundRoute() {
   return (
     <OutboundManagement
       permissions={user?.permissions ?? []}
+      currentUserId={user?.id ?? ""}
       currentUserName={user?.fullName || user?.username || 'Người dùng'}
     />
   );
 }
 
+/**
+ * Thứ tự ưu tiên trang đích sau đăng nhập (BUG-R1-01, theo BA):
+ * mustChangePassword cao nhất → journal:view → Nhật ký;
+ * stock:view → Tồn kho; stocktake:manage → Kiểm kê;
+ * catalog:view → Danh mục; report:export → Báo cáo;
+ * outbound:view → Xuất kho; cuối cùng Dashboard.
+ * SALES chỉ có outbound:view nên về Xuất kho (fail-closed ở API,
+ * trang đích hiện thông báo khi API trả 403).
+ */
+export function resolveHomeRoute(permissions: string[], mustChangePassword: boolean): string {
+  if (mustChangePassword) return ROUTES.changePassword;
+  if (permissions.includes('journal:view')) return ROUTES.inventoryJournal;
+  if (permissions.includes('stock:view')) return ROUTES.inventory;
+  if (permissions.includes('stocktake:manage')) return ROUTES.stocktake;
+  if (permissions.includes('catalog:view')) return ROUTES.materialCatalog;
+  if (permissions.includes('report:export')) return ROUTES.reports;
+  if (permissions.includes('outbound:view')) return ROUTES.outbound;
+  return ROUTES.dashboard;
+}
+
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <div style={{ padding: 48, textAlign: 'center' }}>Đang tải...</div>;
-  if ((user?.permissions ?? []).includes('journal:view')) {
-    return <Navigate to={ROUTES.inventoryJournal} replace />;
-  }
-  return <Navigate to={ROUTES.dashboard} replace />;
+  return <Navigate to={resolveHomeRoute(user?.permissions ?? [], !!user?.mustChangePassword)} replace />;
 }
 
 export function AppRoutes() {
@@ -122,6 +141,7 @@ export function AppRoutes() {
         <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryStockCard} element={<RequirePermission code="stock:view"><StockCardPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
+        <Route path={ROUTES.supplierOrders} element={<RequirePermission code="supplier-order:view-own"><SupplierPortalPage /></RequirePermission>} />
         <Route path={ROUTES.auditLog} element={<RequirePermission code="history:view"><AuditLog /></RequirePermission>} />
         <Route path={ROUTES.userPermissions} element={<RequirePermission code="user:manage"><AuditLog /></RequirePermission>} />
         <Route path={ROUTES.aiSettings} element={<RequirePermission code="user:manage"><AiSettingsPage /></RequirePermission>} />

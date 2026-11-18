@@ -43,7 +43,6 @@ import {
 
 import { getDashboardData } from "../../services/dashboardservice";
 import { ROUTES } from "../../routes/paths";
-import type { MockMode } from "../../services/dashboardservice";
 
 import type {
   DashboardData,
@@ -456,8 +455,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [mockMode, setMockMode] = useState<MockMode>("success");
-
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true);
@@ -467,7 +464,6 @@ export default function Dashboard() {
         startDate: dateRange[0].format("YYYY-MM-DD"),
         endDate: dateRange[1].format("YYYY-MM-DD"),
         warehouseCode,
-        mode: mockMode,
       });
 
       setData(result);
@@ -480,7 +476,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange, mockMode, warehouseCode]);
+  }, [dateRange, warehouseCode]);
 
   useEffect(() => {
     void loadDashboard();
@@ -540,37 +536,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/*
-        Chỉ dùng khi kiểm thử giao diện:
-        ?mock=empty
-        ?mock=error
-      */}
-      {import.meta.env.DEV && (
-        <div className="dashboard-dev-tools">
-          <span>Kiểm thử trạng thái:</span>
-          <Button
-            size="small"
-            type={mockMode === "success" ? "primary" : "default"}
-            onClick={() => setMockMode("success")}
-          >
-            Có dữ liệu
-          </Button>
-          <Button
-            size="small"
-            onClick={() => setMockMode("empty")}
-          >
-            Empty
-          </Button>
-          <Button
-            size="small"
-            danger
-            onClick={() => setMockMode("error")}
-          >
-            Error
-          </Button>
-        </div>
-      )}
-
       {loading ? (
         <div className="dashboard-loading">
           <Skeleton active paragraph={{ rows: 2 }} />
@@ -596,6 +561,24 @@ export default function Dashboard() {
         />
       ) : (
         <>
+          {data.isMock && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Dữ liệu mẫu"
+              description="Không kết nối được nguồn số liệu trực tiếp (401/403/503 hoặc mất mạng). Đang hiển thị dữ liệu mẫu để không vỡ khung hình."
+              style={{ marginBottom: 16 }}
+            />
+          )}
+          {data.errors && Object.keys(data.errors).length > 0 && (
+            <Alert
+              type="error"
+              showIcon
+              message="Một số thẻ không tải được số liệu trực tiếp"
+              description={Object.values(data.errors).join(' ')}
+              style={{ marginBottom: 16 }}
+            />
+          )}
           <DashboardKpis stats={data.stats} />
 
           <div className="dashboard-middle-grid">

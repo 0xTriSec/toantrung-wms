@@ -27,6 +27,7 @@ import {
 import { RequirePermissions } from '../../common/require-permissions.decorator';
 import {
   ConfirmInboundVoucherDto,
+  CancelInboundVoucherDto,
   CreateInboundVoucherDto,
   InboundVoucherListResponseDto,
   InboundVoucherResponseDto,
@@ -101,5 +102,21 @@ export class InboundVoucherController {
     @Body() dto: ConfirmInboundVoucherDto,
   ) {
     return this.service.confirm(actor, id, dto);
+  }
+
+  @Post(':id/cancel')
+  @RequirePermissions('inbound:manage')
+  @HttpCode(200)
+  @ApiOkResponse({ type: InboundVoucherResponseDto })
+  @ApiOperation({
+    summary:
+      'Hủy phiếu nhập ở mọi trạng thái; KTT hủy cả phiếu đã ghi sổ (tự đảo tồn)',
+  })
+  cancel(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CancelInboundVoucherDto,
+  ) {
+    return this.service.cancel(actor, id, dto);
   }
 }

@@ -88,6 +88,17 @@ export class OutboundVoucherService {
           },
           include: { details: true },
         });
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CREATE',
+            entity: 'outbound-voucher',
+            entityId: document.id,
+            detail: JSON.parse(
+              JSON.stringify({ before: null, after: this.response(document) }),
+            ) as never,
+          },
+        });
         return this.response(document);
       }),
     );
@@ -181,12 +192,27 @@ export class OutboundVoucherService {
             quantity: quantity(line.quantity),
           })),
         });
-        return this.response(
+        const afterUpdate = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
             include: { details: true },
           }),
         );
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_UPDATE',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(current as never),
+                after: afterUpdate,
+              }),
+            ) as never,
+          },
+        });
+        return afterUpdate;
       }),
     );
   }
@@ -245,12 +271,28 @@ export class OutboundVoucherService {
             'OUTBOUND_CHANGED',
             'Phiếu đã thay đổi, vui lòng tải lại',
           );
-        return this.response(
+        const afterCancel = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
             include: { details: true },
           }),
         );
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CANCEL',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(current as never),
+                after: afterCancel,
+                cancelReason: reason,
+              }),
+            ) as never,
+          },
+        });
+        return afterCancel;
       }),
     );
   }
@@ -362,13 +404,28 @@ export class OutboundVoucherService {
             })),
           },
         );
-        return this.response(
+        const afterConfirm = this.response(
           await tx.goodsIssueNote.update({
             where: { id },
             data: { status: 'CONFIRMED', version: { increment: 1 } },
             include: { details: true },
           }),
         );
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CONFIRM',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(document as never),
+                after: afterConfirm,
+              }),
+            ) as never,
+          },
+        });
+        return afterConfirm;
       }),
     );
   }
@@ -413,7 +470,11 @@ export class OutboundVoucherService {
           include: { details: true },
         });
         if (!doc) missing('OUTBOUND_NOT_FOUND');
-        if (doc.createdById === actor.id) denied();
+        // FULL QUYỀN KTT/GĐ (quyết định vận hành 2026-11-18 theo yêu cầu):
+        // Kế toán tổng hợp và Giám đốc được duyệt mọi phiếu nháp kể cả
+        // phiếu do chính mình tạo. Bỏ chặn SELF_APPROVAL để 1 KTT duy nhất
+        // trong QA vẫn duyệt được; vết duyệt (approvedById/At/digest) vẫn
+        // lưu đầy đủ để truy vết, confirm vẫn xác minh digest + vai trò.
         if (doc.status !== 'DRAFT')
           fail('OUTBOUND_NOT_DRAFT', 'Phiếu không còn ở trạng thái nháp');
         await adapters.catalog.validateWarehouse(tx, doc.warehouseId);
@@ -431,7 +492,7 @@ export class OutboundVoucherService {
             'APPROVAL_CONTEXT_MISSING',
             'Cần người nhận đang hoạt động, ngày chứng từ và công trình có hợp đồng',
           );
-        return this.response(
+        const afterApprove = this.response(
           await tx.goodsIssueNote.update({
             where: { id },
             data: {
@@ -444,6 +505,21 @@ export class OutboundVoucherService {
             include: { details: true },
           }),
         );
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_APPROVE',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(doc as never),
+                after: afterApprove,
+              }),
+            ) as never,
+          },
+        });
+        return afterApprove;
       }),
     );
   }

@@ -26,7 +26,7 @@ Tổng hợp từ buổi làm việc với BA, nguồn là [open-questions.md](o
 | Quy tắc | Câu hỏi |
 |---|---|
 | Quy trình: Bộ phận kinh doanh ký hợp đồng, Kế toán tổng hợp hoặc Giám đốc duyệt lệnh xuất vật tư dựa trên hợp đồng, Bộ phận kho xác nhận xuất | 8 |
-| Phiếu xuất cần duyệt trước khi trừ tồn. Song duyệt: Kế toán tổng hợp hoặc Giám đốc đều duyệt được (kể cả phiếu tự tạo, không được tự duyệt phiếu do chính mình tạo) | 6, 25, 26 |
+| Phiếu xuất cần duyệt trước khi trừ tồn. Song duyệt full quyền (quyết định vận hành 2026-11-18): Kế toán tổng hợp hoặc Giám đốc được duyệt mọi phiếu nháp kể cả phiếu do chính mình tạo; vết duyệt (người duyệt, thời điểm, digest nội dung) vẫn lưu đầy đủ để truy vết, bước xác nhận vẫn xác minh vai trò người duyệt + digest khớp nội dung | 6, 25, 26 |
 | Bộ phận kinh doanh được xem đơn xuất. Cần làm rõ phạm vi xem | 18, 27 |
 
 ## 4. Kiểm kê, điều chỉnh, lưu vết
@@ -77,3 +77,13 @@ Tổng hợp từ buổi làm việc với BA, nguồn là [open-questions.md](o
 | Trạng thái | | | Có |
 
 Tên cột trong cơ sở dữ liệu do Backend Lead chốt khi có ERD chung.
+
+## 8. Phụ lục quyết định thiết kế 2026-11-18 (DESIGN DECISION — chưa phải business rule chính thức)
+
+| Nội dung | Quyết định | Trạng thái | Căn cứ |
+|---|---|---|---|
+| KHO hủy phiếu nhập nháp do mình tạo | `POST /inbound-vouchers/:id/cancel` mở endpoint `inbound:manage`; service: `journal:cancel` (KTT) hủy mọi DRAFT, `inbound:manage + createdBy === actor.id` (KHO) chỉ hủy DRAFT của mình; chỉ DRAFT chưa ghi sổ, lý do ≥5 ký tự, gọi lặp idempotent, ghi `INBOUND_CANCEL` | DESIGN DECISION, đã triển khai + kiểm chứng API thật 2026-11-18 | Q13 (lưu vết người thực hiện); least privilege |
+| KTT hủy phiếu nhập ở mọi trạng thái (kể cả đã ghi sổ) | `POST /inbound-vouchers/:id/cancel` với `journal:cancel`: DRAFT hủy trực tiếp; CONFIRMED đã ghi sổ → trong cùng transaction ghi thêm bút toán `REVERSE_IN` đảo tồn từng dòng (sourceLineKey `REVERSAL-<key>`), chuyển `CONFIRMED -> CANCELLED`, lý do hủy bắt buộc ≥ 5 ký tự, ghi `INBOUND_CANCEL` (before/after) nên nhật ký nhập – xuất, thẻ kho, báo cáo tồn đều hiện vết; hết tồn để đảo (đã xuất đi) thì 409 `INSUFFICIENT_STOCK`, không đổi trạng thái; KHO vẫn chỉ tự hủy DRAFT của mình | DESIGN DECISION 2026-11-18, đã triển khai (chờ kiểm chứng API thật) — đáp ứng yêu cầu "hủy mua / hủy hợp tác sau xác nhận" | Q13 (lưu vết người thực hiện) |
+| SALES xem phiếu xuất | `OutboundApprovalPolicy.salesReadScope()` = `{status in [APPROVED, CONFIRMED]}`; ẩn DRAFT/CANCELLED; response không trả giá/digest | DESIGN DECISION, đã triển khai + kiểm chứng API thật 2026-11-18 (Q27 vẫn chờ BA chốt scope theo hợp đồng) | Q18 (được xem đơn xuất) + Q8 (KD ký HĐ → duyệt → kho xác nhận); mô hình hiện tại không có liên kết Account(SALES)→hợp đồng nên không suy diễn userId/partnerId |
+| Supplier Portal MVP | `GET /supplier-orders`, `GET /supplier-orders/:id` với `supplier-order:view-own`; lọc bắt buộc `supplier.code = user.partnerId`, chống IDOR; response không giá vốn/tồn nội bộ | DESIGN DECISION, đã triển khai + kiểm chứng API thật 2026-11-18 | Q17 + Q22 (mỗi NCC một tài khoản) + UC11 |
+| Chức năng Supplier chưa làm | Xác nhận giao hàng, báo giá, khiếu nại, tải chứng từ, sửa/hủy đơn | DEFERRED — chưa đủ căn cứ nghiệp vụ/dữ liệu | Không ghi thành rule chính thức |

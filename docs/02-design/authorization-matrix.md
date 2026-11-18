@@ -31,27 +31,27 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 
 | Permission | Ý nghĩa | Kế toán kho | Kế toán tổng hợp | Giám đốc | Kinh doanh | Nhà cung cấp | Căn cứ |
 |---|---|---|---|---|---|---|---|
-| `catalog:view` | Xem danh mục vật tư, lô, thành phẩm | Có | Có | | | | UC01 |
+| `catalog:view` | Xem danh mục vật tư, lô, thành phẩm | Có | Có | Có | | | UC01 |
 | `catalog:manage` | Thêm, sửa, xóa danh mục | Có | Có | | | | UC01 |
 | `inbound:manage` | Tạo đơn nhập, ghi nhập, cập nhật trạng thái đơn nhập | Có | Có | | | | UC02, câu 5 |
 | `outbound:view` | Xem đơn và phiếu xuất | Có | Có | Có | Có (chờ xác nhận, câu 27) | | UC03, câu 18 |
 | `outbound:create` | Tạo phiếu xuất (trường hợp tự tạo) | Có | Có | | | | Câu 6 |
 | `outbound:confirm` | Xác nhận xuất kho theo phiếu | Có | Có | | | | UC03, câu 8 |
-| `outbound:approve` | Duyệt lệnh xuất | | Có | Có (song duyệt cùng Kế toán tổng hợp) | | | Quyết định mới: song duyệt, Kế toán tổng hợp và Giám đốc đều duyệt được |
-| `journal:view` | Xem và tra cứu nhật ký, bảng kê phiếu nhập và xuất | Có | Có | | | | UC04, UC05 |
+| `outbound:approve` | Duyệt lệnh xuất | | Có | Có (song duyệt full quyền cùng Kế toán tổng hợp, được duyệt cả phiếu do chính mình tạo) | | | Quyết định vận hành 2026-11-18: Kế toán tổng hợp và Giám đốc đều duyệt được mọi phiếu nháp |
+| `journal:view` | Xem và tra cứu nhật ký, bảng kê phiếu nhập và xuất | Có | Có | Có | | | UC04, UC05 |
 | `journal:update` | Sửa dòng nhật ký | | Có | | | | UC09 |
 | `journal:cancel` | Hủy dòng nhật ký, bắt buộc lý do | | Có | | | | UC09, câu 13 |
-| `history:view` | Xem lịch sử thay đổi | | Có | | | | UC09, câu 13 |
+| `history:view` | Xem lịch sử thay đổi | | Có | Có | | | UC09, câu 13 |
 | `stock:view` | Xem tồn kho, giá trị tồn, thẻ kho | Có | Có | Có | | | UC04 |
-| `stocktake:manage` | Nhập thực kiểm, truy dòng lệch, xác nhận chênh lệch, gửi yêu cầu | Có | Có | | | | UC06, câu 10, 11 |
-| `stocktake:approve` | Duyệt yêu cầu giải quyết chênh lệch | | Có | | | | Câu 11 |
+| `stocktake:manage` | Nhập thực kiểm, truy dòng lệch, xác nhận chênh lệch, gửi yêu cầu | Có | Có | Có | | | UC06, câu 10, 11 |
+| `stocktake:approve` | Duyệt yêu cầu giải quyết chênh lệch | | Có | Có | | | Câu 11 |
 | `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi | Có | Có | | | | UC07, câu 15 |
 | `ccdc:manage` | Quản lý công cụ dụng cụ, cấp phát đồng phục | Có | Có | | | | UC08, câu 15 |
 | `costing:adjust` | Điều chỉnh giá cuối tháng (chờ xác nhận, câu 14, 29) | | Có | | | | UC10 |
 | `supplier-order:view-own` | Xem đơn nhập của chính mình | | | | | Có | UC11 |
 | `report:export` | Xuất báo cáo ra Excel | Có | Có | Có | | | UC12, câu 19 |
 | `user:manage` | Quản lý tài khoản: tạo, sửa, đổi vai trò, khóa, mở khóa, ngừng sử dụng, kích hoạt lại, duyệt yêu cầu quên mật khẩu | | Có | | | | UC13, câu 20 |
-| `ai:use` | Hỏi đáp và gợi ý bằng AI | Có | Có | | | | UC14 |
+| `ai:use` | Hỏi đáp và gợi ý bằng AI | Có | Có | Có | | | UC14 |
 
 Tổng cộng 21 quyền. Kế toán tổng hợp có toàn bộ quyền của Kế toán kho (Chương 5), triển khai bằng cách gán đủ danh sách quyền trong seed, không làm cơ chế thừa kế vai trò.
 
@@ -68,14 +68,16 @@ Phân quyền theo vai trò chưa đủ cho các trường hợp sau.
 
 | Vai trò | Quy tắc | Nơi thực thi |
 |---|---|---|
-| Nhà cung cấp | Tài khoản gắn với đúng một đối tượng nhập kho (`partnerId`, tương ứng Mã KH), và mỗi đối tượng chỉ có một tài khoản. Mọi truy vấn chỉ trả dòng nhập thuộc loại cho phép (nhập mua) và có Mã KH trùng. Chỉ hiện đơn giá và thành tiền. Không hiện chi phí và lý do hủy (chờ xác nhận). Truy cập đơn của người khác bị từ chối | Tầng truy vấn của module Supplier Portal, bắt buộc, không dựa vào giao diện |
-| Bộ phận kinh doanh | Chỉ xem đơn xuất. Phạm vi (tất cả hay theo hợp đồng) và việc xem đơn giá chờ xác nhận (câu 27). Cấu hình bằng bộ lọc, không viết cứng | Guard và tầng truy vấn |
-| Giám đốc | Mọi endpoint ghi, sửa, hủy trả 403, trừ duyệt lệnh xuất (`outbound:approve`) | Guard phân quyền ở backend |
+| Nhà cung cấp | Tài khoản gắn với đúng một đối tượng nhập kho (`partnerId`, tương ứng Mã KH), và mỗi đối tượng chỉ có một tài khoản. Supplier Portal MVP (DESIGN DECISION, đã triển khai 2026-11-18): `GET /supplier-orders` + `GET /supplier-orders/:id`, lọc bắt buộc `supplier.code = user.partnerId`, bỏ qua mọi ID do client gửi (chống IDOR); response chỉ có số CT/ngày/kho/NCC/trạng thái/ghi chú + dòng vật tư (mã/tên/đơn vị/lô/số lượng), KHÔNG giá vốn/tồn nội bộ/kế toán; truy cập đơn NCC khác trả 404 | Tầng truy vấn của module Supplier Portal, bắt buộc, không dựa vào giao diện |
+| Bộ phận kinh doanh | DESIGN DECISION (Q27 chưa chốt, đã triển khai 2026-11-18): chỉ xem phiếu xuất đã qua duyệt (`APPROVED`/`CONFIRMED`), ẩn `DRAFT` nội bộ và `CANCELLED`; response đã không trả giá/digest nên không lộ giá vốn. Khi BA chốt Q27 (scope theo hợp đồng phụ trách) thay filter bằng quan hệ hợp đồng cụ thể | Guard + `OutboundApprovalPolicy.salesReadScope()` ở backend |
+| Kế toán kho hủy phiếu nháp do mình tạo | DESIGN DECISION (đã triển khai 2026-11-18): `POST /inbound-vouchers/:id/cancel` mở endpoint `inbound:manage`; service kiểm tra `journal:cancel` (KTT hủy mọi DRAFT) hoặc `inbound:manage + createdBy === actor.id` (KHO chỉ hủy DRAFT do mình tạo); chỉ DRAFT chưa ghi sổ, lý do ≥5 ký tự, idempotent khi gọi lặp, ghi `INBOUND_CANCEL` | `InboundVoucherService.cancel()` ở backend (nơi thực thi cuối cùng), FE chỉ ẩn nút theo chủ sở hữu |
+| Kế toán tổng hợp hủy phiếu nhập ở mọi trạng thái | DESIGN DECISION 2026-11-18 (đã triển khai, chờ kiểm chứng API thật): KTT (`journal:cancel`) hủy cả DRAFT lẫn CONFIRMED đã ghi sổ — CONFIRMED được đảo tồn bằng bút toán `REVERSE_IN` trong cùng transaction (`INVENTORY_QUERY_POLICY` phải ánh xạ `REVERSE_IN -> OUT`), chuyển `CONFIRMED -> CANCELLED`, lý do ≥5 ký tự, ghi `INBOUND_CANCEL` nên nhật ký/thẻ kho/báo cáo đều hiện vết; hết tồn để đảo thì 409 `INSUFFICIENT_STOCK`; KHO vẫn chỉ tự hủy DRAFT của mình | `InboundVoucherService.cancel()` + `reverseConfirmedPostings()` ở backend, FE mở nút Hủy mọi trạng thái cho KTT |
+| Giám đốc | Đọc mở rộng (quyết định vận hành 2026-11-18): xem danh mục (`catalog:view`), nhật ký (`journal:view`), lịch sử (`history:view`), tồn kho/thẻ kho (`stock:view`), quản lý đợt kiểm kê + duyệt chênh lệch (`stocktake:manage`, `stocktake:approve`), duyệt lệnh xuất (`outbound:approve`), xuất báo cáo (`report:export`), dùng AI (`ai:use`); các endpoint ghi khác vẫn 403 | Guard phân quyền ở backend |
 | Nhà cung cấp | Không dùng AI, không lọc thêm, không xuất Excel | Guard phân quyền ở backend |
 
 ### Phạm vi quyền của Kế toán tổng hợp
 
-Tài liệu BA mô tả Kế toán tổng hợp có "toàn bộ quyền của Kế toán kho" cộng thêm sửa và hủy dòng nhật ký, xem lịch sử, điều chỉnh giá, quản lý tài khoản (Chương 5, mục 5.1.3 và sơ đồ Đăng nhập), cộng thêm duyệt lệnh xuất theo quyết định song duyệt. Ma trận cho Kế toán tổng hợp 20 trên 21 quyền, chỉ không có `supplier-order:view-own` (của Nhà cung cấp). Giám đốc giữ `outbound:approve` để đồng duyệt cùng Kế toán tổng hợp.
+Tài liệu BA mô tả Kế toán tổng hợp có "toàn bộ quyền của Kế toán kho" cộng thêm sửa và hủy dòng nhật ký, xem lịch sử, điều chỉnh giá, quản lý tài khoản (Chương 5, mục 5.1.3 và sơ đồ Đăng nhập), cộng thêm duyệt lệnh xuất theo quyết định song duyệt. Ma trận cho Kế toán tổng hợp 20 trên 21 quyền, chỉ không có `supplier-order:view-own` (của Nhà cung cấp). Giám đốc mở rộng đọc + duyệt (quyết định vận hành 2026-11-18): `catalog:view`, `journal:view`, `history:view`, `stock:view`, `stocktake:manage`, `stocktake:approve`, `outbound:view`, `outbound:approve`, `report:export`, `ai:use` — đủ dùng Nhật ký, Tồn kho, Thẻ kho, Danh mục, Duyệt xuất, Kiểm kê, Báo cáo mà không trắng trang 403.
 
 Quản lý tài khoản (UC13) được hiểu như sau:
 
@@ -93,8 +95,8 @@ Rủi ro kiểm soát nội bộ: Kế toán tổng hợp vừa tạo được p
 
 | STT | Nội dung | Câu hỏi |
 |---|---|---|
-| 1 | Giám đốc duyệt lệnh xuất | Quyết định song duyệt: giữ `outbound:approve` cho cả Kế toán tổng hợp và Giám đốc, ai khác người tạo đều duyệt được | Đã chốt |
-| 2 | Lệnh xuất tự tạo (Kế toán kho, Kế toán tổng hợp) ai duyệt | Kế toán tổng hợp hoặc Giám đốc duyệt, kể cả phiếu tự tạo (không được tự duyệt phiếu do chính mình tạo) | Đã chốt |
+| 1 | Giám đốc duyệt lệnh xuất | Quyết định vận hành 2026-11-18: giữ `outbound:approve` cho cả Kế toán tổng hợp và Giám đốc, được duyệt mọi phiếu nháp kể cả phiếu do chính mình tạo; vết duyệt đầy đủ để truy vết | Đã chốt |
+| 2 | Lệnh xuất tự tạo (Kế toán kho, Kế toán tổng hợp) ai duyệt | Kế toán tổng hợp hoặc Giám đốc duyệt mọi phiếu nháp kể cả phiếu do chính mình tạo (quyết định vận hành 2026-11-18) | Đã chốt |
 | 3 | Phạm vi Bộ phận kinh doanh xem đơn xuất, có thấy giá không. Bộ phận kỹ thuật và thủ kho có tài khoản không | 27 |
 | 4 | Điều chỉnh giá: cách phối hợp với công cụ Fast | 14, 29 |
 | 5 | "Phân quyền" trong UC13 chỉ là gán vai trò hay còn chỉnh quyền của từng vai trò. Ma trận giả định chỉ gán vai trò | 34 |

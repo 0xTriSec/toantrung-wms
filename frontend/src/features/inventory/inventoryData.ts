@@ -125,16 +125,10 @@ export function getTransactions(materialCode: string): StockTransaction[] {
 }
 
 export function getAllStockTransactions(): StockTransaction[] {
-  if (typeof window === 'undefined') return stockTransactions;
-
-  try {
-    const raw = window.localStorage.getItem('toantrung_wms_stock_transactions_v1');
-    if (!raw) return stockTransactions;
-    const extra: unknown = JSON.parse(raw);
-    return Array.isArray(extra) ? [...stockTransactions, ...extra as StockTransaction[]] : stockTransactions;
-  } catch {
-    return stockTransactions;
-  }
+  // BUG-R17-01: khong doc du lieu nghiep vu tu localStorage.
+  // Ton kho/nhat ky chi hien so that tu BE; roi ve mau chi khi 401/403/503/mat mang
+  // va phai co bieu ngu o tang component.
+  return stockTransactions;
 }
 
 export function getAllInventoryMaterials(): InventoryMaterial[] {

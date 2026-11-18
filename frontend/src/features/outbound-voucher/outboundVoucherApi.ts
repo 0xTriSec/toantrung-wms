@@ -86,6 +86,21 @@ export interface CreateOutboundPayload {
 }
 
 /** BE giới hạn pageSize 100 — tự phân trang lấy hết. */
+async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status !== 429 || attempt === retries) throw err;
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 async function fetchAll<T>(
   path: string,
   params: Record<string, string | number | undefined>,
@@ -96,7 +111,7 @@ async function fetchAll<T>(
   let total = 0;
 
   for (let guard = 0; guard < 50; guard += 1) {
-    const res = await api.get(path, { params: { ...params, page, pageSize } });
+    const res = await withRetry(() => api.get(path, { params: { ...params, page, pageSize } }));
     const body = res.data as { items: T[]; total: number };
     collected.push(...(body.items ?? []));
     total = body.total ?? collected.length;
@@ -106,6 +121,14 @@ async function fetchAll<T>(
   return collected;
 }
 
+export async function fetchOutboundVouchersPage(
+  page = 1,
+  pageSize = 100,
+): Promise<OutboundVoucherPageApi> {
+  const res = await withRetry(() => api.get('/outbound-vouchers', { params: { page, pageSize } }));
+  return res.data as OutboundVoucherPageApi;
+}
+
 export async function fetchOutboundVouchers(): Promise<OutboundVoucherApi[]> {
   return fetchAll<OutboundVoucherApi>('/outbound-vouchers', {});
 }
@@ -113,7 +136,7 @@ export async function fetchOutboundVouchers(): Promise<OutboundVoucherApi[]> {
 export async function fetchOutboundVoucher(
   id: string,
 ): Promise<OutboundVoucherApi> {
-  const res = await api.get(`/outbound-vouchers/${id}`);
+  const res = await withRetry(() => api.get(`/outbound-vouchers/${id}`));
   return res.data as OutboundVoucherApi;
 }
 
@@ -173,13 +196,20 @@ export async function confirmOutboundVoucher(
 export function describeApiError(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
     const candidate = error as {
-      response?: { data?: { message?: unknown; code?: string } };
+      response?: { status?: number; data?: { message?: unknown; code?: string } };
       message?: string;
     };
+    const status = candidate.response?.status;
     const payload = candidate.response?.data;
-    const message = payload?.message;
-    if (typeof message === 'string' && message.trim()) return message;
-    if (Array.isArray(message) && message.length) return message.join('; ');
+    const code = payload?.code;
+    const apiMessage = payload?.message;
+    if (typeof apiMessage === 'string' && apiMessage.trim()) return apiMessage;
+    if (Array.isArray(apiMessage) && apiMessage.length) return apiMessage.join('; ');
+    if (code === 'OUTBOUND_NOT_DRAFT') return 'Phiếu không còn ở trạng thái nháp.';
+    if (status === 429)
+      return 'Thử quá nhiều lần. Vui lòng đợi khoảng 1 phút rồi thử lại.';
+    if (status === 403)
+      return 'Bạn không có quyền duyệt phiếu này (thiếu quyền duyệt).';
     if (payload?.code) return payload.code;
     if (candidate.message) return candidate.message;
   }

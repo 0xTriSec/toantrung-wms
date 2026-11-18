@@ -2,23 +2,32 @@ import { api } from '../../services/api';
 
 export interface InboundApiLine {
   materialId: string;
+  materialName?: string;
+  unit?: string;
   lotId?: string;
+  lotCode?: string;
   quantity: string;
 }
 
 export interface InboundVoucher {
   id: string;
+  receiptNumber?: string;
+  warehouseCode?: string;
+  warehouseName?: string;
+  supplierCode?: string;
+  supplierName?: string;
   warehouseId: string;
   receivedDate: string;
   supplierId: string;
   projectId?: string;
   note?: string;
   lines: InboundApiLine[];
-  status: 'DRAFT' | 'CONFIRMED';
+  status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED';
   version: number;
   createdBy: string;
   confirmedBy?: string;
   confirmedAt?: string;
+  cancelReason?: string;
 }
 
 export interface InboundVoucherList {
@@ -29,6 +38,7 @@ export interface InboundVoucherList {
 }
 
 export interface CreateInboundPayload {
+  receiptNumber?: string;
   warehouseId: string;
   receivedDate: string;
   supplierId: string;
@@ -62,5 +72,10 @@ export async function updateInboundVoucher(
 
 export async function confirmInboundVoucher(id: string, version: number): Promise<InboundVoucher> {
   const res = await api.post(`/inbound-vouchers/${id}/confirm`, { version });
+  return res.data as InboundVoucher;
+}
+
+export async function cancelInboundVoucher(id: string, version: number, cancelReason: string): Promise<InboundVoucher> {
+  const res = await api.post(`/inbound-vouchers/${id}/cancel`, { version, cancelReason });
   return res.data as InboundVoucher;
 }

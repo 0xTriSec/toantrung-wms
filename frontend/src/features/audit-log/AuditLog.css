@@ -373,6 +373,16 @@
   flex-shrink: 0;
 }
 
+.al-action-create {
+  background: #e6f4ff;
+  color: #0958d9;
+}
+
+.al-action-confirm {
+  background: #e8f7ef;
+  color: #16845d;
+}
+
 .al-action-edit {
   background: #e8f3fc;
   color: #116ebd;

@@ -113,10 +113,10 @@ describe('Bộ lọc bảng kê phiếu nhập kho', () => {
 });
 
 describe('Bảng thao tác bảng kê phiếu nhập kho', () => {
-  it('hiện đủ Xem, Sửa, Hủy khi kế toán tổng hợp có đủ quyền', () => {
+  it('phiếu Nháp hiện Xem, Tiếp tục, Hủy khi kế toán tổng hợp có đủ quyền', () => {
     render(
       <ReceiptTable
-        data={rows}
+        data={rows.map((r) => ({ ...r, status: 'draft' as const }))}
         onView={() => {}}
         onEdit={() => {}}
         onCancel={() => {}}
@@ -126,8 +126,62 @@ describe('Bảng thao tác bảng kê phiếu nhập kho', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Xem' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sửa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hủy' })).toBeInTheDocument();
+    // Chứng từ nháp chưa ghi sổ nên không dùng nhãn "Sửa".
+    expect(screen.queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
+  });
+
+  it('phiếu Đã ghi nhận: KTT (canCancelAny) được Hủy enabled, KHO vẫn mờ (không ẩn hẳn)', () => {
+    render(
+      <ReceiptTable
+        data={rows}
+        onView={() => {}}
+        onEdit={() => {}}
+        onCancel={() => {}}
+        onAdjust={() => {}}
+        canEdit
+        canCancel
+        canAdjust
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Xem' })).toBeInTheDocument();
+    // KTT có journal:update nên vẫn thấy nút Sửa ở trạng thái disabled,
+    // kèm tooltip giải thích "đã ghi sổ", tránh gây hiểu lầm "mất nút".
+    const editBtn = screen.getByRole('button', { name: 'Sửa' });
+    expect(editBtn).toBeInTheDocument();
+    expect(editBtn).toBeDisabled();
+    expect(editBtn.getAttribute('title')).toMatch(/ghi sổ/);
+    // KHO (mặc định canCancelAny=false): Hủy vẫn hiển thị nhưng disabled.
+    const cancelBtn = screen.getByRole('button', { name: 'Hủy' });
+    expect(cancelBtn).toBeInTheDocument();
+    expect(cancelBtn).toBeDisabled();
+    // Phiếu đã ghi sổ nhập nhầm không sửa trực tiếp mà lập phiếu điều chỉnh mới.
+    const adjustBtn = screen.getByRole('button', { name: 'Điều chỉnh' });
+    expect(adjustBtn).toBeInTheDocument();
+    expect(adjustBtn).not.toBeDisabled();
+    expect(adjustBtn.getAttribute('title')).toMatch(/điều chỉnh/);
+    expect(screen.queryByRole('button', { name: 'Tiếp tục' })).not.toBeInTheDocument();
+  });
+
+  it('KTT (canCancelAny) được Hủy cả phiếu đã ghi sổ kèm tooltip đảo tồn', () => {
+    render(
+      <ReceiptTable
+        data={rows}
+        onView={() => {}}
+        onEdit={() => {}}
+        onCancel={() => {}}
+        canCancel
+        canCancelAny
+        currentUserId="user-ktt"
+      />,
+    );
+
+    const cancelBtn = screen.getByRole('button', { name: 'Hủy' });
+    expect(cancelBtn).toBeInTheDocument();
+    expect(cancelBtn).not.toBeDisabled();
+    expect(cancelBtn.getAttribute('title')).toMatch(/đảo/);
   });
 
   it('bỏ dấu phân cách "|" giữa các nút thao tác', () => {

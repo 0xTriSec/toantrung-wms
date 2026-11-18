@@ -1,4 +1,4 @@
-export type AuditAction = "edit" | "cancel" | "adjust";
+export type AuditAction = "create" | "edit" | "confirm" | "cancel" | "adjust";
 
 export interface AuditLogEntry {
   id: string;
@@ -11,6 +11,9 @@ export interface AuditLogEntry {
   newValue: string;
   reason: string;
   materialGroup?: string;
+  // Trường thật từ BE để truy vết, không hiển thị trực tiếp.
+  rawAction?: string;
+  actorUsername?: string | null;
 }
 
 export interface PermissionRow {

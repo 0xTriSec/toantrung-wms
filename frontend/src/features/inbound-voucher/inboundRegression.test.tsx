@@ -38,12 +38,12 @@ describe('Inbound voucher độc lập',()=>{
  });
  it('ánh xạ quyền Authentication sang đúng thao tác nhập kho',()=>{
   // Tương thích ngược theo tên vai trò cũ.
-  expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
+  expect(getReceiptPermissions('warehouse_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:false});
   // Theo bảng chuẩn (authorization-matrix.md + seed MATRIX): GENERAL_ACCOUNTANT có
   // inbound:manage + journal:update + journal:cancel nên toàn quyền phiếu nhập.
   expect(getReceiptPermissions('general_accountant')).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
-  // Ánh xạ theo mã quyền mới.
-  expect(getReceiptPermissions(['inbound:manage','journal:view'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:false,canEdit:false});
+  // Ánh xạ theo mã quyền mới: KHO (inbound:manage) tự hủy DRAFT của mình — Phase 2.
+  expect(getReceiptPermissions(['inbound:manage','journal:view'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:false});
   expect(getReceiptPermissions(['inbound:manage','journal:view','journal:update','journal:cancel'])).toMatchObject({canCreate:true,canConfirm:true,canCancel:true,canEdit:true});
  });
  it('trang chi tiết phiếu hủy hiện đúng nhãn',()=>{
@@ -100,7 +100,7 @@ describe('Inbound voucher độc lập',()=>{
     </Routes>
    </MemoryRouter>,
   );
-  fireEvent.change(screen.getByPlaceholderText('Kế toán kho nhập'), { target: { value: 'LO-NHAP-TAY' } });
+  fireEvent.change(screen.getByPlaceholderText('Kế toán kho nhập (trống = lô mới)'), { target: { value: 'LO-NHAP-TAY' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Số lượng thực nhận dòng 1' }), {
    target: { value: String(draft.materials[0].quantity) },
   });

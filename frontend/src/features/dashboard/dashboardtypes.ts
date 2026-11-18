@@ -40,6 +40,10 @@ export interface DashboardData {
   chart: ChartData[];
   transactions: Transaction[];
   pendingTasks: PendingTask[];
+  /** BUG-R8-01: true khi service roi ve du lieu mau (allFailed / catch). UI phai hien bieu ngu. */
+  isMock?: boolean;
+  /** BUG-R8-01: loi tung nguon (stock/journal/inbound/outbound/stocktake/warehouses). The do hien trang thai loi rieng, khong hien 0 gia. */
+  errors?: Record<string, string>;
 }
 
 export type DashboardPermission =

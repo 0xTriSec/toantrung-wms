@@ -30,11 +30,11 @@ function getCountingStatus(material?: ReceiptMaterialFormValue) {
   const expected = material?.quantity;
   const counted = material?.countedQuantity;
   if (typeof expected !== 'number' || typeof counted !== 'number') {
-    return <Tag>Chưa kiểm đếm</Tag>;
+    return <span className="material-cell-text"><Tag>Chưa kiểm đếm</Tag></span>;
   }
-  if (counted === expected) return <Tag color="success">Đủ</Tag>;
-  if (counted < expected) return <Tag color="error">Thiếu {expected - counted}</Tag>;
-  return <Tag color="warning">Thừa {counted - expected}</Tag>;
+  if (counted === expected) return <span className="material-cell-text"><Tag color="success">Đủ</Tag></span>;
+  if (counted < expected) return <span className="material-cell-text"><Tag color="error">Thiếu {expected - counted}</Tag></span>;
+  return <span className="material-cell-text"><Tag color="warning">Thừa {counted - expected}</Tag></span>;
 }
 
 export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: boolean }) {
@@ -191,10 +191,9 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 render: (_, field) => (
                   <Form.Item
                     name={[field.name, 'lotCode']}
-                    rules={[{ required: true, whitespace: true, message: 'Nhập mã lô' }]}
                     style={{ marginBottom: 0 }}
                   >
-                    <Input disabled={readOnly} maxLength={100} placeholder="Kế toán kho nhập" />
+                    <Input disabled={readOnly} maxLength={100} placeholder="Kế toán kho nhập (trống = lô mới)" />
                   </Form.Item>
                 ),
               },
@@ -221,8 +220,8 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 width: 140,
                 render: (_, field) => {
                   const line = materials[field.name];
-                  if (line?.quantity == null || line.unitPrice == null) return '—';
-                  return (line.quantity * line.unitPrice + (line.cost ?? 0)).toLocaleString('vi-VN');
+                  if (line?.quantity == null || line.unitPrice == null) return <span className="material-cell-text">—</span>;
+                  return <span className="material-cell-text">{(line.quantity * line.unitPrice + (line.cost ?? 0)).toLocaleString('vi-VN')}</span>;
                 },
               },
               {

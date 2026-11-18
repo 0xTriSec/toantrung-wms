@@ -7,9 +7,9 @@ import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransact
 import { fetchInventoryJournal, type JournalMovement } from './journalApi';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
 
-type JournalStockType = 'all' | 'MATERIAL' | 'TOOL' | 'RECOVERED';
-type JournalTransactionType = 'all' | 'in' | 'out';
-type JournalOperationType = 'all' | StockTransaction['operationType'];
+type JournalOperationType = 'all' | StockTransaction['operationType'] | string;
+type JournalStockType = 'all' | StockTransaction['stockType'];
+type JournalTransactionType = 'all' | StockTransaction['type'];
 
 const operationLabels: Record<StockTransaction['operationType'], string> = {
   PURCHASE_RECEIPT: 'Nhập mua',
@@ -19,6 +19,26 @@ const operationLabels: Record<StockTransaction['operationType'], string> = {
   CANCELLATION_REVERSAL: 'Hoàn tồn do hủy phiếu xuất',
   RECEIPT_CANCELLATION: 'Đảo tồn do hủy phiếu nhập',
 };
+
+// Mã nghiệp vụ thật từ Inventory Core (transaction_type IN/OUT/RECEIPT/ISSUE...).
+// Dùng riêng cho dòng API đã ghi sổ để hiển thị tiếng Việt thay vì mã thô.
+const apiOperationLabels: Record<string, string> = {
+  IN: 'Nhập kho',
+  OUT: 'Xuất kho',
+  RECEIPT: 'Nhập kho',
+  ISSUE: 'Xuất kho',
+  OPENING: 'Tồn đầu kỳ',
+  RETURN: 'Nhập trả hàng',
+  REVERSE_IN: 'Đảo tồn',
+};
+
+function operationLabel(code: string): string {
+  return (
+    (operationLabels as Record<string, string>)[code] ??
+    apiOperationLabels[code] ??
+    code
+  );
+}
 
 interface JournalRecord {
   transaction: StockTransaction;
@@ -85,15 +105,14 @@ function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] 
 
 function toMockTransaction(m: JournalMovement): StockTransaction {
   const direction = m.direction === 'IN' ? 'in' : 'out';
-  const known = (Object.keys(operationLabels) as Array<StockTransaction['operationType']>).includes(
-    m.operationType as StockTransaction['operationType'],
-  );
   return {
     date: toDisplayDate(m.documentDate),
     voucher: m.documentNumber,
     materialCode: m.materialCode,
     type: direction,
-    operationType: (known ? m.operationType : 'PURCHASE_RECEIPT') as StockTransaction['operationType'],
+    // Giữ nguyên mã nghiệp vụ thật từ Inventory Core (IN/OUT/RECEIPT/ISSUE/OPENING...).
+    // Không ép về PURCHASE_RECEIPT để nhãn tiếng Việt hiển thị đúng qua operationLabel().
+    operationType: m.operationType as StockTransaction['operationType'],
     stockType: m.stockType,
     quantity: Number(m.quantity),
     unitPrice: 0,
@@ -104,14 +123,14 @@ function toMockTransaction(m: JournalMovement): StockTransaction {
     contractCode: undefined,
     departmentCode: undefined,
     lotCode: m.lotCode ?? undefined,
-    description: m.description ?? `${m.operationType} · ${m.documentNumber}`,
+    description: m.description ?? `${operationLabel(m.operationType)} · ${m.documentNumber}`,
     partner: m.partnerCode ?? undefined,
   };
 }
 
 function toApiRecord(m: JournalMovement): JournalRecord {
   const tx = toMockTransaction(m);
-  const rawLabel = (operationLabels as Record<string, string>)[m.operationType] ?? m.operationType;
+  const rawLabel = operationLabel(m.operationType);
   return {
     transaction: { ...tx, description: tx.description },
     searchText: [
@@ -174,7 +193,7 @@ export default function InventoryJournalPage() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [warehouse, setWarehouse] = useState('KCTY');
+  const [warehouse, setWarehouse] = useState('all');
   const [stockType, setStockType] = useState<JournalStockType>('all');
   const [type, setType] = useState<JournalTransactionType>('all');
   const [operationType, setOperationType] = useState<JournalOperationType>('all');
@@ -188,6 +207,7 @@ export default function InventoryJournalPage() {
   const [apiTotal, setApiTotal] = useState(0);
   const [apiAsOf, setApiAsOf] = useState('');
   const [apiError, setApiError] = useState('');
+  const [apiIsFallback, setApiIsFallback] = useState(false);
   const [apiLoading, setApiLoading] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const invalidPeriod = Boolean(from && to && from > to);
@@ -224,6 +244,7 @@ export default function InventoryJournalPage() {
     let cancelled = false;
     setApiLoading(true);
     setApiError('');
+    setApiIsFallback(false);
     void fetchInventoryJournal({
       from: from || undefined,
       to: to || undefined,
@@ -243,19 +264,32 @@ export default function InventoryJournalPage() {
         setApiItems(res.items);
         setApiTotal(res.total);
         setApiAsOf(res.asOf);
+        setApiIsFallback(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const status = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
-        if (status?.status === 503) {
-          setApiError(`Nguồn sổ cái chưa sẵn sàng (${status.data?.code ?? 'INVENTORY_SOURCE_UNAVAILABLE'}). Đang hiển thị dữ liệu mẫu.`);
-        } else if (status?.status === 403) {
+        const http = (status as unknown as { status?: number })?.status;
+        const isFallback = http === 401 || http === 403 || http === 503 || http === undefined;
+        if (!isFallback) {
+          // BUG-R17-01: loi nghiep vu (400/404/500...): KHONG roi ve du lieu mau.
+          // Hien trang thai rong + bao loi that, khong gan nhan "du lieu mau".
+          setApiError(`Không tải được nhật ký trực tiếp (mã ${http ?? 'lỗi mạng'}). Vui lòng thử lại.`);
+          setApiItems([]);
+          setApiTotal(0);
+          setApiIsFallback(false);
+          return;
+        }
+        if (http === 503) {
+          setApiError(`Nguồn sổ cái chưa sẵn sàng (${(status as unknown as { data?: { code?: string } })?.data?.code ?? 'INVENTORY_SOURCE_UNAVAILABLE'}). Đang hiển thị dữ liệu mẫu.`);
+        } else if (http === 403) {
           setApiError('Tài khoản chưa có quyền xem nhật ký. Đang hiển thị dữ liệu mẫu.');
-        } else if (status?.status === 401) {
+        } else if (http === 401) {
           setApiError('Phiên đăng nhập hết hạn. Đang hiển thị dữ liệu mẫu.');
         } else {
           setApiError('Không tải được nhật ký trực tiếp. Đang hiển thị dữ liệu mẫu.');
         }
+        setApiIsFallback(true);
         setApiItems(null);
       })
       .finally(() => {
@@ -267,6 +301,7 @@ export default function InventoryJournalPage() {
   }, [canViewJournal, invalidPeriod, from, to, warehouse, stockType, type, operationType, lotCode, projectCode, materialCode, debouncedQuery, page, refreshTick]);
 
   const useApi = canViewJournal && apiItems !== null && !apiError;
+  const isBusinessError = Boolean(apiError) && !apiIsFallback;
 
   const apiRecords = useMemo(() => {
     if (!apiItems) return [];
@@ -278,6 +313,7 @@ export default function InventoryJournalPage() {
   const records = useMemo(() => {
     if (invalidPeriod) return [];
     if (useApi) return apiRecords;
+    if (isBusinessError) return [];
     const normalizedQuery = query.trim().toLocaleLowerCase('vi');
     const normalizedLot = lotCode.trim().toLocaleLowerCase('vi');
     const normalizedProject = projectCode.trim().toLocaleLowerCase('vi');
@@ -295,19 +331,20 @@ export default function InventoryJournalPage() {
       && (!normalizedMaterial || record.transaction.materialCode.toLocaleLowerCase('vi').includes(normalizedMaterial))
       && (!normalizedQuery || record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery))
     ));
-  }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi]);
+  }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi, isBusinessError]);
 
-  const activeFilterCount = [from, to, warehouse !== 'KCTY', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
+  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
     .filter(Boolean)
     .length;
 
   const emptyMessage = useMemo(() => {
+    if (isBusinessError) return apiError || 'Không tải được nhật ký trực tiếp. Vui lòng thử lại.';
     if (invalidPeriod) return 'Khoảng ngày không hợp lệ. Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.';
     if (!activeFilterCount) {
       return useApi ? 'Chưa có giao dịch nào trong hệ thống.' : 'Chưa có giao dịch trong dữ liệu mẫu.';
     }
     const reasons: string[] = [];
-    if (warehouse !== 'KCTY' && warehouse !== 'all') reasons.push(`kho ${warehouse}`);
+    if (warehouse !== 'all') reasons.push(`kho ${warehouse}`);
     if (stockType !== 'all') reasons.push(`loại tồn ${stockType}`);
     if (operationType !== 'all') reasons.push(`nghiệp vụ ${operationType}`);
     if (type !== 'all') reasons.push(type === 'in' ? 'chiều nhập kho' : 'chiều xuất kho');
@@ -319,14 +356,14 @@ export default function InventoryJournalPage() {
     return useApi
       ? `Không có giao dịch đã ghi sổ phù hợp với bộ lọc${scope}.`
       : `Không có giao dịch mẫu phù hợp với bộ lọc${scope}. Dữ liệu mẫu hiện chỉ có ${allTransactions.length} giao dịch tại kho KCTY.`;
-  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse]);
+  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse, isBusinessError, apiError]);
 
   const clearFilters = () => {
     setQuery('');
     setDebouncedQuery('');
     setFrom('');
     setTo('');
-    setWarehouse('KCTY');
+    setWarehouse('all');
     setStockType('all');
     setType('all');
     setOperationType('all');
@@ -356,7 +393,7 @@ export default function InventoryJournalPage() {
         {transaction.voucher}
       </button>,
       <span className={`type ${transaction.type}`}>{transaction.type === 'in' ? 'Nhập' : 'Xuất'}</span>,
-      (operationLabels as Record<string, string>)[transaction.operationType] ?? transaction.operationType,
+      operationLabel(transaction.operationType),
       transaction.description,
       transaction.materialCode,
       record.materialName,
@@ -407,10 +444,10 @@ export default function InventoryJournalPage() {
             value={warehouse}
             onChange={setWarehouse}
             options={[
-              { value: 'all', label: 'Tất cả kho', count: allTransactions.length },
-              { value: 'KCTY', label: 'KCTY · Kho công ty', count: warehouseCounts.get('KCTY') ?? 0 },
-              { value: 'KHOTP', label: 'KHOTP · Kho thành phẩm', count: warehouseCounts.get('KHOTP') ?? 0 },
-              { value: 'THUHOI', label: 'THUHOI · Kho thu hồi', count: warehouseCounts.get('THUHOI') ?? 0 },
+              { value: 'all', label: 'Tất cả kho', count: useApi ? undefined : allTransactions.length },
+              { value: 'KCTY', label: 'KCTY · Kho công ty', count: useApi ? undefined : warehouseCounts.get('KCTY') ?? 0 },
+              { value: 'KHOTP', label: 'KHOTP · Kho thành phẩm', count: useApi ? undefined : warehouseCounts.get('KHOTP') ?? 0 },
+              { value: 'THUHOI', label: 'THUHOI · Kho thu hồi', count: useApi ? undefined : warehouseCounts.get('THUHOI') ?? 0 },
             ]}
           />
           <FilterSelect
@@ -424,17 +461,17 @@ export default function InventoryJournalPage() {
         <div className="journal-filter-details">
           <JournalField label="Loại tồn">
             <select value={stockType} onChange={(event) => setStockType(event.target.value as JournalStockType)} aria-label="Loại tồn">
-              <option value="all">Tất cả loại tồn ({allTransactions.length})</option>
-              <option value="MATERIAL">Vật tư ({stockTypeCounts.get('MATERIAL') ?? 0})</option>
-              <option value="TOOL">Công cụ dụng cụ ({stockTypeCounts.get('TOOL') ?? 0})</option>
-              <option value="RECOVERED">Vật tư thu hồi ({stockTypeCounts.get('RECOVERED') ?? 0})</option>
+              <option value="all">Tất cả loại tồn{useApi ? '' : ` (${allTransactions.length})`}</option>
+              <option value="MATERIAL">Vật tư{useApi ? '' : ` (${stockTypeCounts.get('MATERIAL') ?? 0})`}</option>
+              <option value="TOOL">Công cụ dụng cụ{useApi ? '' : ` (${stockTypeCounts.get('TOOL') ?? 0})`}</option>
+              <option value="RECOVERED">Vật tư thu hồi{useApi ? '' : ` (${stockTypeCounts.get('RECOVERED') ?? 0})`}</option>
             </select>
           </JournalField>
           <JournalField label="Loại nghiệp vụ">
             <select value={operationType} onChange={(event) => setOperationType(event.target.value as JournalOperationType)} aria-label="Loại nghiệp vụ">
-              <option value="all">Tất cả nghiệp vụ ({allTransactions.length})</option>
+              <option value="all">Tất cả nghiệp vụ{useApi ? '' : ` (${allTransactions.length})`}</option>
               {(Object.entries(operationLabels) as Array<[StockTransaction['operationType'], string]>).map(([value, label]) => (
-                <option key={value} value={value}>{label} ({operationCounts.get(value) ?? 0})</option>
+                <option key={value} value={value}>{label}{useApi ? '' : ` (${operationCounts.get(value) ?? 0})`}</option>
               ))}
             </select>
           </JournalField>
@@ -464,8 +501,8 @@ export default function InventoryJournalPage() {
         {!apiLoading && apiError && <div className="journal-validation" role="alert">{apiError}</div>}
         {!apiLoading && !apiError && (
           <div className="journal-result-summary">
-            {useApi
-              ? `Hiển thị ${records.length} / ${apiTotal} dòng đã ghi sổ. Kho mặc định lọc KCTY khi cần đối chiếu công ty. Dấu “—” là trường chưa có trong nguồn.`
+            {            useApi
+              ? `Hiển thị ${records.length} / ${apiTotal} dòng đã ghi sổ, mới nhất lên đầu. Dấu “—” là trường chưa có trong nguồn.`
               : `Hiển thị ${records.length} / ${totalLabel} dòng giao dịch mẫu. Dấu “—” là trường chưa có trong dữ liệu nguồn; trạng thái và người ghi chưa được xác nhận.`}
           </div>
         )}
@@ -493,7 +530,7 @@ export default function InventoryJournalPage() {
               <div><span>Số chứng từ</span><b>{selectedRecord.transaction.voucher}</b></div>
               <div><span>Ngày chứng từ</span><b>{selectedRecord.transaction.date}</b></div>
               <div><span>Chiều giao dịch</span><b>{selectedRecord.transaction.type === 'in' ? 'Nhập' : 'Xuất'}</b></div>
-              <div><span>Loại nghiệp vụ{useApi ? '' : ' mẫu'}</span><b>{(operationLabels as Record<string, string>)[selectedRecord.transaction.operationType] ?? selectedApi?.operationType ?? selectedRecord.transaction.operationType}</b></div>
+              <div><span>Loại nghiệp vụ{useApi ? '' : ' mẫu'}</span><b>{operationLabel(selectedRecord.transaction.operationType)}</b></div>
               <div><span>Mã vật tư</span><b>{selectedRecord.transaction.materialCode}</b></div>
               <div><span>Tên vật tư</span><b>{selectedRecord.materialName}</b></div>
               <div><span>Số lượng</span><b>{selectedRecord.transaction.quantity} {selectedRecord.unit}</b></div>

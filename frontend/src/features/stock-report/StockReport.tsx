@@ -260,7 +260,7 @@ function getTotal(
 }
 
 export default function StockReport({
-  data = demoReportRows,
+  data = [],
   warehouses = defaultWarehouses,
   loading = false,
   error = null,
@@ -1233,9 +1233,8 @@ export default function StockReport({
           lineHeight: 1.6,
         }}
       >
-        Dữ liệu mẫu chỉ để kiểm thử giao diện.
-        Báo cáo NXT thực tế cần số dư đầu kỳ
-        và phát sinh đã được đối soát từ backend.
+        Tồn cuối = Tồn đầu + Nhập − Xuất. Số liệu do trang bao đọc từ API
+        và truyền vào qua props; component này chỉ trình bày, không sinh số mẫu.
         Không cộng lặp số dư của nhiều kỳ.
       </p>
     </main>

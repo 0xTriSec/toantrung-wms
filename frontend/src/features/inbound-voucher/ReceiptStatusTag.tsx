@@ -36,7 +36,7 @@ const statusConfig: Record<
 export default function ReceiptStatusTag({
   status,
 }: ReceiptStatusTagProps) {
-  const config = statusConfig[status];
+  const config = statusConfig[status] ?? statusConfig.draft;
 
   return (
     <Tag

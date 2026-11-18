@@ -64,6 +64,21 @@ interface CatalogPage<T> {
 }
 
 /** BE giới hạn pageSize 100 — tự phân trang lấy hết. */
+async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status !== 429 || attempt === retries) throw err;
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 async function fetchAll<T>(
   path: string,
   params: Record<string, string | number | boolean | undefined> = {},
@@ -74,7 +89,7 @@ async function fetchAll<T>(
   let total = 0;
 
   for (let guard = 0; guard < 50; guard += 1) {
-    const res = await api.get(path, { params: { ...params, page, pageSize } });
+    const res = await withRetry(() => api.get(path, { params: { ...params, page, pageSize } }));
     const body = res.data as CatalogPage<T>;
     collected.push(...(body.items ?? []));
     total = body.total ?? collected.length;
@@ -86,7 +101,7 @@ async function fetchAll<T>(
 
 /** Kho: endpoint riêng, không phân trang. */
 export async function fetchWarehouses(): Promise<WarehouseApi[]> {
-  const res = await api.get('/warehouses/all');
+  const res = await withRetry(() => api.get('/warehouses/all'));
   const body = res.data as { items: WarehouseApi[] };
   return body.items ?? [];
 }

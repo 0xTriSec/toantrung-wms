@@ -2,6 +2,9 @@
 
 Module nhập kho theo BA UC02 + UC04/UC05: `DRAFT -> CONFIRMED`, chỉ khi CONFIRM mới gọi
 `InventoryCoreService.postInbound` để ghi tăng tồn và tự lên nhật ký nhập – xuất.
+Hủy ở mọi trạng thái (DESIGN DECISION 2026-11-18): KTT (`journal:cancel`) hủy cả
+CONFIRMED đã ghi sổ — backend tự đảo tồn bằng bút toán `REVERSE_IN` trong cùng
+transaction rồi chuyển sang `CANCELLED`; KHO chỉ tự hủy DRAFT do mình tạo.
 Chạy trong ứng dụng NestJS chung (`backend/`), prefix toàn cục `api/v1`.
 
 ## Cài đặt và kiểm thử (chạy ở thư mục `backend/`)
@@ -50,6 +53,7 @@ Base path sau global prefix: /api/v1/inbound-vouchers.
 | POST | / | inbound:manage | 201: phiếu DRAFT (chưa tăng tồn) |
 | PUT | /:id | inbound:manage | 200: thay toàn bộ phiếu nháp, yêu cầu version |
 | POST | /:id/confirm | inbound:manage | 200: xác nhận phiếu, ghi tăng tồn + tự lên nhật ký, body {"version":1} |
+| POST | /:id/cancel | inbound:manage (mở endpoint) + kiểm tra sở hữu/quyền trong service: `journal:cancel` (KTT) hủy mọi trạng thái — DRAFT hủy trực tiếp, CONFIRMED đã ghi sổ tự đảo tồn bằng `REVERSE_IN` rồi chuyển `CANCELLED`; `inbound:manage` (KHO) chỉ hủy DRAFT do chính mình tạo (`createdBy === actor.id`) và chưa ghi sổ; 403 khi hủy phiếu người khác | 200: hủy phiếu, body {"version":1,"cancelReason":"..."}; DRAFT đã có bút toán lệch trả 409; CONFIRMED hết tồn để đảo trả 409 `INSUFFICIENT_STOCK`; gọi lặp khi đã CANCELLED idempotent trả 200 |
 
 Ví dụ body tạo phiếu, sử dụng dữ liệu giả:
 
