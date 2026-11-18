@@ -210,7 +210,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     await confirm(doc.id).expect(200);
     expect(await balance()).toBe('90.000');
   });
-  it('rejects self-approval even for authorized approvers', async () => {
+  it('allows self-approval for authorized approvers (FULL QUYỀN KTT/GĐ 2026-11-18)', async () => {
     const selfDocRes = await request(app.getHttpServer())
       .post('/api/v1/outbound-vouchers')
       .auth(generalToken, { type: 'bearer' })
@@ -228,7 +228,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
         ],
       })
       .expect(201);
-    await approve(selfDocRes.body.id, generalToken).expect(403);
+    await approve(selfDocRes.body.id, generalToken).expect(200);
   });
   it('serializes two confirmations of one document without duplicate posting', async () => {
     const doc = await create();

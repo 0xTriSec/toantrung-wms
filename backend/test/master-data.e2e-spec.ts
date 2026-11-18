@@ -406,7 +406,7 @@ describe('Master Data API with PostgreSQL', () => {
       ).toBe(401);
     });
 
-    it.each(['director', 'sales', 'supplier'])(
+    it.each(['sales', 'supplier'])(
       'denies read and write access for %s',
       async (role) => {
         expect(
@@ -426,6 +426,24 @@ describe('Master Data API with PostgreSQL', () => {
         ).toBe(403);
       },
     );
+
+    it('allows director to read but not write catalog (quyết định vận hành 2026-11-18)', async () => {
+      expect(
+        (
+          await request(app.getHttpServer())
+            .get(url)
+            .auth(tokens.director, { type: 'bearer' })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await request(app.getHttpServer())
+            .post(url)
+            .auth(tokens.director, { type: 'bearer' })
+            .send({ code: `${code}_DENIED`, name: 'Denied', ...body })
+        ).status,
+      ).toBe(403);
+    });
 
     it('separates read from write permission and checks every write method', async () => {
       expect(
