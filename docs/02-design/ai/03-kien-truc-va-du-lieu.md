@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-03 |
-| Phiên bản | 0.4 |
+| Phiên bản | 0.5 |
 | Ngày | 19/11/2026 |
-| Trạng thái | GĐ1–GĐ4 + chế độ hỏi chung TẮT mặc định (ba tầng T3/T1/T2), `answerMode`, hạn mức T2 tách riêng |
+| Trạng thái | GĐ1–GĐ4 + chế độ hỏi chung TẮT mặc định (ba tầng T3/T1/T2), máy tính nội bộ kế toán, `answerMode`, hạn mức T2 tách riêng |
 
 ## 1. Kiến trúc tổng thể
 
@@ -137,7 +137,7 @@ Mã lỗi theo định dạng chung `{statusCode, code, message}`: `AI_DISABLED`
 
 | Bảng (`@@map`) | Nội dung thực tế |
 |---|---|
-| `ai_settings` (`AiSetting`, id `singleton`) | `enabled` (mặc định `false`), `docs_only_mode`, `daily_limit_per_user` (mặc định 50), `daily_token_budget` (mặc định 500000), `model` (mặc định `gemini-3.6-flash`), `updated_by`, `updated_at` |
+| `ai_settings` (`AiSetting`, id `singleton`) | `enabled` (mặc định `false`), `docs_only_mode`, `daily_limit_per_user` (mặc định 50), `daily_token_budget` (mặc định 500000), `model` (mặc định `gemini-3.5-flash-lite`), `updated_by`, `updated_at` |
 | `ai_usage_logs` (`AiUsageLog`) | `user_id`, `kind` (`chat` / `report`), `created_at`, `latency_ms`, `status` (`ok` / `refused` / `error` / `disabled`), `error_code`, `refusal_group`, `tools_used[]`, `input_tokens`, `output_tokens`, `question_preview` (`varchar(200)`, đã che mẫu nhạy cảm) |
 | `ai_setting_audits` (`AiSettingAudit`) | `actor_id`, `created_at`, `before`/`after` (JSON toàn dòng cài đặt) |
 | `material_thresholds` (GĐ4, `MaterialThreshold`) | `material_code` PK, `group_code` A–H, `safety_months`, `manual_threshold` (đè tay), `updated_by`, `updated_at`; migration `20261113000000_ai_threshold_audit` |
@@ -169,5 +169,5 @@ Không lưu toàn bộ hội thoại. Code hiện tại chưa đặt TTL xóa 90
 - Khung chat (`AiAssistantPanel.tsx` + `ai-assistant.css`, phong cách `ai-panel-modern`): avatar AI gradient, chip gợi ý dạng pill (5 câu mẫu), bong bóng user gradient xanh / assistant thẻ trắng bo tròn, ô nhập pill + nút Gửi gradient, hiệu ứng đang trả lời, chữ 13.5–15px. Bảng số liệu dựng từ `tables[]` của tool (không lấy từ văn bản AI); **không hiển thị khối “Nguồn: …”** ở cuối câu trả lời theo yêu cầu UX (backend vẫn trả `sources[]` để debug/kiểm toán). Lỗi tiếng Việt có dấu theo mã (`AI_DISABLED`, hết lượt, thiếu quyền, không khả dụng).
 - Lời nhắc cố định dưới khung chat và trang báo cáo: “Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình.”
 - Trang Báo cáo AI (`AiReportPage.tsx`, route `/ai-report` trong `Sidebar` → Báo cáo → “Báo cáo AI nhập xuất tồn”): chọn kỳ ngày/tuần/tháng/tuỳ chỉnh + lọc kho/mã vật tư, gọi `POST /ai/reports`, hiển thị kỳ đã chuẩn hóa, `highlights` (tổng dòng, nhập/xuất nhiều nhất, cảnh báo tồn âm), bảng nhập–xuất–tồn và văn bản AI.
-- Thẻ cài đặt (`AiSettingsCard.tsx` trong `AiSettingsPage.tsx`, route `/ai-settings`, cần `user:manage`): công tắc gạt `role="switch"` bật/tắt toàn công ty, nút “Nạp lại tri thức” gọi `POST /ai/knowledge/reindex` kèm dòng giải thích ngay dưới nút gạt, hiển thị `docsOnlyMode`, giới hạn/người/ngày, trần token/ngày, model và thống kê 7 ngày.
+- Thẻ cài đặt (`AiSettingsCard.tsx` trong `AiSettingsPage.tsx`, route `/ai-settings`, cần `user:manage`): công tắc gạt `role="switch"` bật/tắt toàn công ty, nút “Nạp lại tri thức” gọi `POST /ai/knowledge/reindex` kèm dòng giải thích ngay dưới nút gạt, hiển thị `Chế độ hỏi chung: Bật/Tắt (chỉ đọc, theo /ai/status)`. Không còn hiển thị `docsOnlyMode`, giới hạn/người/ngày, trần token/ngày, tên model, thống kê 7 ngày (đã gỡ theo yêu cầu giới hạn).
 - Chống kẹt cache sau build Docker: `frontend/nginx.conf` đặt `Cache-Control: no-cache, no-store, must-revalidate` cho `location /` (SPA) và `public, immutable` + `expires 1y` cho `/assets/`.

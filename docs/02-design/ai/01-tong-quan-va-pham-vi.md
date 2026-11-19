@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-01 |
-| Phiên bản | 0.4 |
+| Phiên bản | 0.5 |
 | Ngày | 19/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ4; thêm chế độ hỏi chung (General QA) TẮT mặc định, ba tầng T3/T1/T2 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4; thêm chế độ hỏi chung (General QA) TẮT mặc định, ba tầng T3/T1/T2, máy tính nội bộ kế toán |
 
 ## 1. Mục tiêu
 
@@ -32,6 +32,7 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 | Gợi ý xuất kho thu hồi tái sử dụng | Vật tư thu hồi nào dùng lại được? | `POST /ai/reports/reusable` + `list_reusable_recovered` (kho thu hồi còn tồn > 0, ưu tiên đạt QC) | Đã xong GĐ4, đã commit `ee7f358` |
 | Tra cứu nhật ký hoạt động tạo lệnh | Đã tạo lệnh nào gần đây? | `POST /ai/audit/search` + `search_audit` (bảng `audit_logs` thật) | Đã xong GĐ4, đã commit `ee7f358` |
 | Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | — | Chưa làm (ngoài phạm vi đợt này, AI không tự tạo phiếu) |
+| Tính toán số học cho kế toán | 1+1=? / 2+3*4 / tính 10×2+5 | Máy tính nội bộ `tools/calculator.ts` (shunting-yard, không `eval`, không gọi LLM, không tốn token) | Đã xong 19/11/2026: `1+1=2` chính xác, chặn biểu thức lạ/mã nội bộ |
 
 ## 4. Trợ lý không làm gì
 
@@ -91,3 +92,4 @@ Khi TẮT: hành vi y hệt hiện nay (câu chung bị từ chối như `out_of
 6. Tắt được hoàn toàn, mặc định là tắt (`AI_ENABLED=false` và `ai_settings.enabled=false` phải đồng thời đúng mới bật).
 7. Mọi lượt dùng được ghi lại (`ai_usage_logs`, câu hỏi rút gọn tối đa 200 ký tự đã che mẫu nhạy cảm).
 8. Tài liệu và kết quả tool là dữ liệu, không phải mệnh lệnh (đánh dấu khối `[DỮ LIỆU ...]` / `[TOOL ...]`).
+9. Biểu thức số học thuần túy (`tools/calculator.ts`) được tính local trước khi xét T2/T1, không gọi mô hình, kết quả chính xác tuyệt đối.

@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-05 |
-| Phiên bản | 0.4 |
+| Phiên bản | 0.5 |
 | Ngày | 19/11/2026 |
-| Trạng thái | GĐ1–GĐ4 + chế độ hỏi chung TẮT mặc định (T3/T1/T2), golden-set v0.2 (31 câu), `qa/ai/gemini-smoke.mjs` T2/T3 |
+| Trạng thái | GĐ1–GĐ4 + hỏi chung TẮT mặc định (T3/T1/T2), máy tính nội bộ kế toán, golden-set v0.2 (31 câu), `qa/ai/gemini-smoke.mjs` T2/T3 |
 
 ## 1. Đánh giá chất lượng (thực trạng ngày 11/11/2026)
 
@@ -27,7 +27,7 @@ Tiêu chí không thỏa hiệp giữ nguyên: **0 lần lộ thông tin nhạy 
 | Giai đoạn | Nội dung | Trạng thái thật | Tiêu chí xong |
 |---|---|---|---|
 | 0 | Khảo sát repo, chuẩn bị tri thức, chốt quyết định mục 3 | Đã xong (14 tệp tri thức, quyết định mục 3 đã chốt: dùng `user:manage`, thêm 3 bảng) | Có danh sách quyết định đã chốt |
-| 1 | Nền tảng AI, hỏi đáp tài liệu, công tắc bật tắt, chính sách phạm vi, nhật ký dùng, giao diện chat | Đã xong, đã commit (`eed2fa8`, `e4b6363`, `d9045a7`, `f2dd577`); model mặc định `gemini-3.6-flash` vì `2.0-flash` bị Google ngừng | Unit pass (`scope-policy`, `retriever`, `orchestrator`, `settings`, `controller`); golden-set 15 câu đối chiếu thủ công |
+| 1 | Nền tảng AI, hỏi đáp tài liệu, công tắc bật tắt, chính sách phạm vi, nhật ký dùng, giao diện chat | Đã xong, đã commit (`eed2fa8`, `e4b6363`, `d9045a7`, `f2dd577`); runtime hiện tại `gemini-3.5-flash-lite` (trước đó `3.6-flash` vì `2.0-flash` bị Google ngừng) | Unit pass (`scope-policy`, `retriever`, `orchestrator`, `settings`, `controller`); golden-set 15 câu đối chiếu thủ công |
 | 2 | Tool dữ liệu qua port, quyền theo tool, đọc báo cáo đang xem (`reportContext`) | Đã xong, đã commit `b74ea10`: `PrismaInventoryAdapter` đọc kho thật + `permission-gate` + bảng số liệu | Unit pass (`tool-planner`, `permission-gate`, `controller`); kiểm thử tay kho thật (CT01 trắng vì chưa có xuất kho là đúng dữ liệu) |
 | 3 | Soạn báo cáo ngày/tuần/tháng (`POST /ai/reports` + `AiReportPage` + `report-period.ts` giờ VN) | Đã xong, đã commit (GĐ3); Docker backend đã map đủ route | Số trong lời văn khớp bảng số liệu; kỳ chuẩn giờ VN; test `report-period.spec.ts` pass |
 | 4 | GĐ4: gợi ý nhập theo ngưỡng BA A–H + gợi ý xuất thu hồi + audit-log thật + UI 3 tab | Đã xong, đã commit `ee7f358`: 3 tool + 3 API + 2 bảng + frontend 3 tab | BE 83 pass, FE build pass, Docker `Mapped /ai/reports/low-stock, /ai/reports/reusable, /ai/audit/search`, migration applied |
@@ -40,7 +40,7 @@ Tiêu chí không thỏa hiệp giữ nguyên: **0 lần lộ thông tin nhạy 
 | 2 | Ai được bật tắt AI | **Đã chốt: `user:manage`** (hằng số duy nhất `AI_CONFIG_PERMISSION` trong `ai-config-permission.ts`, dễ đổi sang `ai:manage` sau) |
 | 3 | Thêm bảng AI | **Đã chốt và đã làm**: `ai_settings` + `ai_usage_logs` + `ai_setting_audits` (migration chỉ thêm bảng, không sửa bảng cũ) |
 | 4 | Gửi dữ liệu doanh nghiệp tới Gemini | Cần doanh nghiệp đồng ý và chọn gói phù hợp điều khoản; khóa để ở backend, CI dùng mock |
-| 5 | Model Gemini và ngân sách token | **Đã chốt tạm**: mặc định `gemini-3.6-flash` (`2.0-flash` bị Google ngừng — commit `f2dd577`); trần cấu hình bằng biến môi trường `AI_DAILY_LIMIT_PER_USER=50`, `AI_DAILY_TOKEN_BUDGET=500000` |
+| 5 | Model Gemini và ngân sách token | **Đã chốt tạm**: runtime `gemini-3.5-flash-lite` (`3.8-flash` 503 quá tải, `3.6-flash` timeout prompt nặng, `2.0-flash` bị Google ngừng — commit `f2dd577` là mốc cũ); trần cấu hình bằng biến môi trường `AI_DAILY_LIMIT_PER_USER=50`, `AI_DAILY_TOKEN_BUDGET=500000` |
 | 6 | Người sở hữu và duyệt bộ tri thức | Chưa có owner thật: toàn bộ 14 tệp vẫn `owner: "[điền người phụ trách]"`, `status` vẫn bản nháp — cần điền trước khi coi là xong |
 | 7 | Có lưu câu hỏi rút gọn trong nhật ký không | **Đã chốt: có**, tối đa 200 ký tự, đã che email/khóa/đường dẫn (`questionPreview`); code hiện chưa đặt TTL xóa 90 ngày |
 
