@@ -37,6 +37,26 @@ function getCountingStatus(material?: ReceiptMaterialFormValue) {
   return <span className="material-cell-text"><Tag color="warning">Thừa {counted - expected}</Tag></span>;
 }
 
+/** Hiển thị số tiền kiểu Việt Nam: dấu chấm sau mỗi 3 số (12.400.000). Chỉ UI, không đổi giá trị form. */
+const formatThousandVN = (v: number | string | undefined | null): string => {
+  if (v === undefined || v === null || v === '') return '';
+  const num = typeof v === 'string' ? Number(String(v).replace(/\./g, '').replace(/,/g, '.')) : v;
+  if (typeof num !== 'number' || !Number.isFinite(num)) return '';
+  return num.toLocaleString('vi-VN');
+};
+
+const parseThousandVN = (display: string | undefined): number => {
+  if (!display) return '' as unknown as number;
+  // Bỏ dấu chấm phân cách nghìn, giữ dấu trừ và 1 dấu chấm thập phân.
+  const noSpace = display.replace(/\s/g, '');
+  const cleaned = noSpace.replace(/\./g, '').replace(/,/g, '.').replace(/[^0-9.\-]/g, '');
+  if (!cleaned || cleaned === '-' || cleaned === '.') return '' as unknown as number;
+  const parts = cleaned.split('.');
+  const normalized = parts.length <= 1 ? cleaned : `${parts[0]}.${parts.slice(1).join('')}`;
+  const num = Number(normalized);
+  return (Number.isFinite(num) ? num : '' ) as unknown as number;
+};
+
 export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: boolean }) {
   const form = Form.useFormInstance();
   const receiptType = Form.useWatch('receiptType', form);
@@ -163,16 +183,32 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                     ]}
                     style={{ marginBottom: 0 }}
                   >
-                    <InputNumber disabled={readOnly} min={0} placeholder="Theo phiếu" style={{ width: '100%' }} />
+                    <InputNumber
+                      disabled={readOnly}
+                      min={0}
+                      placeholder="Theo phiếu"
+                      controls={false}
+                      formatter={formatThousandVN}
+                      parser={parseThousandVN}
+                      style={{ width: '100%' }}
+                    />
                   </Form.Item>
                 ),
               },
               {
                 title: 'ĐƠN GIÁ',
-                width: 125,
+                width: 135,
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'unitPrice']} rules={[{ required: receiptType === 'purchase', message: 'Nhập đơn giá mua' }, { type: 'number', min: 0 }]} style={{ marginBottom: 0 }}>
-                    <InputNumber disabled={readOnly} min={0} style={{ width: '100%' }} />
+                    <InputNumber
+                      disabled={readOnly}
+                      min={0}
+                      placeholder="0"
+                      controls={false}
+                      formatter={formatThousandVN}
+                      parser={parseThousandVN}
+                      style={{ width: '100%', textAlign: 'right' }}
+                    />
                   </Form.Item>
                 ),
               },
@@ -208,20 +244,27 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
               },
               {
                 title: 'CHI PHÍ',
-                width: 120,
+                width: 130,
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'cost']} style={{ marginBottom: 0 }}>
-                    <InputNumber disabled={readOnly} style={{ width: '100%' }} />
+                    <InputNumber
+                      disabled={readOnly}
+                      placeholder="0"
+                      controls={false}
+                      formatter={formatThousandVN}
+                      parser={parseThousandVN}
+                      style={{ width: '100%', textAlign: 'right' }}
+                    />
                   </Form.Item>
                 ),
               },
               {
                 title: 'THÀNH TIỀN',
-                width: 140,
+                width: 150,
                 render: (_, field) => {
                   const line = materials[field.name];
-                  if (line?.quantity == null || line.unitPrice == null) return <span className="material-cell-text">—</span>;
-                  return <span className="material-cell-text">{(line.quantity * line.unitPrice + (line.cost ?? 0)).toLocaleString('vi-VN')}</span>;
+                  if (line?.quantity == null || line.unitPrice == null) return <span className="material-cell-text material-amount-empty">—</span>;
+                  return <span className="material-cell-text material-amount">{(line.quantity * line.unitPrice + (line.cost ?? 0)).toLocaleString('vi-VN')}</span>;
                 },
               },
               {
@@ -236,13 +279,17 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
               {
                 title: 'SL KIỂM ĐẾM',
                 dataIndex: 'countedQuantity',
-                width: 125,
+                width: 130,
                 render: (_, field) => (
                   <Form.Item name={[field.name, 'countedQuantity']} style={{ marginBottom: 0 }}>
                     <InputNumber
                       aria-label={'Số lượng thực nhận dòng ' + (field.name + 1)}
                       disabled={readOnly}
                       min={0}
+                      placeholder="0"
+                      controls={false}
+                      formatter={formatThousandVN}
+                      parser={parseThousandVN}
                       style={{ width: '100%' }}
                     />
                   </Form.Item>
@@ -323,16 +370,19 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
             type="dashed"
             icon={<PlusOutlined />}
             onClick={() => add({ quantity: 1 })}
+            className="material-add-btn"
             style={{ marginTop: 16 }}
           >
             Thêm vật tư
           </Button>
 
-          <div style={{ marginTop: 12 }}>
+          <div className="material-summary-bar">
             <Text type="secondary">
+              {fields.length} dòng · Tổng tiền: <strong>{materials.reduce((sum, m) => sum + (typeof m?.quantity === 'number' && typeof m?.unitPrice === 'number' ? m.quantity * m.unitPrice + (m.cost ?? 0) : 0), 0).toLocaleString('vi-VN')} đ</strong>
+            </Text>
+            <Text type="secondary" className="material-hint">
               Số lượng trên phiếu giao hàng được đối chiếu với số lượng kiểm đếm thực tế.
               Kết quả chất lượng được ghi nhận theo thông tin đã kiểm tra.
-              Vật tư import từ Excel vẫn được hiển thị trong danh sách.
             </Text>
           </div>
         </>

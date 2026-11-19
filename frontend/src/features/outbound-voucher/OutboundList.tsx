@@ -5,8 +5,9 @@ import type { CSSProperties } from "react";
  * Trạng thái phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
  *
  * `DRAFT` → `APPROVED` → `CONFIRMED`; `CANCELLED` chỉ dùng cho phiếu chưa
- * ghi sổ. Nhãn hiển thị bám đúng quy ước đã thống nhất:
- * Nháp / Đã duyệt / Đã xác nhận / Đã hủy.
+ * ghi sổ. Nhãn hiển thị bám đúng quy ước BA 2026-11-19:
+ * Nháp / Đã duyệt / Hoàn thành / Đã hủy.
+ * KHÔNG đổi status BE — chỉ đổi nhãn hiển thị của `CONFIRMED`.
  */
 export type OutboundStatus =
   | "DRAFT"
@@ -77,7 +78,7 @@ const STATUS: Record<
     color: "#0756a6",
   },
   CONFIRMED: {
-    label: "Đã xác nhận",
+    label: "Hoàn thành",
     bg: "#e7f6ee",
     color: "#10815b",
   },
@@ -767,9 +768,9 @@ export default function OutboundList({
 
               <span>
                 Luồng nghiệp vụ: Nháp → Đã duyệt →
-                Đã xác nhận (ghi sổ tồn kho). Chỉ
+                Hoàn thành (ghi sổ tồn kho). Chỉ
                 phiếu chưa ghi sổ mới được Sửa/Hủy;
-                phiếu đã xác nhận phải lập phiếu điều
+                phiếu đã hoàn thành phải lập phiếu điều
                 chỉnh.
               </span>
             </div>
@@ -878,98 +879,388 @@ export default function OutboundList({
         )}
       </section>
 
-      {/* MODAL XEM CHI TIẾT PHIẾU */}
+      {/* MODAL XEM CHI TIẾT PHIẾU — chỉ giao diện, không đụng API */}
       {selected && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Chi tiết phiếu xuất"
           style={{
-            position: "fixed",
+            position: 'fixed',
             inset: 0,
-            display: "grid",
-            placeItems: "center",
-            background: "#0007",
+            display: 'grid',
+            placeItems: 'center',
+            background: 'rgb(8 25 45 / 55%)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
             zIndex: 1000,
             padding: 16,
           }}
+          onClick={() => setSelected(null)}
         >
           <div
+            onClick={(event) => event.stopPropagation()}
             style={{
-              maxWidth: 580,
-              width: "100%",
-              maxHeight: "85vh",
-              overflowY: "auto",
-              padding: 24,
-              background: "white",
-              borderRadius: 12,
-              boxSizing: "border-box",
+              maxWidth: 640,
+              width: '100%',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              padding: 0,
+              background: '#ffffff',
+              border: '1px solid rgb(255 255 255 / 60%)',
+              borderRadius: 18,
+              boxShadow:
+                '0 28px 72px rgb(6 30 55 / 35%), inset 0 1px 0 #fff',
+              boxSizing: 'border-box',
+              fontFamily:
+                "'Be Vietnam Pro', Inter, 'Segoe UI', system-ui, -apple-system, Arial, sans-serif",
+              WebkitFontSmoothing: 'antialiased',
+              textRendering: 'optimizeLegibility',
             }}
           >
-            <h2>
-              Chi tiết phiếu {selected.code || "—"}
-            </h2>
-
-            <p>
-              Ngày:{" "}
-              {selected.date
-                ? localDate(selected.date)
-                : "—"}{" "}
-              · Kho: {selected.warehouse}
-            </p>
-
-            <p>
-              Trạng thái:{" "}
-              {STATUS[selected.status].label}
-            </p>
-
-            <p>
-              Đối tượng nhận:{" "}
-              {selected.receiver || "—"} ·
-              Công trình: {selected.projectCode || "—"}
-            </p>
-
-            {selected.description && (
-              <p>Diễn giải: {selected.description}</p>
-            )}
-
-            {selected.cancelReason && (
-              <p>
-                Lý do hủy:{" "}
-                <strong>{selected.cancelReason}</strong>
-              </p>
-            )}
-
-            <h3>Vật tư</h3>
-
-            {selected.items.map((item, index) => (
-              <div
-                key={`${item.materialCode}-${index}`}
-                style={{
-                  padding: "10px 0",
-                  borderBottom: `1px solid ${border}`,
-                  fontSize: 13,
-                }}
-              >
-                <strong>{item.materialName}</strong>
-
-                <div>
-                  {item.materialCode} · Lô{" "}
-                  {item.batchId || "—"} ·{" "}
-                  {number(item.quantity)} {item.unit}
-                </div>
-              </div>
-            ))}
-
-            <button
-              onClick={() => setSelected(null)}
+            <div
               style={{
-                ...btn,
-                marginTop: 20,
+                padding: '14px 24px 13px',
+                background:
+                  'linear-gradient(180deg, #ffffff 0%, #f1f6fb 100%)',
+                borderBottom: '1px solid #e2ecf4',
+                borderRadius: '18px 18px 0 0',
+                position: 'relative',
+                overflow: 'hidden',
               }}
             >
-              Đóng
-            </button>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 3,
+                  background:
+                    'linear-gradient(90deg, #0e5aa8 0%, #46b5e8 55%, #9fd7f2 100%)',
+                  opacity: 0.75,
+                  pointerEvents: 'none',
+                }}
+              />
+              <div
+                style={{
+                  fontSize: 17.5,
+                  fontWeight: 800,
+                  color: '#0e3a62',
+                  letterSpacing: 0.1,
+                  lineHeight: 1.4,
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                Chi tiết phiếu {selected.code || '—'}
+              </div>
+              <div
+                style={{
+                  marginTop: 3,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: '#6b879e',
+                  lineHeight: 1.6,
+                }}
+              >
+                Ngày {selected.date ? localDate(selected.date) : '—'}
+                {'   •   '}Kho {selected.warehouse || '—'}
+              </div>
+            </div>
+
+            <div style={{ padding: '18px 22px 10px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns:
+                    'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    background: '#f7fbfe',
+                    border: '1px solid #e0ebf4',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#47637d',
+                      marginBottom: 6,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Trạng thái
+                  </div>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '5px 12px',
+                      borderRadius: 999,
+                      background: STATUS[selected.status].bg,
+                      color: STATUS[selected.status].color,
+                      fontSize: 13,
+                      fontWeight: 800,
+                      whiteSpace: 'nowrap',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {STATUS[selected.status].label}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    background: '#f7fbfe',
+                    border: '1px solid #e0ebf4',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#47637d',
+                      marginBottom: 6,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Đối tượng nhận
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 14.5,
+                      fontWeight: 750,
+                      color: '#0f2d4a',
+                      lineHeight: 1.65,
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {selected.receiver || '—'}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: '#f7fbfe',
+                    border: '1px solid #e0ebf4',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#47637d',
+                      marginBottom: 6,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Công trình
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 14.5,
+                      fontWeight: 700,
+                      color: '#0f2d4a',
+                      lineHeight: 1.65,
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {selected.projectCode || '—'}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: '#f7fbfe',
+                    border: '1px solid #e0ebf4',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#47637d',
+                      marginBottom: 6,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Kho xuất
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 14.5,
+                      fontWeight: 700,
+                      color: '#0f2d4a',
+                      lineHeight: 1.65,
+                    }}
+                  >
+                    {selected.warehouse || '—'}
+                  </div>
+                </div>
+              </div>
+
+              {selected.description && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    fontSize: 14,
+                    lineHeight: 1.65,
+                    color: '#243d55',
+                    background: '#fff',
+                    border: '1px solid #e0ebf4',
+                    borderRadius: 12,
+                    padding: '11px 14px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  <span style={{ fontWeight: 800, color: '#0e3a62' }}>
+                    Diễn giải:{' '}
+                  </span>
+                  {selected.description}
+                </div>
+              )}
+
+              {selected.cancelReason && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    fontSize: 14,
+                    lineHeight: 1.65,
+                    color: '#7a2f35',
+                    background: '#fef2f2',
+                    border: '1px solid #f3c2c6',
+                    borderRadius: 12,
+                    padding: '11px 14px',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  <span style={{ fontWeight: 800 }}>Lý do hủy: </span>
+                  {selected.cancelReason}
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  margin: '20px 0 10px',
+                }}
+              >
+                <span
+                  style={{
+                    width: 4,
+                    height: 22,
+                    borderRadius: 4,
+                    background:
+                      'linear-gradient(180deg, #0c4ca3, #35a3dd)',
+                    flex: 'none',
+                  }}
+                />
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: 16.5,
+                    fontWeight: 800,
+                    color: '#0e3a62',
+                    letterSpacing: 0.1,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Vật tư ({selected.items.length})
+                </h3>
+              </div>
+
+              <div
+                style={{
+                  border: '1px solid #e0ebf4',
+                  borderRadius: 12,
+                  overflow: 'hidden',
+                  background: '#fff',
+                }}
+              >
+                {selected.items.map((item, index) => (
+                  <div
+                    key={`${item.materialCode}-${index}`}
+                    style={{
+                      padding: '12px 14px',
+                      borderBottom:
+                        index === selected.items.length - 1
+                          ? 'none'
+                          : '1px solid #edf2f7',
+                      background:
+                        index % 2 === 1 ? '#f8fcfe' : '#fff',
+                      fontSize: 14,
+                      lineHeight: 1.65,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 750,
+                        color: '#0f2d4a',
+                        overflowWrap: 'anywhere',
+                        letterSpacing: 0.05,
+                      }}
+                    >
+                      {item.materialName || item.materialCode}
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 4,
+                        color: '#5b7a93',
+                        fontSize: 13.5,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {item.materialCode} &nbsp;·&nbsp; Lô{' '}
+                      {item.batchId || '—'} &nbsp;·&nbsp;{' '}
+                      <strong style={{ color: '#0f2d4a' }}>
+                        {number(item.quantity)} {item.unit}
+                      </strong>
+                    </div>
+                  </div>
+                ))}
+                {selected.items.length === 0 && (
+                  <div
+                    style={{
+                      padding: 16,
+                      textAlign: 'center',
+                      color: '#71849a',
+                      fontSize: 13,
+                    }}
+                  >
+                    Phiếu chưa có vật tư
+                  </div>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  padding: '16px 0 14px',
+                }}
+              >
+                <button
+                  onClick={() => setSelected(null)}
+                  className="outbound-btn outbound-btn-primary"
+                  style={{
+                    ...btn,
+                    padding: '11px 28px',
+                    minWidth: 120,
+                  }}
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

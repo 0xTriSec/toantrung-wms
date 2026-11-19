@@ -28,6 +28,7 @@ import {
 import ReceiptStats, {
   type ReceiptStat,
 } from './ReceiptStats';
+import { resolveApiLineDisplayStatus } from './receipt.types';
 
 import ReceiptFilters, {
   type ReceiptFilterValues,
@@ -208,7 +209,12 @@ export default function InboundVoucherListPage() {
         warehouseCode: v.warehouseCode ?? v.warehouseId,
         receiptType: 'Mua hàng',
         confirmedBy: v.confirmedBy ?? null,
-        status: (v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft') as GoodsReceipt['status'],
+        // 4 nhãn hiển thị: CONFIRMED đủ lô + người xác nhận => Hoàn thành, thiếu => Đã ghi nhận.
+        // BE vẫn chỉ có DRAFT/CONFIRMED/CANCELLED, không thêm status mới.
+        status: resolveApiLineDisplayStatus(v.status, {
+          hasLot: Boolean(line.lotCode || line.lotId),
+          confirmedBy: v.confirmedBy,
+        }),
       })),
     );
   };
@@ -841,6 +847,7 @@ export default function InboundVoucherListPage() {
             canCancel={permissions.canCancel}
             canAdjust={permissions.canCreate}
             currentUserId={user?.id}
+            currentUserName={user?.fullName || user?.username}
             canCancelAny={canCancelAny}
           />
       </Card>

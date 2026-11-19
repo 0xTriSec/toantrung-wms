@@ -21,9 +21,10 @@ interface ReceiptFiltersProps {
 }
 
 const statusOptions = [
-  { label: 'Đã ghi nhận', value: 'recorded' },
-  { label: 'Đã hủy', value: 'cancelled' },
   { label: 'Nháp', value: 'draft' },
+  { label: 'Đã ghi nhận', value: 'recorded' },
+  { label: 'Hoàn thành', value: 'completed' },
+  { label: 'Đã hủy', value: 'cancelled' },
 ];
 
 const materialGroupOptions = [

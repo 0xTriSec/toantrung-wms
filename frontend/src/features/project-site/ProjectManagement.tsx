@@ -42,20 +42,35 @@ import {
  */
 
 const STATUS_OPTIONS = [
-  { value: 'PLANNED', label: 'Chưa triển khai' },
   { value: 'IN_PROGRESS', label: 'Đang thi công' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
   { value: 'CANCELLED', label: 'Đã hủy' },
 ];
 
-const STATUS_LABEL: Record<string, string> = Object.fromEntries(
-  STATUS_OPTIONS.map((option) => [option.value, option.label]),
-);
+// Hiển thị tương thích dữ liệu cũ: BE lưu `status` là string tự do
+// (BE không validate enum) nên bản ghi PLANNED cũ tự hiển thị như
+// IN_PROGRESS ("Đang thi công") theo yêu cầu BA 2026-11-19, chỉ cho
+// chọn mới 3 trạng thái: IN_PROGRESS / COMPLETED / CANCELLED.
+const LEGACY_STATUS_LABEL: Record<string, string> = {
+  PLANNED: 'Đang thi công',
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  ...LEGACY_STATUS_LABEL,
+  ...Object.fromEntries(STATUS_OPTIONS.map((option) => [option.value, option.label])),
+};
+
+const STATUS_COLOR: Record<string, string> = {
+  PLANNED: 'blue',
+  IN_PROGRESS: 'blue',
+  COMPLETED: 'success',
+  CANCELLED: 'error',
+};
 
 const VOUCHER_STATUS_LABEL: Record<string, { text: string; color: string }> = {
   DRAFT: { text: 'Nháp', color: 'default' },
   APPROVED: { text: 'Đã duyệt', color: 'blue' },
-  CONFIRMED: { text: 'Đã xác nhận', color: 'success' },
+  CONFIRMED: { text: 'Hoàn thành', color: 'success' },
   CANCELLED: { text: 'Đã hủy', color: 'error' },
 };
 
@@ -80,6 +95,7 @@ export default function ProjectManagement() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [active, setActive] = useState<boolean>();
+  const [statusFilter, setStatusFilter] = useState<string>();
   const [editing, setEditing] = useState<ProjectSiteApi | null | undefined>();
   const [detail, setDetail] = useState<ProjectSiteApi>();
   const [saving, setSaving] = useState(false);
@@ -112,11 +128,13 @@ export default function ProjectManagement() {
       rows.filter(
         (item) =>
           (active === undefined || item.isActive === active) &&
+          (statusFilter === undefined ||
+            (item.status === 'PLANNED' ? 'IN_PROGRESS' : item.status) === statusFilter) &&
           `${item.code} ${item.name} ${item.contractNumber ?? ''}`
             .toLocaleLowerCase('vi')
             .includes(search.trim().toLocaleLowerCase('vi')),
       ),
-    [rows, active, search],
+    [rows, active, statusFilter, search],
   );
 
   const projectVouchers = useMemo(
@@ -129,13 +147,20 @@ export default function ProjectManagement() {
 
   function edit(item: ProjectSiteApi | null) {
     form.resetFields();
-    form.setFieldsValue(
-      item ?? {
+    if (!item) {
+      form.setFieldsValue({
         isActive: true,
         isInternal: false,
         status: 'IN_PROGRESS',
-      },
-    );
+      });
+    } else {
+      // Bản ghi cũ status = PLANNED: chuẩn hoá về IN_PROGRESS khi mở form
+      // để Select luôn hiển thị "Đang thi công" theo yêu cầu BA 2026-11-19.
+      form.setFieldsValue({
+        ...item,
+        status: item.status === 'PLANNED' ? 'IN_PROGRESS' : item.status,
+      });
+    }
     setEditing(item);
   }
 
@@ -206,7 +231,9 @@ export default function ProjectManagement() {
       dataIndex: 'status',
       width: 150,
       render: (value: string | null) => (
-        <Tag bordered={false}>{STATUS_LABEL[value ?? ''] ?? value ?? '—'}</Tag>
+        <Tag bordered={false} color={STATUS_COLOR[value ?? '']}>
+          {STATUS_LABEL[value ?? ''] ?? value ?? '—'}
+        </Tag>
       ),
     },
     {
@@ -291,6 +318,15 @@ export default function ProjectManagement() {
             aria-label="Tìm công trình"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
+          />
+          <Select
+            allowClear
+            placeholder="Trạng thái"
+            aria-label="Lọc trạng thái công trình"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={STATUS_OPTIONS}
+            style={{ minWidth: 170 }}
           />
           <Select
             allowClear

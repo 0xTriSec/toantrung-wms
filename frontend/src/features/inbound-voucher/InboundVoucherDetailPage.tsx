@@ -1,4 +1,5 @@
 import ReceiptStatusTag from './ReceiptStatusTag';
+import { resolveSavedDisplayStatus } from './receipt.types';
 
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import {
@@ -133,7 +134,7 @@ export default function InboundVoucherDetailPage() {
       <Card
         title="Thông tin chung"
         extra={
-          <ReceiptStatusTag status={receipt.status} />
+          <ReceiptStatusTag status={resolveSavedDisplayStatus(receipt)} />
         }
       >
         <Descriptions

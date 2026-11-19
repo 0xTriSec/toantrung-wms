@@ -13,13 +13,46 @@ import { CATALOG_BASE } from './CatalogLayout';
  *
  * Các cột chỉ hiển thị trường có thật trong bảng `materials`:
  * code, name, category (nhóm vật tư), unit (đơn vị tính), spctCode, description.
+ *
+ * Quy ước trạng thái hiển thị (BA 2026-11-19, FE suy ra, không đổi API/BE):
+ * - `isActive = false` -> "Ngưng sử dụng" (BE `is_active = false`).
+ * - `isActive = true` + nhóm vật tư thu hồi -> "Vật tư thu hồi".
+ * - còn lại (`isActive = true`) -> "Đang sử dụng".
+ * Nhóm thu hồi nhận diện theo tên `category` chứa "VẬT TƯ THU HỒI"
+ * (dùng chung logic nhóm H ở báo cáo tồn / AI), vì bảng `materials`
+ * không có cột trạng thái riêng.
  */
+export type MaterialStatusFilter = 'active' | 'recovered' | 'inactive';
+
+const MATERIAL_STATUS_OPTIONS = [
+  { value: 'active', label: 'Đang sử dụng' },
+  { value: 'recovered', label: 'Vật tư thu hồi' },
+  { value: 'inactive', label: 'Ngưng sử dụng' },
+] as const;
+
+function isRecoveredMaterialGroup(category?: string | null): boolean {
+  const group = String(category ?? '').trim().toUpperCase();
+  if (!group) return false;
+  return group.includes('VẬT TƯ THU HỒI') || group.includes('VAT TU THU HOI');
+}
+
+function resolveMaterialDisplayStatus(item: MaterialApi): MaterialStatusFilter {
+  if (!item.isActive) return 'inactive';
+  if (isRecoveredMaterialGroup(item.category)) return 'recovered';
+  return 'active';
+}
+
+const MATERIAL_STATUS_META: Record<MaterialStatusFilter, { label: string; color: string }> = {
+  active: { label: 'Đang sử dụng', color: 'success' },
+  recovered: { label: 'Vật tư thu hồi', color: 'blue' },
+  inactive: { label: 'Ngưng sử dụng', color: 'default' },
+};
 export default function MaterialCatalogPage() {
   const data = useCatalogData();
   const navigate = useNavigate();
   const canManage = usePermission('catalog:manage');
   const [search, setSearch] = useState('');
-  const [active, setActive] = useState<boolean>();
+  const [status, setStatus] = useState<MaterialStatusFilter>();
   const [category, setCategory] = useState<string>();
 
   const groups = useMemo(
@@ -29,7 +62,7 @@ export default function MaterialCatalogPage() {
 
   const rows = data.materials.filter(
     (item) =>
-      (active === undefined || item.isActive === active) &&
+      (status === undefined || resolveMaterialDisplayStatus(item) === status) &&
       (!category || item.category === category) &&
       `${item.code} ${item.name}`.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')),
   );
@@ -65,12 +98,15 @@ export default function MaterialCatalogPage() {
     },
     {
       title: 'TRẠNG THÁI',
-      width: 135,
-      render: (_, item) => (
-        <Tag bordered={false} color={item.isActive ? 'success' : 'default'}>
-          {item.isActive ? 'Đang sử dụng' : 'Ngừng sử dụng'}
-        </Tag>
-      ),
+      width: 150,
+      render: (_, item) => {
+        const meta = MATERIAL_STATUS_META[resolveMaterialDisplayStatus(item)];
+        return (
+          <Tag bordered={false} color={meta.color}>
+            {meta.label}
+          </Tag>
+        );
+      },
     },
     {
       title: 'THAO TÁC',
@@ -145,12 +181,10 @@ export default function MaterialCatalogPage() {
             allowClear
             aria-label="Trạng thái vật tư"
             placeholder="Trạng thái"
-            value={active}
-            onChange={setActive}
-            options={[
-              { value: true, label: 'Đang sử dụng' },
-              { value: false, label: 'Ngừng sử dụng' },
-            ]}
+            value={status}
+            onChange={setStatus}
+            options={[...MATERIAL_STATUS_OPTIONS]}
+            style={{ minWidth: 170 }}
           />
           <Select
             allowClear

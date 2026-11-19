@@ -10,7 +10,28 @@ import { CATALOG_BASE } from './CatalogLayout';
  *
  * Chỉ hiển thị trường có thật trong bảng `materials`. Thông tin tồn kho,
  * lô hàng và lịch sử biến động thuộc về màn Báo cáo tồn / Thẻ kho.
+ *
+ * Quy ước trạng thái hiển thị (BA 2026-11-19, FE suy ra, không đổi API/BE):
+ * isActive=false -> "Ngưng sử dụng"; nhóm "VẬT TƯ THU HỒI" -> "Vật tư thu hồi";
+ * còn lại -> "Đang sử dụng".
  */
+function isRecoveredMaterialGroup(category?: string | null): boolean {
+  const group = String(category ?? '').trim().toUpperCase();
+  if (!group) return false;
+  return group.includes('VẬT TƯ THU HỒI') || group.includes('VAT TU THU HOI');
+}
+
+function resolveMaterialStatusLabel(item: { isActive: boolean; category: string }): string {
+  if (!item.isActive) return 'Ngưng sử dụng';
+  if (isRecoveredMaterialGroup(item.category)) return 'Vật tư thu hồi';
+  return 'Đang sử dụng';
+}
+
+function resolveMaterialStatusColor(item: { isActive: boolean; category: string }): string {
+  if (!item.isActive) return 'default';
+  if (isRecoveredMaterialGroup(item.category)) return 'blue';
+  return 'success';
+}
 export default function MaterialDetailPage() {
   const { code } = useParams();
   const data = useCatalogData();
@@ -35,8 +56,8 @@ export default function MaterialDetailPage() {
               <h1>{item.name}</h1>
               <Space>
                 <span className="mc-code">{item.code}</span>
-                <Tag color={item.isActive ? 'success' : 'default'}>
-                  {item.isActive ? 'Đang sử dụng' : 'Ngừng sử dụng'}
+                <Tag color={resolveMaterialStatusColor(item)}>
+                  {resolveMaterialStatusLabel(item)}
                 </Tag>
               </Space>
             </div>
@@ -71,7 +92,7 @@ export default function MaterialDetailPage() {
                   { key: 'category', label: 'Nhóm vật tư', children: item.category },
                   { key: 'unit', label: 'Đơn vị tính', children: item.unit },
                   { key: 'spct', label: 'Mã SPCT', children: item.spctCode || '—' },
-                  { key: 'status', label: 'Trạng thái', children: item.isActive ? 'Đang sử dụng' : 'Ngừng sử dụng' },
+                  { key: 'status', label: 'Trạng thái', children: resolveMaterialStatusLabel(item) },
                   { key: 'note', label: 'Ghi chú', children: item.description || '—' },
                 ]}
               />
