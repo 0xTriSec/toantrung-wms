@@ -2,6 +2,7 @@
 import dayjs from 'dayjs';
 
 import type { GoodsReceipt } from './receipt.types';
+import { resolveSavedDisplayStatus } from './receipt.types';
 import type { SavedReceipt } from './receiptForm.types';
 
 export function mapSavedReceiptsToRows(
@@ -11,6 +12,9 @@ export function mapSavedReceiptsToRows(
     const materials = receipt.materials?.length
       ? receipt.materials
       : [{}];
+    // Hiển thị 4 nhãn Nháp / Đã ghi nhận / Hoàn thành / Đã hủy.
+    // Trạng thái lưu kho vẫn chỉ có draft/recorded/cancelled nên không đổi API.
+    const displayStatus = resolveSavedDisplayStatus(receipt);
 
     return materials.map((material, index) => ({
       id: `${receipt.id}-${index}`,
@@ -30,7 +34,7 @@ export function mapSavedReceiptsToRows(
       warehouseCode: receipt.warehouseCode,
       receiptType: receipt.receiptType,
       confirmedBy: receipt.confirmedBy ?? null,
-      status: receipt.status,
+      status: displayStatus,
     }));
   });
 }

@@ -28,6 +28,8 @@ interface ReceiptTableProps {
   canAdjust?: boolean;
   /** id tài khoản hiện tại (để KHO chỉ thấy Hủy trên DRAFT do mình tạo). */
   currentUserId?: string;
+  /** Tên hiển thị của tài khoản hiện tại (để map UUID xác nhận thành tên gọn). */
+  currentUserName?: string;
   /** true khi có journal:cancel (KTT hủy mọi DRAFT); false = chỉ hủy DRAFT của mình. */
   canCancelAny?: boolean;
 }
@@ -44,88 +46,231 @@ export default function ReceiptTable({
   canCancel = false,
   canAdjust = false,
   currentUserId,
+  currentUserName,
   canCancelAny = false,
 }: ReceiptTableProps) {
+  // BE `confirmedBy` hiện chỉ trả `confirmedById` (UUID account), không kèm
+  // họ tên — hiển thị nguyên UUID sẽ dài và đè cột bên cạnh (ảnh BA báo).
+  // FE không đổi API: UUID -> nhãn gọn "Đã xác nhận" + tooltip full id;
+  // nếu đúng tài khoản đang đăng nhập thì hiện tên thật cho kế toán dễ đọc.
+  const isUuid = (value?: string | null) =>
+    !!value &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value.trim(),
+    );
+
+  const formatConfirmer = (record: GoodsReceipt) => {
+    const raw = (record.confirmedBy ?? '').trim();
+    if (!raw) return { text: 'Chưa xác nhận', title: 'Chưa xác nhận' };
+    if (currentUserId && raw === currentUserId) {
+      const name = (currentUserName ?? '').trim() || 'Bạn';
+      return { text: name, title: `${name} (${raw})` };
+    }
+    if (isUuid(raw)) return { text: 'Đã xác nhận', title: `Đã xác nhận (${raw})` };
+    return { text: raw, title: raw };
+  };
   const columns: TableColumnsType<GoodsReceipt> = [
     {
       title: 'SỐ CT',
       dataIndex: 'documentNumber',
       key: 'documentNumber',
-      width: 112,
-      ellipsis: true,
+      width: 184,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'inline-block',
+            maxWidth: '100%',
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-all',
+            fontVariantNumeric: 'tabular-nums',
+            lineHeight: 1.45,
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'NGÀY CT',
       dataIndex: 'documentDate',
       key: 'documentDate',
-      width: 102,
+      width: 108,
+      render: (value: string) => (
+        <span title={value} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {value}
+        </span>
+      ),
     },
     {
       title: 'ĐỐI TƯỢNG NHẬP',
       dataIndex: 'inboundParty',
       key: 'inboundParty',
-      width: 172,
-      ellipsis: true,
+      width: 200,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+            lineHeight: 1.45,
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'MÃ VT',
       dataIndex: 'materialCode',
       key: 'materialCode',
-      width: 112,
-      ellipsis: true,
+      width: 110,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'TÊN VẬT TƯ',
       dataIndex: 'materialName',
       key: 'materialName',
-      width: 152,
-      ellipsis: true,
+      width: 220,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+            lineHeight: 1.45,
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'MÃ LÔ',
       dataIndex: 'lotCode',
       key: 'lotCode',
-      width: 142,
-      ellipsis: true,
-      render: (value: string | undefined, record) =>
-        value || (record.status === 'draft' ? 'Chưa sinh mã lô' : '—'),
+      width: 150,
+      render: (value: string | undefined, record) => (
+        <span
+          title={value || undefined}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {value || (record.status === 'draft' ? 'Chưa sinh mã lô' : '—')}
+        </span>
+      ),
     },
     {
       title: 'SỐ LƯỢNG',
       key: 'quantity',
-      width: 118,
+      width: 140,
       align: 'right',
-      ellipsis: true,
-      render: (_, record) =>
-        `${record.quantity} ${record.unit}`,
+      render: (_, record) => {
+        const qty = Number(record.quantity);
+        const qtyText = Number.isFinite(qty) ? qty.toLocaleString('vi-VN') : String(record.quantity ?? '—');
+        return (
+          <span
+            title={`${qtyText} ${record.unit ?? ''}`.trim()}
+            style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+          >
+            {qtyText} {record.unit}
+          </span>
+        );
+      },
     },
     {
       title: 'KHO',
       dataIndex: 'warehouseCode',
       key: 'warehouseCode',
-      width: 152,
-      ellipsis: true,
+      width: 100,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'LOẠI NHẬP',
       dataIndex: 'receiptType',
       key: 'receiptType',
-      width: 132,
-      ellipsis: true,
+      width: 110,
+      render: (value: string) => (
+        <span
+          title={value}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {value}
+        </span>
+      ),
     },
     {
       title: 'NGƯỜI XÁC NHẬN',
       key: 'confirmedBy',
-      width: 184,
-      ellipsis: true,
-      render: (_, record) =>
-        record.confirmedBy ?? 'Chưa xác nhận',
+      width: 130,
+      render: (_, record) => {
+        const view = formatConfirmer(record);
+        return (
+          <span
+            title={view.title}
+            style={{
+              display: 'block',
+              maxWidth: '100%',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {view.text}
+          </span>
+        );
+      },
     },
     {
       title: 'TRẠNG THÁI',
       dataIndex: 'status',
       key: 'status',
-      width: 128,
+      width: 136,
       render: (status: GoodsReceipt['status']) => (
         <ReceiptStatusTag status={status} />
       ),
@@ -133,7 +278,7 @@ export default function ReceiptTable({
     {
       title: 'THAO TÁC',
       key: 'actions',
-      width: 288,
+      width: 220,
       fixed: 'right',
       render: (_, record: GoodsReceipt) => {
         const receiptId = record.receiptId;
@@ -147,24 +292,20 @@ export default function ReceiptTable({
           Boolean(receiptId) &&
           !isCancelled;
 
-        // Sửa: DRAFT → nhãn "Tiếp tục", enabled khi có quyền.
-        // CONFIRMED/recorded đã ghi sổ + tự lên nhật ký → KHÔNG sửa trực tiếp
-        // (backend PUT 409 INBOUND_NOT_DRAFT). KTT (journal:update) vẫn thấy nút
-        // "Sửa" ở trạng thái disabled kèm title giải thích thay vì ẩn hẳn,
-        // tránh gây hiểu lầm "mất nút". KHO không có journal:update thì chỉ
-        // thấy "Tiếp tục" trên DRAFT được tiếp tục, không thấy Sửa trên
-        // phiếu đã ghi sổ. CANCELLED thì ẩn hẳn để khỏi rối.
+        // Sửa / Tiếp tục: CHỈ hiện trên DRAFT (Nháp).
+        // CONFIRMED (hiển thị Đã ghi nhận / Hoàn thành) đã ghi sổ + tự lên nhật ký
+        // → KHÔNG sửa trực tiếp (backend PUT 409 INBOUND_NOT_DRAFT), cũng KHÔNG
+        // hiện nút "Sửa" mờ gây rối — thay bằng "Điều chỉnh" (lập DRAFT mới kế thừa,
+        // giữ nguyên tắc bút toán đỏ). KHO không có journal:update thì chỉ
+        // thấy "Tiếp tục" trên DRAFT của mình; CANCELLED ẩn hẳn.
         const showEditButton =
-          (canEdit && record.status !== 'cancelled') ||
-          (canResumeDraft && record.status === 'draft');
-        const editLabel = record.status === 'draft' ? 'Tiếp tục' : 'Sửa';
-        const editDisabledReason =
-          record.status !== 'draft'
-            ? 'Phiếu đã ghi sổ, không thể sửa trực tiếp. Hãy lập phiếu điều chỉnh.'
-            : !canEditReceipt
-              ? 'Bạn không có quyền sửa phiếu này'
-              : '';
-        const canClickEdit = record.status === 'draft' && canEditReceipt;
+          record.status === 'draft' &&
+          (canEdit || canResumeDraft) &&
+          Boolean(receiptId) &&
+          !isCancelled;
+        const editLabel = 'Tiếp tục';
+        const editDisabledReason = !canEditReceipt ? 'Bạn không có quyền sửa phiếu này' : '';
+        const canClickEdit = canEditReceipt;
 
         const isOwnOrLocal =
           canCancelAny ||
@@ -199,11 +340,10 @@ export default function ReceiptTable({
               Xem
             </Button>
 
-            {/* SỬA / TIẾP TỤC: DRAFT → "Tiếp tục" (enabled khi đủ quyền).
-                CONFIRMED/recorded đã tăng tồn + tự lên nhật ký nên KHÔNG sửa
-                trực tiếp (backend PUT 409) — vẫn hiển thị nút "Sửa" ở trạng
-                thái disabled kèm title giải thích, tránh gây hiểu lầm "mất nút".
-                CANCELLED thì ẩn hẳn để khỏi rối. */}
+            {/* TIẾP TỤC: chỉ DRAFT (Nháp) mới hiện, enabled khi đủ quyền.
+                CONFIRMED/recorded đã ghi sổ thì KHÔNG hiện "Sửa" mờ nữa —
+                thay bằng "Điều chỉnh" bên dưới, tránh gây hiểu lầm.
+                CANCELLED ẩn hẳn để khỏi rối. */}
             {showEditButton && (
               <Button
                 type="link"
@@ -326,7 +466,9 @@ export default function ReceiptTable({
         .receipt-table-compact .ant-table-tbody > tr > td:first-child {
           font-weight: 700;
           color: #1b2c3c;
-          white-space: nowrap;
+          white-space: normal;
+          overflow-wrap: anywhere;
+          word-break: break-all;
         }
         .receipt-table-compact .ant-table-tbody > tr > td:last-child {
           white-space: nowrap;
@@ -341,7 +483,7 @@ export default function ReceiptTable({
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1780 }}
+        scroll={{ x: 1820 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,

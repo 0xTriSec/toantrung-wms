@@ -902,12 +902,12 @@ export default function InboundVoucherFormPage() {
 
   return (
     <ConfigProvider
-      componentSize="small"
+      componentSize="middle"
       theme={{
         token: {
-          fontSize: 13.5,
-          borderRadius: 8,
-          controlHeightSM: 34,
+          fontSize: 14,
+          borderRadius: 10,
+          controlHeight: 40,
         },
 
         components: {

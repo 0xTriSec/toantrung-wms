@@ -132,7 +132,7 @@ describe('Bảng thao tác bảng kê phiếu nhập kho', () => {
     expect(screen.queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
   });
 
-  it('phiếu Đã ghi nhận: KTT (canCancelAny) được Hủy enabled, KHO vẫn mờ (không ẩn hẳn)', () => {
+  it('phiếu Đã ghi nhận: ẩn Sửa/Tiếp tục, chỉ còn Xem + Điều chỉnh + Hủy', () => {
     render(
       <ReceiptTable
         data={rows}
@@ -147,12 +147,9 @@ describe('Bảng thao tác bảng kê phiếu nhập kho', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Xem' })).toBeInTheDocument();
-    // KTT có journal:update nên vẫn thấy nút Sửa ở trạng thái disabled,
-    // kèm tooltip giải thích "đã ghi sổ", tránh gây hiểu lầm "mất nút".
-    const editBtn = screen.getByRole('button', { name: 'Sửa' });
-    expect(editBtn).toBeInTheDocument();
-    expect(editBtn).toBeDisabled();
-    expect(editBtn.getAttribute('title')).toMatch(/ghi sổ/);
+    // Phiếu đã ghi sổ: KHÔNG hiện "Sửa" mờ gây rối — thay bằng "Điều chỉnh".
+    expect(screen.queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tiếp tục' })).not.toBeInTheDocument();
     // KHO (mặc định canCancelAny=false): Hủy vẫn hiển thị nhưng disabled.
     const cancelBtn = screen.getByRole('button', { name: 'Hủy' });
     expect(cancelBtn).toBeInTheDocument();
@@ -162,7 +159,6 @@ describe('Bảng thao tác bảng kê phiếu nhập kho', () => {
     expect(adjustBtn).toBeInTheDocument();
     expect(adjustBtn).not.toBeDisabled();
     expect(adjustBtn.getAttribute('title')).toMatch(/điều chỉnh/);
-    expect(screen.queryByRole('button', { name: 'Tiếp tục' })).not.toBeInTheDocument();
   });
 
   it('KTT (canCancelAny) được Hủy cả phiếu đã ghi sổ kèm tooltip đảo tồn', () => {

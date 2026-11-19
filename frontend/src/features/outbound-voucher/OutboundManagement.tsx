@@ -376,7 +376,7 @@ export default function OutboundManagement({
       await confirmOutboundVoucher(voucher.id);
       await loadVouchers();
       setMessage(
-        `Đã xác nhận phiếu ${voucher.code || "xuất"} và ghi sổ tồn kho.`
+        `Đã hoàn thành phiếu ${voucher.code || "xuất"} và ghi sổ tồn kho.`
       );
     } catch (error) {
       setMessage(describeApiError(error));

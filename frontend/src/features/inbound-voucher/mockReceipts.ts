@@ -80,7 +80,7 @@ export function getMockReceipt(id: string): import('./receiptForm.types').SavedR
     id: row.id, documentNumber: row.documentNumber, documentDate: `${year}-${month}-${day}`,
     inboundParty: row.inboundParty, warehouseCode: row.warehouseCode,
     receiptType: row.receiptType === 'Mua hàng' ? 'purchase' : 'production',
-    description: '', status: row.status, lotCode: row.lotCode ?? null, createdAt: `${year}-${month}-${day}T00:00:00.000Z`,
+    description: '', status: row.status === 'completed' ? 'recorded' : row.status, lotCode: row.lotCode ?? null, createdAt: `${year}-${month}-${day}T00:00:00.000Z`,
     confirmedBy: row.confirmedBy ?? undefined,
     materials: [{materialCode: row.materialCode, materialName: row.materialName, unit: row.unit,
       quantity: row.quantity, materialGroup: row.materialGroup,

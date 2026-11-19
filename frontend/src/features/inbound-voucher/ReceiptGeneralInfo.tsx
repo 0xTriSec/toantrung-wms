@@ -70,7 +70,7 @@ export default function ReceiptGeneralInfo() {
     };
   }, [suppliers, warehouses]);
   return (
-    <Row gutter={[12, 0]}>
+    <Row gutter={[16, 4]} className="receipt-general-grid">
       <Col xs={24} sm={12} lg={8}>
         <Form.Item
           label="Số chứng từ"
@@ -82,8 +82,9 @@ export default function ReceiptGeneralInfo() {
             },
             { pattern: /^(MH|PNK)\d+$/i, message: 'Dùng tiền tố MH hoặc PNK, theo sau là phần số.' },
           ]}
+          extra="Ví dụ: MH20260001 — tiền tố MH/PNK + dãy số."
         >
-          <Input placeholder="MH hoặc PNK + năm, tháng, số thứ tự" />
+          <Input placeholder="VD: MH20260001" allowClear autoComplete="off" />
         </Form.Item>
       </Col>
 
@@ -100,7 +101,9 @@ export default function ReceiptGeneralInfo() {
         >
           <DatePicker
             format="DD/MM/YYYY"
+            placeholder="Chọn ngày"
             style={{ width: '100%' }}
+            allowClear
           />
         </Form.Item>
       </Col>
@@ -115,10 +118,12 @@ export default function ReceiptGeneralInfo() {
               message: 'Vui lòng nhập mã đối tượng',
             },
           ]}
+          extra="Gõ để tìm NCC, hoặc nhập mã nhân viên nội bộ."
         >
           <AutoComplete
             options={receiptType === 'purchase' || receiptType === 'warranty' ? supplierOptions : inboundPartyOptions}
-            placeholder="Chọn đối tác hoặc nhập mã nhân viên từ hệ thống"
+            placeholder="VD: KH034 · Tên NCC — gõ để tìm nhanh"
+            allowClear
             filterOption={(input, option) => String(option?.label ?? '').toLocaleLowerCase('vi').includes(input.toLocaleLowerCase('vi'))}
           />
         </Form.Item>
@@ -138,6 +143,9 @@ export default function ReceiptGeneralInfo() {
           <Select
             placeholder="Chọn kho nhập"
             options={warehouseOptions}
+            showSearch
+            allowClear
+            optionFilterProp="label"
           />
         </Form.Item>
       </Col>
@@ -154,7 +162,8 @@ export default function ReceiptGeneralInfo() {
           ]}
         >
           <Select
-            placeholder="Chọn loại nhập"
+            placeholder="Chọn loại nhập kho"
+            allowClear
             options={[
               { value: 'purchase', label: 'Nhập mua' },
               { value: 'production', label: 'Nhập thành phẩm' },
@@ -171,12 +180,14 @@ export default function ReceiptGeneralInfo() {
         <Form.Item
           label="Diễn giải"
           name="description"
+          extra="Diễn giải rõ lý do nhập để đối chiếu sổ cái sau này."
         >
           <Input.TextArea
-            rows={3}
-            placeholder="Nhập diễn giải cho phiếu nhập kho"
+            rows={2}
+            placeholder="VD: Mua thêm cho dự án A — theo HĐ 123…"
             maxLength={500}
             showCount
+            autoSize={{ minRows: 2, maxRows: 4 }}
           />
         </Form.Item>
       </Col>
@@ -191,7 +202,7 @@ export default function ReceiptGeneralInfo() {
           : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
       >
         <Select
-          placeholder="Chọn tình trạng"
+          placeholder="Bình thường / Có hư hỏng…"
           allowClear
           options={receiptType === 'recovered' ? [
             { value: 'usable', label: 'Dùng được' },
@@ -213,9 +224,10 @@ export default function ReceiptGeneralInfo() {
       >
         <Input.TextArea
           rows={2}
-          placeholder="Nhập ghi chú tình trạng"
+          placeholder="Ghi chú thêm về tình trạng (nếu có)"
           maxLength={500}
           showCount
+          autoSize={{ minRows: 2, maxRows: 3 }}
         />
       </Form.Item>
     </Col>

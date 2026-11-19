@@ -14,16 +14,22 @@ const statusConfig: Record<
     background: string;
   }
 > = {
-  recorded: {
-    label: 'Đã ghi nhận',
-    color: '#16845d',
-    background: '#e8f7ef',
-  },
-
   draft: {
     label: 'Nháp',
     color: '#8b95a5',
     background: '#f1f3f6',
+  },
+
+  recorded: {
+    label: 'Đã ghi nhận',
+    color: '#14568c',
+    background: '#e8f1fa',
+  },
+
+  completed: {
+    label: 'Hoàn thành',
+    color: '#0f7a4d',
+    background: '#e2f5e9',
   },
 
   cancelled: {

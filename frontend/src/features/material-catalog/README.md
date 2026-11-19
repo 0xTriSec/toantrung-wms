@@ -30,10 +30,18 @@ BE chỉ lưu trường có thật trong DB. FE **không** hiển thị trườn
 
 - `materials`: `code`, `name`, `category` (nhóm vật tư), `unit` (đơn vị tính),
   `spctCode`, `description`, `isActive`.
+  Quy ước trạng thái hiển thị (BA 2026-11-19, FE suy ra, không đổi API/BE):
+  `isActive=false` -> "Ngưng sử dụng"; nhóm "VẬT TƯ THU HỒI" -> "Vật tư thu hồi";
+  còn lại -> "Đang sử dụng". Bộ lọc Trạng thái vật tư gồm đúng 3 mục này.
 - `suppliers`: `code`, `name`, `taxCode`, `address`, `contactName`, `phone`, `email`,
   `description`, `isActive`. Mã là `Account.partnerId` nên BE **cấm sửa mã**.
 - `project_sites`: `code`, `name`, `address`, `description`, `contractNumber`,
   `isInternal`, `status`, `isActive`.
+  Quy ước trạng thái hiển thị (BA 2026-11-19): `IN_PROGRESS` Đang thi công /
+  `COMPLETED` Hoàn thành / `CANCELLED` Đã hủy. BE lưu `status` là string tự do
+  nên bản ghi `PLANNED` cũ vẫn đọc được (hiển thị "Chưa triển khai"), chỉ không
+  cho chọn mới. Duyệt phiếu xuất chỉ kiểm tra công trình **active** + có
+  `contractNumber`, không chặn theo `status`.
 - `warehouses`: danh mục hệ thống do migration quản lý — chỉ đọc.
 
 Mã đã tạo được giữ cố định (BE trả `409 CODE_EXISTS` khi trùng).
