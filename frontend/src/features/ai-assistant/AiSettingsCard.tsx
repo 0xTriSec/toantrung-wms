@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getAiSettings, patchAiSettings, reindexAiKnowledge, getAiUsage } from './aiService';
-import type { AiSettings, AiUsageStats } from './ai.types';
+import { getAiSettings, getAiStatus, patchAiSettings, reindexAiKnowledge } from './aiService';
+import type { AiSettings } from './ai.types';
 
 export default function AiSettingsCard() {
   const [settings, setSettings] = useState<AiSettings | null>(null);
-  const [usage, setUsage] = useState<AiUsageStats | null>(null);
+  const [generalQaEnabled, setGeneralQaEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -13,9 +13,9 @@ export default function AiSettingsCard() {
     setLoading(true);
     setError(null);
     try {
-      const [s, u] = await Promise.all([getAiSettings(), getAiUsage()]);
+      const [s, st] = await Promise.all([getAiSettings(), getAiStatus().catch(() => null)]);
       setSettings(s);
-      setUsage(u);
+      setGeneralQaEnabled(!!st?.generalQaEnabled);
     } catch (e: any) {
       setError(e?.response?.data?.message ?? 'Không tải được cài đặt AI.');
     } finally {
@@ -81,19 +81,8 @@ export default function AiSettingsCard() {
         Dùng khi bạn vừa thêm/sửa tài liệu sản phẩm, quy trình kho mà hỏi AI vẫn trả lời thiếu hoặc cũ.
       </p>
       <div className="ai-settings-row">
-        <span>Chế độ tài liệu: {settings.docsOnlyMode ? 'Bật' : 'Tắt'}</span>
-        <span>
-          Giới hạn/người/ngày: {settings.dailyLimitPerUser} — Trần token/ngày: {settings.dailyTokenBudget}
-        </span>
-        <span>Model: {settings.model}</span>
+        <span>Chế độ hỏi chung: {generalQaEnabled ? 'Bật' : 'Tắt'} (chỉ đọc, theo /ai/status)</span>
       </div>
-      {usage && (
-        <div className="ai-settings-row">
-          <span>
-            7 ngày: {usage.total} lượt — {usage.tokens} token — {usage.refused} từ chối
-          </span>
-        </div>
-      )}
       {notice && <div className="ai-notice">{notice}</div>}
     </section>
   );

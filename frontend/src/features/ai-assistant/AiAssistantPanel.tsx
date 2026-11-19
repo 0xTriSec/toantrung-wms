@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAiChat } from './useAiChat';
+import { getAiStatus } from './aiService';
 
 const SUGGESTIONS = [
   'Module P2.5 có những kích thước nào?',
@@ -12,12 +13,27 @@ const SUGGESTIONS = [
 export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) {
   const { messages, loading, error, send } = useAiChat();
   const [input, setInput] = useState('');
+  const [generalQaEnabled, setGeneralQaEnabled] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, loading]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAiStatus()
+      .then((s) => {
+        if (!cancelled) setGeneralQaEnabled(!!s.generalQaEnabled);
+      })
+      .catch(() => {
+        if (!cancelled) setGeneralQaEnabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = () => {
     const text = input.trim();
@@ -60,7 +76,15 @@ export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) 
         )}
         {messages.map((m, i) => (
           <div key={i} className={m.role === 'user' ? 'ai-bubble ai-bubble-user' : 'ai-bubble ai-bubble-ai'}>
+            {m.role === 'assistant' && m.answerMode === 'general' && (
+              <div className="ai-general-tag" aria-label="Kiến thức chung">
+                Kiến thức chung, không dựa trên dữ liệu công ty
+              </div>
+            )}
             <div className="ai-text">{m.text}</div>
+            {m.role === 'assistant' && m.answerMode === 'general' && (
+              <div className="ai-verify-hint">Hãy kiểm chứng với nguồn tin cậy. Không nhập thông tin nội bộ vào câu hỏi chung.</div>
+            )}
             {m.role === 'assistant' && m.tables && m.tables.length > 0 && (
               <div className="ai-tables" aria-label="Số liệu">
                 {m.tables.map((t, ti) => (
@@ -111,7 +135,7 @@ export default function AiAssistantPanel({ onClose }: { onClose?: () => void }) 
           onKeyDown={(e) => {
             if (e.key === 'Enter') submit();
           }}
-          placeholder="Hỏi về vật tư, tồn kho, kiểm kê, sản phẩm LED…"
+          placeholder={generalQaEnabled ? 'Hỏi kho hoặc kiến thức chung — đừng nhập thông tin nội bộ vào câu hỏi chung…' : 'Hỏi về vật tư, tồn kho, kiểm kê, sản phẩm LED…'}
           maxLength={2000}
         />
         <button type="button" className="ai-send" onClick={submit} disabled={loading || !input.trim()} aria-label="Gửi câu hỏi">

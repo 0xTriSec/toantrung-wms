@@ -1,7 +1,7 @@
 import { GeminiClient } from './gemini-client';
 
 describe('GeminiClient (fetch gia lap)', () => {
-  const opts = { apiKey: 'test-key', model: 'gemini-3.6-flash', timeoutMs: 1000 };
+  const opts = { apiKey: 'test-key', model: 'gemini-3.5-flash-lite', timeoutMs: 1000 };
   let capturedUrl = '';
   let capturedHeaders: any = {};
 

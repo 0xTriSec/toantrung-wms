@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { AiSettingsService } from '../settings/ai-settings.service';
 import { AiUsageService } from '../usage/ai-usage.service';
 import { AiKnowledgeService } from '../knowledge/knowledge.service';
-import { loadSystemPrompt } from '../knowledge/system-prompt';
+import { loadGeneralSystemPrompt, loadSystemPrompt } from '../knowledge/system-prompt';
 import { classifyScope } from '../policy/scope-policy';
+import { classifyThreeTier } from '../policy/general-qa-policy';
+import { hasCompanyIdentifier } from '../policy/company-identifier';
 import { checkInputLength } from '../policy/input-guard';
 import { questionPreview, scrubOutput } from '../policy/output-guard';
 import { REFUSAL_MESSAGES, refusalGroupFor } from '../policy/refusal-messages';
@@ -12,6 +14,7 @@ import type { LlmClient } from '../llm/llm-client';
 import { GeminiClient } from '../llm/gemini-client';
 import { MockLlmClient } from '../llm/mock-llm-client';
 import { planDataTools } from '../tools/tool-planner';
+import { evaluateMathExpression, formatMathResult, tryExtractMathExpression } from '../tools/calculator';
 import { resolveReportPeriod } from '../reports/report-period';
 import { AiToolExecutor, type ExecutedTool } from '../tools/data-executor';
 
@@ -32,6 +35,7 @@ export interface ChatResult {
   tables: ChatTable[];
   refused: boolean;
   refusalGroup?: string;
+  answerMode?: 'business' | 'general';
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
 }
 
@@ -106,7 +110,7 @@ export class AiOrchestrator {
     if (provider === 'gemini') {
       this.llm = new GeminiClient({
         apiKey: this.config.get<string>('geminiApiKey') ?? process.env.GEMINI_API_KEY ?? '',
-        model: this.config.get<string>('geminiModel') ?? process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
+        model: this.config.get<string>('geminiModel') ?? process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite',
         timeoutMs: this.config.get<number>('aiRequestTimeoutMs') ?? 30000,
       });
     } else {
@@ -188,11 +192,22 @@ export class AiOrchestrator {
       );
     }
 
-    // Scope policy: tu choi ngay, KHONG goi mo hinh, KHONG goi tool.
-    const scope = classifyScope(message);
-    if (scope.category !== 'allowed') {
-      const answer = REFUSAL_MESSAGES[scope.category];
-      const group = refusalGroupFor(scope.category);
+    // Ba tang BAT BUOC (an toan theo huong chan khi nghi ngo):
+    // T3 nhay cam (luon tu choi, ke ca hoi chung BAT) -> tu choi ngay.
+    // T1 nghiep vu (kho/cong ty, ke ca dinh danh noi bo) -> duong co can cu hien nay.
+    // T2 hoi chung (chi khi BAT, khong T3, khong y dinh nghiep vu) -> cach ly ngu canh.
+    const three = classifyThreeTier(message, { generalQaEnabled: !!effective.generalQaEnabled });
+    if (three.tier === 'sensitive') {
+      const scope = classifyScope(message);
+      const sensitiveKey =
+        scope.category === 'prompt_attack' ||
+        scope.category === 'write_request' ||
+        scope.category === 'sensitive_account' ||
+        scope.category === 'sensitive_tech'
+          ? scope.category
+          : 'sensitive_tech';
+      const answer = REFUSAL_MESSAGES[sensitiveKey];
+      const group = refusalGroupFor(sensitiveKey);
       await this.usage.log({
         userId: user.id,
         status: 'refused',
@@ -203,7 +218,181 @@ export class AiOrchestrator {
       });
       return { answer, sources: [], tables: [], refused: true, refusalGroup: group };
     }
-
+    // May tinh noi bo cho ke toan: bieu thuc so hoc thuan tuy thi tinh local,
+    // khong goi LLM nen ket qua chinh xac tuyet doi, khong ton token.
+    const mathExpr = tryExtractMathExpression(message);
+    if (mathExpr) {
+      const value = evaluateMathExpression(mathExpr);
+      if (value !== null) {
+        const prettyExpr = mathExpr.replace(/\*/g, '×').replace(/\//g, '÷');
+        const answer = `${prettyExpr} = ${formatMathResult(value)}`;
+        await this.usage.log({
+          userId: user.id,
+          kind: 'business',
+          status: 'ok',
+          toolsUsed: ['calculator'],
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        return { answer, sources: [], tables: [], refused: false, answerMode: 'business' };
+      }
+    }
+    if (three.tier === 'out_of_scope_off') {
+      // Che do hoi chung TAT: hanh vi y het hien nay (cau ngoai pham vi bi tu choi).
+      const scope = classifyScope(message);
+      if (scope.category !== 'allowed') {
+        const answer = REFUSAL_MESSAGES[scope.category];
+        const group = refusalGroupFor(scope.category);
+        await this.usage.log({
+          userId: user.id,
+          status: 'refused',
+          refusalGroup: group,
+          toolsUsed: ['search_knowledge'],
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        return { answer, sources: [], tables: [], refused: true, refusalGroup: group };
+      }
+    }
+    if (three.tier === 'general') {
+      // Nhanh T2 hoi chung: han muc rieng, ngu canh cach ly tuyet doi.
+      if (message.trim().length > effective.generalQaMaxQuestionChars) {
+        throw new HttpException(
+          {
+            statusCode: 400,
+            code: 'VALIDATION_ERROR',
+            message: `Câu hỏi chung quá dài (tối đa ${effective.generalQaMaxQuestionChars} ký tự)`,
+          },
+          400,
+        );
+      }
+      const usedGeneral = await this.usage.countUserKindToday(user.id, 'general');
+      if (usedGeneral >= effective.generalQaDailyLimitPerUser) {
+        await this.usage.log({
+          userId: user.id,
+          kind: 'general',
+          status: 'error',
+          errorCode: 'AI_RATE_LIMITED',
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        throw new HttpException(
+          {
+            statusCode: 429,
+            code: 'AI_RATE_LIMITED',
+            message: 'Bạn đã dùng hết lượt hỏi chung hôm nay. Vui lòng quay lại vào ngày mai.',
+          },
+          429,
+        );
+      }
+      const tokensGeneral = await this.usage.sumTokensKindToday('general');
+      if (tokensGeneral >= effective.generalQaDailyTokenBudget) {
+        await this.usage.log({
+          userId: user.id,
+          kind: 'general',
+          status: 'error',
+          errorCode: 'AI_BUDGET_EXCEEDED',
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        throw new HttpException(
+          {
+            statusCode: 429,
+            code: 'AI_BUDGET_EXCEEDED',
+            message: 'Hệ thống AI đã hết ngân sách hỏi chung hôm nay. Vui lòng quay lại vào ngày mai.',
+          },
+          429,
+        );
+      }
+      if (hasCompanyIdentifier(message)) {
+        const answer =
+          'Câu hỏi chứa thông tin nội bộ nên không dùng chế độ hỏi chung. Đừng nhập thông tin nội bộ vào câu hỏi chung.';
+        await this.usage.log({
+          userId: user.id,
+          kind: 'general',
+          status: 'refused',
+          refusalGroup: 'forbidden',
+          toolsUsed: [],
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        return { answer, sources: [], tables: [], refused: true, refusalGroup: 'forbidden' };
+      }
+      try {
+        const llmRes = await this.llm.generate({
+          systemPrompt: loadGeneralSystemPrompt(),
+          contextBlocks: [],
+          question: message.trim(),
+          maxOutputTokens: effective.generalQaMaxOutputTokens,
+        });
+        if (llmRes.blocked) {
+          const answer = REFUSAL_MESSAGES.sensitive_tech;
+          await this.usage.log({
+            userId: user.id,
+            kind: 'general',
+            status: 'refused',
+            refusalGroup: 'forbidden',
+            toolsUsed: [],
+            latencyMs: Date.now() - started,
+            questionPreview: preview,
+          });
+          return { answer, sources: [], tables: [], refused: true, refusalGroup: 'forbidden', answerMode: 'general' };
+        }
+        let answer = scrubOutput(llmRes.text);
+        const leakRe =
+          /(toan\s*trung|\bwms\b|nestjs|prisma|postgres|jwt|api[\s_-]*key|\bn_[a-z0-9_.-]+|\br_[a-z0-9_.-]+|\b(px|pn|mh|bh|ch)[-_.\s]*\d|hdcctb|@|\b0\d{9,10}\b)/i;
+        if (leakRe.test(answer)) {
+          answer = REFUSAL_MESSAGES.sensitive_tech;
+          await this.usage.log({
+            userId: user.id,
+            kind: 'general',
+            status: 'refused',
+            refusalGroup: 'forbidden',
+            toolsUsed: [],
+            latencyMs: Date.now() - started,
+            questionPreview: preview,
+          });
+          return { answer, sources: [], tables: [], refused: true, refusalGroup: 'forbidden', answerMode: 'general' };
+        }
+        const sensitiveTopicRe = /(suc khoe|benh|thuoc|y te|luat|phap ly|phap luat|tai chinh|chung khoan|dau tu|bao hiem|medical|legal|finance)/i;
+        if (sensitiveTopicRe.test(message) && !/kiem chung|tham khao|chuyen gia/i.test(answer)) {
+          answer +=
+            '\n\nLưu ý: Thông tin chỉ mang tính tham khảo chung, vui lòng kiểm chứng với chuyên gia, không thay thế tư vấn chuyên môn.';
+        }
+        await this.usage.log({
+          userId: user.id,
+          kind: 'general',
+          status: 'ok',
+          toolsUsed: [],
+          inputTokens: llmRes.usage?.inputTokens,
+          outputTokens: llmRes.usage?.outputTokens,
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        return { answer, sources: [], tables: [], refused: false, answerMode: 'general', usage: llmRes.usage };
+      } catch (error: any) {
+        const code = error?.code ?? 'AI_UNAVAILABLE';
+        const status = error?.status ?? 503;
+        await this.usage.log({
+          userId: user.id,
+          kind: 'general',
+          status: 'error',
+          errorCode: code,
+          toolsUsed: [],
+          latencyMs: Date.now() - started,
+          questionPreview: preview,
+        });
+        throw new HttpException(
+          {
+            statusCode: status,
+            code,
+            message: error?.message ?? 'Mela AI beta tạm thời không khả dụng. Vui lòng thử lại sau.',
+          },
+          status,
+        );
+      }
+    }
+    // Tu day tro di la nhanh T1 nghiep vu (nhu hien nay).
     // GĐ2: lap ke hoach tool bang quy tac (khong de mo hinh tu quyet).
     // docsOnlyMode = true thi tat tool du lieu.
     const plans = effective.docsOnlyMode ? [] : planDataTools(message, reportContext);

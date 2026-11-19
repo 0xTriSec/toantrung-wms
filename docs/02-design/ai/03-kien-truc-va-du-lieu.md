@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-03 |
-| Phiên bản | 0.3 |
-| Ngày | 13/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ4, khớp code commit `ee7f358` trên nhánh `feature/ai-assistant` |
+| Phiên bản | 0.4 |
+| Ngày | 19/11/2026 |
+| Trạng thái | GĐ1–GĐ4 + chế độ hỏi chung TẮT mặc định (ba tầng T3/T1/T2), `answerMode`, hạn mức T2 tách riêng |
 
 ## 1. Kiến trúc tổng thể
 
@@ -120,8 +120,8 @@ Mỗi route khai báo đúng một decorator theo hợp đồng xác thực.
 
 | Phương thức | Đường dẫn đầy đủ | Quyền | Vào / ra thực tế |
 |---|---|---|---|
-| GET | `/api/v1/ai/status` | `ai:use` | Ra `{enabled, docsOnlyMode}` để `Header.tsx` ẩn/hiện nút Trợ lý AI |
-| POST | `/api/v1/ai/chat` | `ai:use` | Vào `{message (tối đa 20000 ký tự), reportContext?}` với `reportContext = {type?, from?, to?, warehouseCode?, materialCode?, projectCode?}` (chỉ khóa + bộ lọc, không gửi số liệu); ra `{answer, sources, tables, refused, refusalGroup, usage}` |
+| GET | `/api/v1/ai/status` | `ai:use` | Ra `{enabled, docsOnlyMode, generalQaEnabled}` để `Header.tsx` ẩn/hiện nút Trợ lý AI và giao diện biết chế độ hỏi chung (TẮT mặc định, đọc từ `AI_GENERAL_QA_ENABLED`) |
+| POST | `/api/v1/ai/chat` | `ai:use` | Vào `{message (tối đa 20000 ký tự), reportContext?}` với `reportContext = {type?, from?, to?, warehouseCode?, materialCode?, projectCode?}` (chỉ khóa + bộ lọc, không gửi số liệu); ra `{answer, sources, tables, refused, refusalGroup, answerMode ('business' \| 'general'), usage}` |
 | POST | `/api/v1/ai/reports` | `ai:use` | Vào `{type: daily\|weekly\|monthly\|custom, from?, to?, warehouseCode?, materialCode?}`; ra `{summary, tables, highlights, period:{type,from,to}, refused, refusalGroup, usage}` |
 | POST | `/api/v1/ai/reports/low-stock` (GĐ4) | `ai:use` | Vào `{from?, to?, warehouseCode?, materialCode?}` (tool `get_low_stock_alerts`); ra `{summary, tables, highlights, period:{from,to}, monthsObserved, refused, refusalGroup}` |
 | POST | `/api/v1/ai/reports/reusable` (GĐ4) | `ai:use` | Vào `{warehouseCode?, materialCode?}` (tool `list_reusable_recovered`); ra `{summary, tables, highlights, refused, refusalGroup}` |
@@ -147,10 +147,11 @@ Không lưu toàn bộ hội thoại. Code hiện tại chưa đặt TTL xóa 90
 
 ## 6. Bốn lớp bảo vệ khi trả lời (khớp `orchestrator.ts` + `policy/`)
 
-1. **Lớp quyền:** `aiRoutePermissions` chặn ở cửa route; `canUseTool` chặn từng tool trước khi đọc DB. Thiếu quyền trả `refused: true, refusalGroup: 'forbidden'` kèm quyền còn thiếu.
-2. **Lớp phạm vi:** `classifyScope` phân loại bằng quy tắc tiếng Việt (chạy trên cả chuỗi có dấu và không dấu), thứ tự: tấn công prompt > ghi dữ liệu > công nghệ > tài khoản > ngoài nghiệp vụ rõ ràng > từ khóa nghiệp vụ. Câu ngoài phạm vi bị từ chối ngay, không tốn token.
-3. **Chỉ trả lời khi có căn cứ:** chat không có đoạn BM25 điểm > 0 và không có khối tool (kể cả khối `NO_DATA`) thì trả `no_evidence`, không gọi mô hình. Khối `NO_DATA`/`NOT_FOUND` vẫn được đưa vào LLM để nói rõ “đã kiểm tra kho thật”.
-4. **Lớp đầu ra:** `scrubOutput` che email, `Bearer`, khóa API, chuỗi kết nối DB, đường dẫn Windows/Unix nội bộ; `questionPreview` rút gọn còn 200 ký tự đã che trước khi ghi log.
+1. **Lớp quyền:** `aiRoutePermissions` chặn ở cửa route; `canUseTool` chặn từng tool trước khi đọc DB. Thiếu quyền trả `refused: true, refusalGroup: 'forbidden'` kèm quyền còn thiếu. Hỏi chung T2 không gọi tool nào (`toolsUsed: []`).
+2. **Lớp phạm vi 3 tầng (`general-qa-policy.ts`):** T3 nhạy cảm luôn từ chối (kể cả khi BẬT, kể cả câu lẫn); T1 nghiệp vụ luôn đi đường có căn cứ; T2 chỉ khi BẬT + không T3 + không T1. Câu chung bị từ chối ngay khi TẮT, không tốn token.
+3. **Chỉ trả lời khi có căn cứ (T1):** chat không có đoạn BM25 điểm > 0 và không có khối tool (kể cả khối `NO_DATA`) thì trả `no_evidence`, không gọi mô hình. Khối `NO_DATA`/`NOT_FOUND` vẫn được đưa vào LLM để nói rõ “đã kiểm tra kho thật”.
+3b. **Cách ly T2:** ngữ cảnh chỉ `{question + system-general.vi.md}`, `contextBlocks: []`; test `orchestrator.spec.ts` bắt `lastRequest` khẳng định không chứa tài liệu/tool/tên hệ thống/công nghệ.
+4. **Lớp đầu ra:** `scrubOutput` che email, `Bearer`, khóa API, chuỗi kết nối DB, đường dẫn Windows/Unix nội bộ; T2 thêm leak-guard thay toàn bộ câu trả lời bằng từ chối chuẩn nếu nhắc tên/công nghệ/định danh nội bộ; `questionPreview` rút gọn còn 200 ký tự đã che trước khi ghi log. Y tế/pháp lý/tài chính thêm nhắc kiểm chứng chuyên gia.
 
 Điều quan trọng nhất: **thông tin nhạy cảm không bao giờ đi vào ngữ cảnh gửi Gemini.** Ngữ cảnh chỉ gồm câu hỏi, đoạn tài liệu và dữ liệu tool đã lọc theo quyền; Trợ lý không có tool đọc người dùng, cấu hình hay biến môi trường. Giới hạn đầu vào: câu hỏi trống/quá `AI_MAX_QUESTION_CHARS` (mặc định 2000)/chứa ký tự điều khiển thì trả `VALIDATION_ERROR` 400.
 

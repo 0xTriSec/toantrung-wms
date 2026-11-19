@@ -13,9 +13,9 @@ vi.mock('../../features/auth/AuthContext', () => ({
   useAuth: () => ({ user: authState.user, logout: vi.fn() }),
 }));
 
-const statusState: any = { enabled: true };
+const statusState: any = { enabled: true, generalQaEnabled: false };
 vi.mock('../../features/ai-assistant/aiService', () => ({
-  getAiStatus: () => Promise.resolve({ enabled: statusState.enabled, docsOnlyMode: false }),
+  getAiStatus: () => Promise.resolve({ enabled: statusState.enabled, docsOnlyMode: false, generalQaEnabled: statusState.generalQaEnabled ?? false }),
 }));
 
 vi.mock('../../features/ai-assistant/AiAssistantPanel', () => ({

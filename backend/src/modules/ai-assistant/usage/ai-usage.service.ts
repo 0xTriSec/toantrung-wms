@@ -17,9 +17,26 @@ export class AiUsageService {
     });
   }
 
+  async countUserKindToday(userId: string, kind: string): Promise<number> {
+    return (this.prisma as any).aiUsageLog.count({
+      where: { userId, kind, createdAt: { gte: this.dayStart() } },
+    });
+  }
+
   async sumTokensToday(): Promise<number> {
     const rows = await (this.prisma as any).aiUsageLog.findMany({
       where: { createdAt: { gte: this.dayStart() } },
+      select: { inputTokens: true, outputTokens: true },
+    });
+    return rows.reduce(
+      (s: number, r: any) => s + (r.inputTokens ?? 0) + (r.outputTokens ?? 0),
+      0,
+    );
+  }
+
+  async sumTokensKindToday(kind: string): Promise<number> {
+    const rows = await (this.prisma as any).aiUsageLog.findMany({
+      where: { kind, createdAt: { gte: this.dayStart() } },
       select: { inputTokens: true, outputTokens: true },
     });
     return rows.reduce(

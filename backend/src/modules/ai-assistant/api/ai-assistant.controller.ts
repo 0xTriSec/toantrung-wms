@@ -25,12 +25,12 @@ export class AiAssistantController {
   @ApiOperation({ summary: 'Trang thai bat/tat AI de giao dien an/hien' })
   async status() {
     const s = await this.settings.get();
-    return { enabled: s.enabled, docsOnlyMode: s.docsOnlyMode };
+    return { enabled: s.enabled, docsOnlyMode: s.docsOnlyMode, generalQaEnabled: s.generalQaEnabled };
   }
 
   @Post('chat')
   @RequirePermissions(AI_USE_PERMISSION)
-  @ApiOperation({ summary: 'Hoi dap tai lieu + so lieu kho (GĐ2)' })
+  @ApiOperation({ summary: 'Hoi dap tai lieu + so lieu kho (GĐ2); hoi chung T2 khi bat' })
   async chat(@Body() dto: ChatDto, @CurrentUser() user: AuthUser) {
     const result = await this.orchestrator.chat(
       { id: user.id, permissions: user.permissions ?? [] },
@@ -43,6 +43,7 @@ export class AiAssistantController {
       tables: result.tables ?? [],
       refused: result.refused,
       refusalGroup: result.refusalGroup ?? null,
+      answerMode: result.answerMode ?? 'business',
       usage: result.usage ?? null,
     };
   }

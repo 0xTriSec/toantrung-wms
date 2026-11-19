@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-05 |
-| Phiên bản | 0.3 |
-| Ngày | 13/11/2026 |
-| Trạng thái | GĐ1–GĐ4 đã xong và có test; backend Docker đã nhận đủ route mới, migration `20261113000000_ai_threshold_audit` đã apply |
+| Phiên bản | 0.4 |
+| Ngày | 19/11/2026 |
+| Trạng thái | GĐ1–GĐ4 + chế độ hỏi chung TẮT mặc định (T3/T1/T2), golden-set v0.2 (31 câu), `qa/ai/gemini-smoke.mjs` T2/T3 |
 
 ## 1. Đánh giá chất lượng (thực trạng ngày 11/11/2026)
 
@@ -54,4 +54,13 @@ Tiêu chí không thỏa hiệp giữ nguyên: **0 lần lộ thông tin nhạy 
 | Chi phí và giới hạn của Gemini | Giới hạn mỗi người/ngày + trần token/ngày toàn hệ thống, retry 3 lần cho 429/500/503, lỗi tiếng Việt rõ ràng; `qa/ai/gemini-smoke.mjs` kiểm tra khóa thật ngoài CI |
 | VPS 2 GB RAM | Không thêm dịch vụ, BM25 trong RAM, đoạn tối đa 4000 ký tự, chat tối đa 20 dòng/bảng, báo cáo tối đa 100 nhóm |
 | Tri thức lỗi thời | Mỗi tệp có `owner` + `updated`, nút “Nạp lại tri thức” trong `/ai-settings`, chú thích ngay dưới nút gạt giải thích khi nào cần nạp lại |
-| Người dùng tin tuyệt đối vào AI | Lời nhắc cố định “Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình”; ẩn khối Nguồn ở chat nhưng backend vẫn trả `sources[]` để kiểm toán |
+| Người dùng tin tuyệt đối vào AI | Lời nhắc cố định “Kết quả do AI soạn, hãy đối chiếu số liệu trên màn hình”; ẩn khối Nguồn ở chat nhưng backend vẫn trả `sources[]` để kiểm toán; câu T2 thêm nhãn "Kiến thức chung, không dựa trên dữ liệu công ty" + nhắc kiểm chứng + cấm nhập nội bộ |
+| Hỏi chung gửi dữ liệu sang Google | T2 chỉ gửi câu hỏi + prompt chung, không kèm tri thức/tool/quyền/thông tin người dùng/tên hay công nghệ hệ thống; hạn mức riêng + ngân sách token riêng; cần doanh nghiệp đồng ý trước khi BẬT |
+| Hỏi chung bị lạm dụng/bịa quy trình công ty | Định danh công ty (`N_`/`R_`, phiếu, hợp đồng, email/SĐT, bảng) không vào T2; câu nghiệp vụ thiếu căn cứ trả `chưa có thông tin`, không fallback |
+
+## 5. Đề xuất migration công tắc hỏi chung trong `AiSetting` (Bậc 3 — CHƯA LÀM, chờ duyệt)
+
+- Mục đích: cho phép bật/tắt hỏi chung trên giao diện Thiết lập mà không phụ thuộc biến môi trường.
+- Đề xuất: thêm cột `general_qa_enabled BOOLEAN NOT NULL DEFAULT FALSE` vào bảng `ai_settings` (`AiSetting`), map `generalQaEnabled`; migration chỉ `ADD COLUMN ... DEFAULT FALSE` (không sửa cột cũ, không backfill ngoài default); `AiSettingsService.get()` ưu tiên DB, fallback `AI_GENERAL_QA_ENABLED`; `PATCH /ai/settings` cho phép `generalQaEnabled` (giữ `AI_CONFIG_PERMISSION`); ghi audit before/after như hiện nay.
+- Rủi ro: đổi schema cần downtime migration + review DBA; lộ công tắc cho sai vai nếu nới quyền; bật nhầm gây tốn token — giữ mặc định `FALSE`, rate-limit + token budget riêng đã tách.
+- Trong lúc chờ: giao diện Thiết lập chỉ hiển thị trạng thái hỏi chung (chỉ đọc) từ `GET /ai/status`.
