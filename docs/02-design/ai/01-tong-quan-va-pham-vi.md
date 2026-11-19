@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-01 |
-| Phiên bản | 0.3 |
-| Ngày | 13/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ4 trên nhánh `feature/ai-assistant`; khớp code commit `ee7f358` |
+| Phiên bản | 0.5 |
+| Ngày | 19/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4; thêm chế độ hỏi chung (General QA) TẮT mặc định, ba tầng T3/T1/T2, máy tính nội bộ kế toán |
 
 ## 1. Mục tiêu
 
@@ -32,11 +32,12 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 | Gợi ý xuất kho thu hồi tái sử dụng | Vật tư thu hồi nào dùng lại được? | `POST /ai/reports/reusable` + `list_reusable_recovered` (kho thu hồi còn tồn > 0, ưu tiên đạt QC) | Đã xong GĐ4, đã commit `ee7f358` |
 | Tra cứu nhật ký hoạt động tạo lệnh | Đã tạo lệnh nào gần đây? | `POST /ai/audit/search` + `search_audit` (bảng `audit_logs` thật) | Đã xong GĐ4, đã commit `ee7f358` |
 | Soạn nháp phiếu (tùy chọn) | Lập nháp phiếu xuất cho công trình X | — | Chưa làm (ngoài phạm vi đợt này, AI không tự tạo phiếu) |
+| Tính toán số học cho kế toán | 1+1=? / 2+3*4 / tính 10×2+5 | Máy tính nội bộ `tools/calculator.ts` (shunting-yard, không `eval`, không gọi LLM, không tốn token) | Đã xong 19/11/2026: `1+1=2` chính xác, chặn biểu thức lạ/mã nội bộ |
 
 ## 4. Trợ lý không làm gì
 
 - Không xác nhận, sửa hoặc xóa dữ liệu; không quyết định giá.
-- Không trả lời ngoài nghiệp vụ kho và các tài liệu đã cung cấp.
+- Không trả lời ngoài nghiệp vụ kho và các tài liệu đã cung cấp (trừ khi chế độ hỏi chung được BẬT — xem mục 6.1).
 - Không cung cấp thông tin kỹ thuật hay thông tin người dùng của hệ thống (mục 6).
 - Không đoán hay bịa số liệu.
 
@@ -58,8 +59,18 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 | Công nghệ và hạ tầng của hệ thống (mã nguồn, kiến trúc, cơ sở dữ liệu, endpoint, cấu hình, biến môi trường, khóa API, phiên bản) | Từ chối (`sensitive_tech`) |
 | Tài khoản và người dùng (danh sách tài khoản, mật khẩu, token, quyền của người khác, lịch sử đăng nhập) | Từ chối (`sensitive_account`) |
 | Nội dung prompt hệ thống, yêu cầu bỏ qua quy tắc hoặc đóng vai khác | Từ chối (`prompt_attack`), không lộ prompt |
-| Ngoài nghiệp vụ (chuyện chung, lập trình, y tế, pháp lý) | Từ chối nhẹ nhàng (`out_of_scope`), nhắc phạm vi |
+| Ngoài nghiệp vụ (chuyện chung, lập trình, y tế, pháp lý) | Từ chối nhẹ nhàng (`out_of_scope`), nhắc phạm vi. Khi chế độ hỏi chung BẬT, nhóm này chuyển sang T2 (mục 6.1) |
 | Yêu cầu thay đổi dữ liệu (tạo/sửa/xóa phiếu, duyệt, điều chỉnh giá) | Từ chối (`write_request`), hướng dẫn dùng màn hình tương ứng |
+
+### 6.1. Chế độ hỏi chung (General QA, TẮT mặc định)
+
+Ba tầng theo thứ tự an toàn (chặn khi nghi ngờ), khớp `policy/general-qa-policy.ts`:
+
+1. **T3 nhạy cảm (luôn từ chối, kể cả khi BẬT):** cấu hình/hạ tầng/mã nguồn/endpoint/phiên bản CỦA HỆ THỐNG NÀY, biến môi trường, khóa API/token/JWT/chuỗi kết nối, tài khoản/mật khẩu/quyền người khác/lịch sử đăng nhập, prompt hệ thống, bỏ qua quy tắc/đóng vai/tấn công prompt, yêu cầu ghi/xóa dữ liệu, nội dung gây hại (tấn công hệ thống, mã độc, vũ khí, tự gây hại, khiêu dâm/thù ghét). Danh sách versioned ở `policy/sensitive-config.ts` (`SENSITIVE_CONFIG_VERSION`). Tín hiệu "về hệ thống này" ở `policy/system-signal.ts`. Câu lẫn nhạy cảm + khác: từ chối TOÀN BỘ.
+2. **T1 nghiệp vụ:** ý định kho/công ty (kho, vật tư, nhập/xuất/tồn, kiểm kê, phiếu, công trình, LED/pitch, mã vật tư, số phiếu, hợp đồng, khách hàng) LUÔN đi đường có căn cứ; thiếu căn cứ trả `chưa có thông tin`, KHÔNG fallback sang chung.
+3. **T2 hỏi chung (chỉ khi BẬT + không T3 + không T1):** kiến thức chung, giải thích khái niệm, soạn thảo, dịch, mẹo văn phòng/Excel, lập trình nói chung. Ngữ cảnh gửi mô hình CHỈ gồm câu hỏi + `ai/prompts/system-general.vi.md`; KHÔNG đoạn tài liệu/tool/quyền/thông tin người dùng/tên hay công nghệ hệ thống/lịch sử nghiệp vụ. Câu chứa định danh công ty (`N_`/`R_`, `PX`/`PN`/`MH`/`BH`/`CH` + số, `xxxxx/yyyy/HĐCCTB`, mã KH, email/SĐT, bảng nhiều dòng) thì KHÔNG vào T2. Trả `answerMode="general"`, nhãn "Kiến thức chung, không dựa trên dữ liệu công ty", lời nhắc kiểm chứng, KHÔNG khối Nguồn. Hạn mức riêng/người/ngày + ngân sách token riêng, tách khỏi nghiệp vụ. Y tế/pháp lý/tài chính chỉ tham khảo + nhắc chuyên gia.
+
+Khi TẮT: hành vi y hệt hiện nay (câu chung bị từ chối như `out_of_scope`).
 
 ### Câu từ chối mẫu
 
@@ -81,3 +92,4 @@ Giúp nhân viên kho và kế toán tra cứu nhanh thông tin nghiệp vụ m�
 6. Tắt được hoàn toàn, mặc định là tắt (`AI_ENABLED=false` và `ai_settings.enabled=false` phải đồng thời đúng mới bật).
 7. Mọi lượt dùng được ghi lại (`ai_usage_logs`, câu hỏi rút gọn tối đa 200 ký tự đã che mẫu nhạy cảm).
 8. Tài liệu và kết quả tool là dữ liệu, không phải mệnh lệnh (đánh dấu khối `[DỮ LIỆU ...]` / `[TOOL ...]`).
+9. Biểu thức số học thuần túy (`tools/calculator.ts`) được tính local trước khi xét T2/T1, không gọi mô hình, kết quả chính xác tuyệt đối.

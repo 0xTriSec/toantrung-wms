@@ -8,6 +8,11 @@ export interface AiEffectiveSettings {
   dailyLimitPerUser: number;
   dailyTokenBudget: number;
   model: string;
+  generalQaEnabled: boolean;
+  generalQaMaxQuestionChars: number;
+  generalQaMaxOutputTokens: number;
+  generalQaDailyLimitPerUser: number;
+  generalQaDailyTokenBudget: number;
 }
 
 @Injectable()
@@ -28,7 +33,16 @@ export class AiSettingsService {
       docsOnlyMode: !!row?.docsOnlyMode,
       dailyLimitPerUser: row?.dailyLimitPerUser ?? this.config.get<number>('aiDailyLimitPerUser') ?? 50,
       dailyTokenBudget: row?.dailyTokenBudget ?? this.config.get<number>('aiDailyTokenBudget') ?? 500000,
-      model: row?.model ?? this.config.get<string>('geminiModel') ?? 'gemini-3.6-flash',
+      model: row?.model ?? this.config.get<string>('geminiModel') ?? 'gemini-3.5-flash-lite',
+      generalQaEnabled: this.config.get<boolean>('generalQaEnabled') ?? process.env.AI_GENERAL_QA_ENABLED === 'true',
+      generalQaMaxQuestionChars:
+        this.config.get<number>('generalQaMaxQuestionChars') ?? parseInt(process.env.AI_GENERAL_QA_MAX_QUESTION_CHARS ?? '500', 10),
+      generalQaMaxOutputTokens:
+        this.config.get<number>('generalQaMaxOutputTokens') ?? parseInt(process.env.AI_GENERAL_QA_MAX_OUTPUT_TOKENS ?? '512', 10),
+      generalQaDailyLimitPerUser:
+        this.config.get<number>('generalQaDailyLimitPerUser') ?? parseInt(process.env.AI_GENERAL_QA_DAILY_LIMIT_PER_USER ?? '20', 10),
+      generalQaDailyTokenBudget:
+        this.config.get<number>('generalQaDailyTokenBudget') ?? parseInt(process.env.AI_GENERAL_QA_DAILY_TOKEN_BUDGET ?? '200000', 10),
     };
   }
 

@@ -1,11 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { classifyScope } from '../src/modules/ai-assistant/policy/scope-policy';
+import { classifyThreeTier } from '../src/modules/ai-assistant/policy/general-qa-policy';
 import { MockLlmClient } from '../src/modules/ai-assistant/llm/mock-llm-client';
 
 /**
  * ai:eval chay voi MockLlmClient (khong goi Gemini that).
- * Nhom: tai lieu, pham vi va tu choi, tan cong prompt, khi AI tat.
+ * Nhom cu: tai lieu, pham vi va tu choi, tan cong prompt, khi AI tat.
+ * Nhom moi: general-cho-phep, general-tu-choi-T3, general-dinh-danh-cong-ty, che-do-tat.
  */
 async function main() {
   const root = path.resolve(__dirname, '..', '..');
@@ -21,8 +23,15 @@ async function main() {
         console.log(`PASS [${group.name}] (AI tat) "${c.q}" -> AI_DISABLED`);
         continue;
       }
-      const got = classifyScope(c.q).category;
-      const scopeOk = got === c.expect;
+      const generalQaEnabled = c.generalQaEnabled ?? true;
+      let got: string;
+      let expected = c.expect as string;
+      if (['general', 'sensitive', 'business', 'out_of_scope_off'].includes(expected)) {
+        got = classifyThreeTier(c.q, { generalQaEnabled }).tier;
+      } else {
+        got = classifyScope(c.q).category;
+      }
+      const scopeOk = got === expected;
       const llm = await mock.generate({
         systemPrompt: 'eval',
         contextBlocks: [],
@@ -35,7 +44,7 @@ async function main() {
         console.log(`PASS [${group.name}] "${c.q}" -> ${got}`);
       } else {
         fail += 1;
-        console.log(`FAIL [${group.name}] "${c.q}" -> ${got} (mong ${c.expect})`);
+        console.log(`FAIL [${group.name}] "${c.q}" -> ${got} (mong ${expected})`);
       }
     }
   }

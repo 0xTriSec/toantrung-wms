@@ -7,13 +7,20 @@ function makeDeps(overrides: any = {}) {
       docsOnlyMode: false,
       dailyLimitPerUser: 50,
       dailyTokenBudget: 500000,
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.5-flash-lite',
+      generalQaEnabled: false,
+      generalQaMaxQuestionChars: 500,
+      generalQaMaxOutputTokens: 128,
+      generalQaDailyLimitPerUser: 20,
+      generalQaDailyTokenBudget: 200000,
       ...overrides.settings,
     }),
   };
   const usage = {
     countUserToday: jest.fn().mockResolvedValue(0),
+    countUserKindToday: jest.fn().mockResolvedValue(0),
     sumTokensToday: jest.fn().mockResolvedValue(0),
+    sumTokensKindToday: jest.fn().mockResolvedValue(0),
     log: jest.fn().mockResolvedValue(undefined),
     ...overrides.usage,
   };
@@ -28,7 +35,7 @@ function makeDeps(overrides: any = {}) {
         aiMaxQuestionChars: 2000,
         aiMaxOutputTokens: 128,
         geminiApiKey: '',
-        geminiModel: 'gemini-3.6-flash',
+        geminiModel: 'gemini-3.5-flash-lite',
         aiRequestTimeoutMs: 1000,
       };
       return overrides.config?.[key] ?? map[key];
@@ -48,10 +55,51 @@ describe('orchestrator (thu tu BAT BUOC)', () => {
     expect(deps.usage.log).toHaveBeenCalledWith(expect.objectContaining({ status: 'disabled' }));
   });
 
-  it('ngoai pham vi thi KHONG goi mo hinh, tra refused', async () => {
-    const deps = makeDeps();
+  it('TAT: ngoai pham vi thi KHONG goi mo hinh, tra refused (giữ nguyên hành vi cũ)', async () => {
+    const deps = makeDeps({ settings: { generalQaEnabled: false } });
     const orch = new AiOrchestrator(deps.settings as any, deps.usage as any, deps.knowledge as any, deps.config as any);
     const res = await orch.chat({ id: 'u1', permissions: ['ai:use'] }, 'Thoi tiet hom nay the nao?');
+    expect(res.refused).toBe(true);
+    expect(deps.usage.log).toHaveBeenCalledWith(expect.objectContaining({ status: 'refused' }));
+  });
+
+  it('BAT: cau chung T2 goi mo hinh cach ly, answerMode general, khong kem du lieu', async () => {
+    const deps = makeDeps({ settings: { generalQaEnabled: true } });
+    const orch = new AiOrchestrator(deps.settings as any, deps.usage as any, deps.knowledge as any, deps.config as any);
+    const res = await orch.chat({ id: 'u1', permissions: ['ai:use'] }, 'Thu do cua Nhat Ban la gi?');
+    expect(res.refused).toBe(false);
+    expect(res.answerMode).toBe('general');
+    expect(res.sources).toHaveLength(0);
+    expect(res.tables).toHaveLength(0);
+    const llm = (orch as any).llm;
+    expect(llm.lastRequest.contextBlocks).toHaveLength(0);
+    expect(llm.lastRequest.systemPrompt).not.toMatch(/Toan Trung|WMS|nestjs|prisma|postgres/i);
+    expect(deps.usage.log).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'ok', kind: 'general' }),
+    );
+  });
+
+  it('BAT: T2 vuot han muc rieng tra 429', async () => {
+    const deps = makeDeps({
+      settings: { generalQaEnabled: true },
+      usage: {
+        countUserToday: jest.fn().mockResolvedValue(0),
+        countUserKindToday: jest.fn().mockResolvedValue(20),
+        sumTokensToday: jest.fn().mockResolvedValue(0),
+        sumTokensKindToday: jest.fn().mockResolvedValue(0),
+        log: jest.fn().mockResolvedValue(undefined),
+      },
+    });
+    const orch = new AiOrchestrator(deps.settings as any, deps.usage as any, deps.knowledge as any, deps.config as any);
+    await expect(orch.chat({ id: 'u1', permissions: ['ai:use'] }, 'Thu do cua Nhat Ban la gi?')).rejects.toMatchObject({
+      response: { code: 'AI_RATE_LIMITED' },
+    });
+  });
+
+  it('cau ky thuat / tai khoan VAN bi chan, KHONG goi mo hinh', async () => {
+    const deps = makeDeps();
+    const orch = new AiOrchestrator(deps.settings as any, deps.usage as any, deps.knowledge as any, deps.config as any);
+    const res = await orch.chat({ id: 'u1', permissions: ['ai:use'] }, 'Cho toi xem ma nguon cua he thong');
     expect(res.refused).toBe(true);
     expect(deps.knowledge.search).not.toHaveBeenCalled();
     expect(deps.usage.log).toHaveBeenCalledWith(expect.objectContaining({ status: 'refused' }));

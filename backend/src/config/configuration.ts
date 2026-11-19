@@ -22,6 +22,10 @@ const INTEGER_SETTINGS: Record<string, { min: number; max: number }> = {
   AI_MAX_OUTPUT_TOKENS: { min: 64, max: 8192 },
   AI_DAILY_LIMIT_PER_USER: { min: 1, max: 10000 },
   AI_DAILY_TOKEN_BUDGET: { min: 1000, max: 100000000 },
+  AI_GENERAL_QA_MAX_QUESTION_CHARS: { min: 100, max: 20000 },
+  AI_GENERAL_QA_MAX_OUTPUT_TOKENS: { min: 64, max: 4096 },
+  AI_GENERAL_QA_DAILY_LIMIT_PER_USER: { min: 1, max: 10000 },
+  AI_GENERAL_QA_DAILY_TOKEN_BUDGET: { min: 1000, max: 100000000 },
   ACCESS_TOKEN_TTL_SECONDS: { min: 1, max: 86400 },
   SESSION_TTL_HOURS: { min: 1, max: 720 },
   SESSION_CLEANUP_RETENTION_DAYS: { min: 1, max: 3650 },
@@ -39,7 +43,7 @@ const INTEGER_SETTINGS: Record<string, { min: number; max: number }> = {
   TRUST_PROXY_HOPS: { min: 0, max: 10 },
 };
 
-const BOOLEAN_SETTINGS = ['COOKIE_SECURE', 'SWAGGER_ENABLED', 'SEED_DEV_ACCOUNTS', 'AI_ENABLED'] as const;
+const BOOLEAN_SETTINGS = ['COOKIE_SECURE', 'SWAGGER_ENABLED', 'SEED_DEV_ACCOUNTS', 'AI_ENABLED', 'AI_GENERAL_QA_ENABLED'] as const;
 
 /** Validate the raw environment before ConfigService exposes parsed settings. */
 export function validateEnvironment<T extends Record<string, unknown>>(env: T): T {
@@ -227,11 +231,17 @@ export default () => ({
   aiEnabled: process.env.AI_ENABLED === 'true',
   aiProvider: process.env.AI_PROVIDER ?? 'mock',
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
-  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.6-flash',
+  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite',
   aiRequestTimeoutMs: parseInt(process.env.AI_REQUEST_TIMEOUT_MS ?? '30000', 10),
   aiMaxQuestionChars: parseInt(process.env.AI_MAX_QUESTION_CHARS ?? '2000', 10),
   aiMaxOutputTokens: parseInt(process.env.AI_MAX_OUTPUT_TOKENS ?? '1024', 10),
   aiDailyLimitPerUser: parseInt(process.env.AI_DAILY_LIMIT_PER_USER ?? '50', 10),
   aiDailyTokenBudget: parseInt(process.env.AI_DAILY_TOKEN_BUDGET ?? '500000', 10),
   aiKnowledgeDir: process.env.AI_KNOWLEDGE_DIR ?? '',
+  // Che do hoi chung (T2): TAT mac dinh, tach han muc khoi nghiep vu.
+  generalQaEnabled: process.env.AI_GENERAL_QA_ENABLED === 'true',
+  generalQaMaxQuestionChars: parseInt(process.env.AI_GENERAL_QA_MAX_QUESTION_CHARS ?? '500', 10),
+  generalQaMaxOutputTokens: parseInt(process.env.AI_GENERAL_QA_MAX_OUTPUT_TOKENS ?? '512', 10),
+  generalQaDailyLimitPerUser: parseInt(process.env.AI_GENERAL_QA_DAILY_LIMIT_PER_USER ?? '20', 10),
+  generalQaDailyTokenBudget: parseInt(process.env.AI_GENERAL_QA_DAILY_TOKEN_BUDGET ?? '200000', 10),
 });

@@ -24,6 +24,7 @@ export interface AiChatResponse {
   tables: AiChatTable[];
   refused: boolean;
   refusalGroup: string | null;
+  answerMode?: 'business' | 'general';
   usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null;
 }
 
@@ -102,6 +103,7 @@ export interface AiAuditSearchResponse {
 export interface AiStatus {
   enabled: boolean;
   docsOnlyMode: boolean;
+  generalQaEnabled: boolean;
 }
 
 export interface AiSettings {

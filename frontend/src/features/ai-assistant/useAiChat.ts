@@ -6,6 +6,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   refused?: boolean;
+  answerMode?: 'business' | 'general';
   sources?: { file: string; section: string }[];
   tables?: AiChatTable[];
 }
@@ -25,7 +26,7 @@ export function useAiChat() {
       const res = await postAiChat(text, reportContext);
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: res.answer, refused: res.refused, sources: res.sources, tables: res.tables },
+        { role: 'assistant', text: res.answer, refused: res.refused, answerMode: res.answerMode ?? 'business', sources: res.answerMode === 'general' ? [] : res.sources, tables: res.tables },
       ]);
     } catch (e: any) {
       const status = e?.response?.status;

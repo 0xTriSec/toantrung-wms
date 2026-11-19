@@ -3,9 +3,9 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-02 |
-| Phiên bản | 0.3 |
-| Ngày | 13/11/2026 |
-| Trạng thái | Đã triển khai GĐ1–GĐ4, khớp `ai-config-permission.ts`, `permission-gate.ts` và `seed.ts` hiện tại |
+| Phiên bản | 0.4 |
+| Ngày | 19/11/2026 |
+| Trạng thái | Đã triển khai GĐ1–GĐ4 + hỏi chung TẮT mặc định, khớp code hiện tại (runtime `gemini-3.5-flash-lite`) |
 
 ## 1. Ba lớp kiểm soát (đều ở backend, khớp `permission-gate.ts` + `ai-config-permission.ts`)
 
@@ -68,7 +68,7 @@ Lưu ý trang Báo cáo AI (`/ai-report`, route `ROUTES.aiReport`): route này h
 | `docsOnlyMode` | Chỉ trả lời từ tài liệu, bỏ qua `planDataTools` (không gọi tool dữ liệu) | `false` |
 | `dailyLimitPerUser` | Số lượt (chat + report) tối đa mỗi người mỗi ngày (`AI_DAILY_LIMIT_PER_USER`) | `50` |
 | `dailyTokenBudget` | Trần token vào+ra mỗi ngày toàn hệ thống (`AI_DAILY_TOKEN_BUDGET`) | `500000` |
-| `model` | Tên model Gemini (`GEMINI_MODEL`), mặc định `gemini-3.6-flash` | `gemini-3.6-flash` |
+| `model` | Tên model Gemini (`GEMINI_MODEL`), mặc định `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` |
 
 Mọi thay đổi cài đặt đều ghi một dòng `ai_setting_audits` (`actorId`, `before`, `after` — bảng `AiSettingAudit`).
 
