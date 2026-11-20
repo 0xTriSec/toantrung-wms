@@ -110,6 +110,10 @@ export class OutboundLineResponseDto {
   @ApiProperty() materialCode!: string;
   @ApiProperty({ type: String, nullable: true }) batchId!: string | null;
   @ApiProperty({ type: String, example: '1.250' }) quantity!: string;
+  // G2 SALES (additive, optional): ten hien thi doc tu chinh phieu, khong can catalog:view.
+  @ApiPropertyOptional({ type: String, nullable: true }) materialName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) materialUnit?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) materialGroup?: string | null;
 }
 export class OutboundVoucherResponseDto {
   @ApiProperty({type:String,nullable:true}) recipientId!: string | null;
@@ -118,7 +122,14 @@ export class OutboundVoucherResponseDto {
   @ApiProperty({ type: String, nullable: true }) issueNumber!: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt!: Date;
   @ApiProperty() warehouseId!: string;
+  // G2 SALES (additive, optional): ma/ten kho, cong trinh, doi tuong nhan doc tu chinh phieu.
+  @ApiPropertyOptional({ type: String, nullable: true }) warehouseCode?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) warehouseName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) recipientCode?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) recipientName?: string | null;
   @ApiProperty({ type: String, nullable: true }) projectId!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) projectCode?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) projectName?: string | null;
   @ApiProperty() status!: string;
   @ApiProperty() createdById!: string;
   @ApiProperty({ type: String, nullable: true }) approvedById!: string | null;

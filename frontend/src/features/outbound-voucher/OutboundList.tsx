@@ -733,7 +733,8 @@ export default function OutboundList({
               </table>
             </div>
 
-            {/* THANH THÔNG BÁO LUỒNG NGHIỆP VỤ */}
+            {/* THANH THÔNG BÁO LUỒNG NGHIỆP VỤ — G2: chi hien voi vai tro duoc Sua/Huy (outbound:create). */}
+            {permissions.includes("outbound:create") && (
             <div
               style={{
                 display: "flex",
@@ -774,6 +775,7 @@ export default function OutboundList({
                 chỉnh.
               </span>
             </div>
+            )}
 
             {/* PHÂN TRANG */}
             <footer

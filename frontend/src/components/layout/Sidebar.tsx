@@ -1,5 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
+import { DASHBOARD_PERMISSIONS } from '../../features/auth/guards';
 import { ROUTES } from '../../routes/paths';
 import { AppIcon, type IconName } from './AppIcon';
 
@@ -23,8 +24,9 @@ const railItems: RailItem[] = [
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
   { label: 'Đơn của NCC', icon: 'in', to: ROUTES.supplierOrders, permission: 'supplier-order:view-own' },
-  // GĐ2 vá rò rỉ NCC: Tổng quan chỉ hiện khi có ÍT NHẤT một quyền dữ liệu Dashboard dùng.
-  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard, anyPermissions: ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view'] },
+  // GĐ2 vá rò rỉ NCC + G2 SALES: Tổng quan chỉ hiện khi có ÍT NHẤT một quyền dữ liệu Dashboard dùng.
+  // Dùng chung DASHBOARD_PERMISSIONS (không còn outbound:view) nên SALES chỉ-xem không lọt vào Tổng quan.
+  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard, anyPermissions: DASHBOARD_PERMISSIONS },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
 
@@ -56,12 +58,13 @@ export default function Sidebar() {
     return true;
   };
   const visibleRailItems = railItems.filter(canSee);
-  // GĐ2 vá rò rỉ NCC: NCC chỉ có supplier-order:view-own -> ẩn thẻ kho nội bộ KCTY.
-  const isSupplierOnly =
+  // GĐ2 vá rò rỉ NCC + G2 SALES: ẩn thẻ kho nội bộ KCTY với vai trò giới hạn
+  // (NCC chỉ xem đơn mình / SALES chỉ có outbound:view). Vai trò nội bộ
+  // (journal/stock/catalog/report/ghi-duyệt-xác nhận...) giữ nguyên thẻ kho.
+  const isRestrictedShell =
     hasProvider &&
-    permissions.includes('supplier-order:view-own') &&
     !permissions.some((p) =>
-      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view', 'inbound:manage'].includes(p),
+      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:create', 'outbound:approve', 'outbound:confirm', 'inbound:manage', 'history:view', 'user:manage'].includes(p),
     );
   // Icon nhóm Tồn kho ưu tiên về Nhật ký (trang mặc định, khớp submenu đầu tiên).
   // Riêng user chỉ có stock:view mà không có journal:view thì trỏ về /inventory để tránh 403.
@@ -190,7 +193,7 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </div>
-        {!isSupplierOnly && (
+        {!isRestrictedShell && (
         <div className="warehouse-card warehouse-card--live">
           <span>KHO ĐANG LÀM VIỆC</span>
           <b>Kho công ty</b>
