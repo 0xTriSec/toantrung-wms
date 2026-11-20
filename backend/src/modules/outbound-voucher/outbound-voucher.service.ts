@@ -317,13 +317,20 @@ export class OutboundVoucherService {
         const total = await tx.goodsIssueNote.count({ where });
         const items = await tx.goodsIssueNote.findMany({
           where,
-          include: { details: true },
+          // G2 SALES (additive): join ten hien thi de vai tro chi co
+          // outbound:view van thay ten VT/NCC/cong trinh ma khong can catalog:view.
+          include: {
+            details: { include: { material: true } },
+            warehouse: true,
+            project: true,
+            recipient: true,
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
           take: pageSize,
         });
         return {
-          items: items.map((item) => this.response(item)),
+          items: items.map((item) => this.response(item as never)),
           total,
           page,
           pageSize,
@@ -337,10 +344,16 @@ export class OutboundVoucherService {
     const scope = await this.scope(actor);
     const document = await this.prisma.goodsIssueNote.findFirst({
       where: { AND: [scope, { id }] },
-      include: { details: true },
+      // G2 SALES (additive): nhu list — tra ten hien thi kem theo phieu.
+      include: {
+        details: { include: { material: true } },
+        warehouse: true,
+        project: true,
+        recipient: true,
+      },
     });
     if (!document) missing('OUTBOUND_NOT_FOUND');
-    return this.response(document);
+    return this.response(document as never);
   }
 
   async confirm(actor: AuthUser, id: string) {
@@ -532,7 +545,14 @@ export class OutboundVoucherService {
       issueDate: document.issueDate,
       createdAt: document.createdAt,
       warehouseId: document.warehouseId,
+      // G2 SALES (additive): BE tra kem ten hien thi de FE khong can goi catalog.
+      warehouseCode: document.warehouse?.warehouseCode ?? null,
+      warehouseName: document.warehouse?.warehouseName ?? null,
+      recipientCode: document.recipient?.code ?? null,
+      recipientName: document.recipient?.name ?? null,
       projectId: document.projectId,
+      projectCode: document.project?.code ?? null,
+      projectName: document.project?.name ?? null,
       status: document.status,
       createdById: document.createdById,
       approvedById: document.approvedById,
@@ -544,6 +564,10 @@ export class OutboundVoucherService {
         materialCode: line.materialCode,
         batchId: line.batchId,
         quantity: line.quantity.toFixed(3),
+        // G2 SALES (additive): ten VT/don vi/nhom doc tu chinh phieu.
+        materialName: line.material?.name ?? null,
+        materialUnit: line.material?.unit ?? null,
+        materialGroup: line.material?.category ?? null,
       })),
     };
   }

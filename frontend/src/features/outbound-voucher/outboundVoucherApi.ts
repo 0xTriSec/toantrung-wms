@@ -21,16 +21,26 @@ export interface OutboundLineApi {
   materialCode: string;
   batchId: string | null;
   quantity: string;
+  // G2 SALES (additive, optional): BE tra kem ten hien thi de FE khong can catalog:view.
+  materialName?: string | null;
+  materialUnit?: string | null;
+  materialGroup?: string | null;
 }
 
 export interface OutboundVoucherApi {
   id: string;
   issueNumber: string | null;
   recipientId: string | null;
+  recipientCode?: string | null;
+  recipientName?: string | null;
   issueDate: string | null;
   createdAt: string;
   warehouseId: string;
+  warehouseCode?: string | null;
+  warehouseName?: string | null;
   projectId: string | null;
+  projectCode?: string | null;
+  projectName?: string | null;
   status: OutboundApiStatus;
   createdById: string;
   approvedById: string | null;

@@ -22,7 +22,12 @@ export interface WarehouseCatalogPort {
   ): Promise<void>;
 }
 
-export type OutboundDocument = GoodsIssueNote & { details: GoodsIssueDetail[] };
+export type OutboundDocument = GoodsIssueNote & {
+  details: Array<GoodsIssueDetail & { material?: { code: string; name: string; unit: string; category: string } | null }>;
+  warehouse?: { warehouseCode: string; warehouseName: string } | null;
+  project?: { code: string; name: string } | null;
+  recipient?: { code: string; name: string } | null;
+};
 
 export interface OutboundPolicyPort {
   /** Must verify immutable approval, recipient Ma KH, contract/document date and

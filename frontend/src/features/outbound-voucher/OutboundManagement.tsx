@@ -116,6 +116,9 @@ export default function OutboundManagement({
   const canCreate = permissions.includes("outbound:create");
   const canApprove = permissions.includes("outbound:approve");
   const canConfirm = permissions.includes("outbound:confirm");
+  // G2 SALES: chi goi catalog khi co catalog:view — SALES chi co outbound:view
+  // nen bo qua materials/recipients/projects de khong ban 403 + khong hien banner.
+  const canViewCatalog = permissions.includes("catalog:view");
 
   const warehouseMap = useMemo(
     () => new Map(warehouses.map((item) => [item.id, item])),
@@ -134,7 +137,10 @@ export default function OutboundManagement({
     [projects]
   );
 
-  /** Chuyển phiếu BE → mô hình hiển thị của FE. */
+  /** Chuyển phiếu BE → mô hình hiển thị của FE.
+   * G2 SALES: uu tien ten do BE tra kem (khong can catalog:view),
+   * catalog chi la du phong khi BE chua co ten (phieu cu).
+   */
   const mapVoucher = useCallback(
     (voucher: OutboundVoucherApi): OutboundVoucher => {
       const warehouse = warehouseMap.get(voucher.warehouseId);
@@ -150,11 +156,11 @@ export default function OutboundManagement({
         code: voucher.issueNumber ?? "",
         date: toIsoDate(voucher.issueDate ?? voucher.createdAt),
         warehouseId: voucher.warehouseId,
-        warehouse: warehouse?.code ?? "—",
+        warehouse: voucher.warehouseCode ?? warehouse?.code ?? "—",
         recipientId: voucher.recipientId,
-        receiver: recipient?.name ?? "—",
+        receiver: voucher.recipientName ?? recipient?.name ?? "—",
         projectId: voucher.projectId,
-        projectCode: project?.code,
+        projectCode: voucher.projectCode ?? project?.code,
         status: voucher.status,
         createdBy: voucher.createdById,
         cancelReason: voucher.cancelReason,
@@ -164,11 +170,11 @@ export default function OutboundManagement({
           return {
             id: line.id,
             materialCode: line.materialCode,
-            materialName: material?.name ?? line.materialCode,
+            materialName: line.materialName ?? material?.name ?? line.materialCode,
             batchId: line.batchId,
             quantity: Number(line.quantity),
-            unit: material?.unit ?? "",
-            materialGroup: material?.category,
+            unit: line.materialUnit ?? material?.unit ?? "",
+            materialGroup: line.materialGroup ?? material?.category,
           };
         }),
       };
@@ -184,9 +190,32 @@ export default function OutboundManagement({
   );
 
   const loadCatalogs = useCallback(async () => {
-    // Chịu lỗi từng phần (2026-11-18): mỗi danh mục tải độc lập, một
-    // endpoint 403/500 không được làm trắng cả màn hình. Phiếu vẫn hiển
-    // thị với mã gốc khi thiếu catalog chi tiết.
+    // G2 SALES: chi goi danh muc ma vai tro duoc phep xem.
+    // SALES chi co outbound:view (khong co catalog:view) nen BO QUA
+    // materials/recipients/projects -> khong ban 403, khong hien banner
+    // "Khong du quyen". Ten hien thi doc tu chinh phieu (BE tra kem).
+    // Kho la endpoint AuthenticatedOnly nen vai tro nao cung duoc goi.
+    if (!canViewCatalog) {
+      try {
+        const warehousesRes = await fetchWarehouses();
+        setWarehouses(
+          warehousesRes.map((item) => ({
+            id: item.id,
+            code: item.warehouseCode,
+            name: item.warehouseName,
+          }))
+        );
+        setMaterials([]);
+        setRecipients([]);
+        setProjects([]);
+        setCatalogError(null);
+      } catch (error) {
+        // Chi hien banner cho su co that (5xx/mat mang/timeout), kem nut Thu lai o UI.
+        setCatalogError(describeApiError(error));
+      }
+      return;
+    }
+    // Vai tro co catalog:view: tai day du nhu cu (chiu loi tung phan).
     try {
       const [warehouseRes, materialRes, recipientRes, projectRes] =
         await Promise.allSettled([
@@ -197,6 +226,8 @@ export default function OutboundManagement({
         ]);
 
       const errors: string[] = [];
+      const isForbidden = (e: unknown) =>
+        (e as { response?: { status?: number } })?.response?.status === 403;
       if (warehouseRes.status === 'fulfilled') {
         setWarehouses(
           warehouseRes.value.map((item) => ({
@@ -205,7 +236,7 @@ export default function OutboundManagement({
             name: item.warehouseName,
           }))
         );
-      } else {
+      } else if (!isForbidden(warehouseRes.reason)) {
         errors.push(`kho (${describeApiError(warehouseRes.reason)})`);
       }
       if (materialRes.status === 'fulfilled') {
@@ -217,7 +248,7 @@ export default function OutboundManagement({
             category: item.category,
           }))
         );
-      } else {
+      } else if (!isForbidden(materialRes.reason)) {
         errors.push(`vật tư (${describeApiError(materialRes.reason)})`);
       }
       if (recipientRes.status === 'fulfilled') {
@@ -228,7 +259,7 @@ export default function OutboundManagement({
             name: item.name,
           }))
         );
-      } else {
+      } else if (!isForbidden(recipientRes.reason)) {
         errors.push(`đối tượng nhận (${describeApiError(recipientRes.reason)})`);
       }
       if (projectRes.status === 'fulfilled') {
@@ -239,14 +270,23 @@ export default function OutboundManagement({
             name: item.name,
           }))
         );
-      } else {
+      } else if (!isForbidden(projectRes.reason)) {
         errors.push(`công trình (${describeApiError(projectRes.reason)})`);
       }
-      setCatalogError(errors.length ? `Một số danh mục chưa tải được: ${errors.join('; ')}.` : null);
+      // 403 ngoai du kien (da co catalog:view ma van 403): hien trang thai
+      // quyen thay vi ma ky thuat — khong liet ke "(Khong du quyen)" dai.
+      const forbiddenCount = [warehouseRes, materialRes, recipientRes, projectRes].filter(
+        (r) => r.status === 'rejected' && isForbidden((r as PromiseRejectedResult).reason),
+      ).length;
+      if (forbiddenCount > 0 && errors.length === 0) {
+        setCatalogError('Bạn chưa có quyền xem một số danh mục.');
+      } else {
+        setCatalogError(errors.length ? `Một số danh mục chưa tải được: ${errors.join('; ')}.` : null);
+      }
     } catch (error) {
       setCatalogError(describeApiError(error));
     }
-  }, []);
+  }, [canViewCatalog]);
 
   const loadVouchers = useCallback(async () => {
     if (loadingRef.current) return;
@@ -487,7 +527,24 @@ export default function OutboundManagement({
             fontSize: 12,
           }}
         >
-          Không tải được danh mục phụ trợ: {catalogError}
+          Không tải được danh mục phụ trợ. {catalogError}{" "}
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            style={{
+              marginLeft: 8,
+              padding: "6px 12px",
+              borderRadius: 6,
+              border: "1px solid #fed7aa",
+              background: "#fff",
+              color: "#9a3412",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Thử lại
+          </button>
         </div>
       )}
 

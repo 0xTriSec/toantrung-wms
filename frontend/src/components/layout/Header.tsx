@@ -25,13 +25,15 @@ export default function Header() {
 
   const canManageUser = !!user?.permissions.includes('user:manage');
   const canUseAi = !!user?.permissions.includes('ai:use');
-  // GĐ2 vá rò rỉ NCC: NCC chỉ có supplier-order:view-own -> ẩn tìm kiếm toàn cục
-  // và chuông nội bộ (không có nguồn thông báo hợp lệ cho NCC).
-  const isSupplierOnly =
+  // GĐ2 vá rò rỉ NCC + G2 SALES: ẩn tìm kiếm toàn cục và chuông nội bộ với
+  // vai trò giới hạn (NCC chỉ xem đơn mình / SALES chỉ xem phiếu xuất).
+  // SALES chỉ có outbound:view nên không có nguồn tìm kiếm toàn cục hay
+  // thông báo nội bộ hợp lệ — giống NCC. Vai trò nội bộ (journal/stock/
+  // catalog/report/inbound/history/user/outbound ghi-duyệt-xác nhận) giữ nguyên.
+  const isRestrictedShell =
     !!user &&
-    user.permissions.includes('supplier-order:view-own') &&
     !user.permissions.some((p) =>
-      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view', 'inbound:manage'].includes(p),
+      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:create', 'outbound:approve', 'outbound:confirm', 'inbound:manage', 'history:view', 'user:manage'].includes(p),
     );
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export default function Header() {
     <>
       <header className="topbar topbar--no-brand">
         <div className="top-actions">
-          {!isSupplierOnly && (
+          {!isRestrictedShell && (
           <div className="header-search">
             <AppIcon name="search" size={16} />
             <input aria-label="Tìm kiếm" placeholder="Tìm vật tư, chứng từ, mã lô..." />
@@ -95,7 +97,7 @@ export default function Header() {
               Mela AI beta
             </button>
           )}
-          {!isSupplierOnly && (
+          {!isRestrictedShell && (
           <NotificationBell canManageUser={canManageUser} username={user?.username} />
           )}
           <div className="user-menu-wrap" ref={wrapRef}>

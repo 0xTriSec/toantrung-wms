@@ -36,12 +36,11 @@ export function RequireAnyPermissions({ codes, children }: { codes: string[]; ch
   return <>{children}</>;
 }
 
-/** Quyền dữ liệu mà Dashboard tổng hợp (giữ nguyên SALES có outbound:view để không đổi hành vi vai trò khác). */
+/** Quyền dữ liệu mà Dashboard tổng hợp (G2 SALES: bo outbound:view de SALES chi-xem khong lot vao Tong quan; KTT/KTK/GD van thay vi con journal/stock/catalog/report). */
 export const DASHBOARD_PERMISSIONS = [
   'journal:view',
   'stock:view',
   'stocktake:manage',
   'catalog:view',
   'report:export',
-  'outbound:view',
 ];
