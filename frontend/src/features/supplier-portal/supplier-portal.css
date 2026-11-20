@@ -1,0 +1,410 @@
+/* Cổng nhà cung cấp — Liquid Glass tinh giản, đồng bộ Journal/Inventory/Báo cáo.
+   Chỉ đổi giao diện: khúc xạ nhẹ, phản chiếu trên, bóng mềm, chuyển động mượt.
+   Giữ nguyên logic, dữ liệu, API, phân quyền. Không lạm dụng hiệu ứng. */
+
+.supplier-portal-page {
+  --sp-title: 20px;
+  --sp-subtitle: 13px;
+  --sp-label: 13px;
+  --sp-input: 13.5px;
+  --sp-th: 12.5px;
+  --sp-td: 13.5px;
+  --sp-small: 12.5px;
+  padding: 4px 4px 24px;
+}
+
+/* Tận dụng không gian hai bên như Journal/Inbound: ép sát điều hướng */
+.dashboard-main:has(.supplier-portal-page) {
+  max-width: none;
+  padding: 12px 12px 24px 8px;
+}
+
+.sp-head-glass {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 70%) !important;
+  border-radius: 16px !important;
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 90%) 0%, rgb(240 249 255 / 80%) 55%, rgb(224 242 254 / 64%) 100%) !important;
+  box-shadow:
+    0 1px 8px rgb(2 132 199 / 8%),
+    inset 0 1px 0 rgb(255 255 255 / 90%) !important;
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+
+.sp-head-glass::before {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 0;
+  height: 48%;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%));
+  pointer-events: none;
+  content: "";
+}
+
+.sp-head-glass > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sp-title {
+  font-size: var(--sp-title) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.2px;
+  line-height: 1.3 !important;
+  color: #1d3f5e !important;
+  margin: 0 !important;
+}
+
+.sp-meta {
+  font-size: var(--sp-subtitle) !important;
+  font-weight: 500 !important;
+  color: #47637d !important;
+  line-height: 1.55 !important;
+  margin-top: 4px !important;
+}
+
+.sp-meta b {
+  font-weight: 650 !important;
+  color: #243d55 !important;
+}
+
+/* Nút kính: bo tròn, nhẹ, đồng bộ hệ thống */
+.sp-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 999px !important;
+  min-height: 36px !important;
+  padding: 0 18px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1px;
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, filter 0.3s ease, background 0.3s ease, border-color 0.3s ease !important;
+}
+
+.sp-btn::before {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 0;
+  height: 52%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 55%), rgb(255 255 255 / 0%));
+  pointer-events: none;
+  content: "";
+  z-index: 1;
+}
+
+.sp-btn > * {
+  position: relative;
+  z-index: 2;
+}
+
+.sp-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.sp-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.sp-btn-primary {
+  border: 1px solid rgb(255 255 255 / 65%) !important;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 45%) 0%, rgb(255 255 255 / 0%) 42%),
+    linear-gradient(135deg, #0a63c4 0%, #06458e 55%, #0874bf 100%) !important;
+  color: #fff !important;
+  text-shadow: 0 1px 2px rgb(0 30 60 / 35%);
+  box-shadow: 0 2px 10px rgb(6 69 142 / 22%), inset 0 1px 0 rgb(255 255 255 / 45%) !important;
+}
+
+.sp-btn-ghost {
+  border: 1px solid #d5dee9 !important;
+  background: linear-gradient(180deg, rgb(255 255 255 / 88%), rgb(248 251 254 / 88%)) !important;
+  color: #405a75 !important;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(15 60 107 / 6%) !important;
+}
+
+.sp-btn-ghost:hover:not(:disabled) {
+  border-color: #bcd7ec !important;
+  color: #144a7d !important;
+  box-shadow: 0 3px 10px rgb(15 60 107 / 10%), inset 0 1px 0 #fff !important;
+}
+
+/* Tabs kính bo tròn */
+.supplier-portal-page .ant-tabs-nav {
+  margin-bottom: 14px !important;
+}
+
+.supplier-portal-page .ant-tabs-tab {
+  border-radius: 999px !important;
+  padding: 8px 18px !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: #5b7a93 !important;
+  border: 1px solid transparent !important;
+  transition: color 0.25s ease, background 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.supplier-portal-page .ant-tabs-tab:hover {
+  color: #24567f !important;
+  background: rgb(240 248 255 / 80%) !important;
+  transform: translateY(-1px);
+}
+
+.supplier-portal-page .ant-tabs-tab-active {
+  background: linear-gradient(135deg, rgb(232 243 254 / 95%) 0%, rgb(255 255 255 / 95%) 100%) !important;
+  border-color: rgb(158 194 230 / 65%) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 6px rgb(20 74 125 / 10%) !important;
+}
+
+.supplier-portal-page .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #123f67 !important;
+  font-weight: 650 !important;
+  text-shadow: 0 1px 0 #fff !important;
+}
+
+.supplier-portal-page .ant-tabs-ink-bar {
+  display: none !important;
+}
+
+/* Thẻ KPI kính */
+.sp-kpi-card {
+  border: 1px solid #e2ecf4 !important;
+  border-radius: 14px !important;
+  background: rgb(255 255 255 / 92%) !important;
+  box-shadow: 0 1px 6px rgb(15 60 107 / 5%), inset 0 1px 0 #fff !important;
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease !important;
+}
+
+.sp-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgb(15 60 107 / 10%), inset 0 1px 0 #fff !important;
+}
+
+.sp-kpi-card .ant-statistic-title {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: #5b7a93 !important;
+  letter-spacing: 0.05px;
+}
+
+.sp-kpi-card .ant-statistic-content-value {
+  font-size: 24px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.2px;
+  color: #17385b !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-kpi-card--confirmed .ant-statistic-content-value {
+  color: #14568c !important;
+}
+
+.sp-kpi-card--cancelled .ant-statistic-content-value {
+  color: #9a4a06 !important;
+}
+
+/* Thẻ danh sách / bộ lọc */
+.sp-list-glass,
+.sp-filter-glass {
+  border: 1px solid #e2ecf4 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  background: rgb(255 255 255 / 92%) !important;
+  box-shadow: 0 1px 6px rgb(15 60 107 / 5%), inset 0 1px 0 #fff !important;
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+}
+
+.sp-filter-glass .ant-card-body {
+  padding: 14px 16px !important;
+}
+
+.sp-list-glass .ant-card-body {
+  padding: 0 !important;
+}
+
+.supplier-portal-page .ant-input,
+.supplier-portal-page .ant-select-selector,
+.supplier-portal-page .ant-picker {
+  border-color: #dbe6f1 !important;
+  background: rgb(255 255 255 / 90%) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(15 60 107 / 5%) !important;
+  transition: border-color 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease !important;
+}
+
+.supplier-portal-page .ant-input:hover,
+.supplier-portal-page .ant-select-selector:hover {
+  border-color: #bcd7ec !important;
+}
+
+.supplier-portal-page .ant-input:focus,
+.supplier-portal-page .ant-input-focused,
+.supplier-portal-page .ant-select-focused .ant-select-selector {
+  border-color: #7cb8e6 !important;
+  box-shadow: 0 0 0 3px rgb(2 132 199 / 10%) !important;
+}
+
+/* Bảng: tiêu đề nổi bật từng nhóm, chữ vừa phải không quá đậm */
+.sp-table .ant-table-thead > tr > th {
+  font-size: var(--sp-th) !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.25px !important;
+  text-shadow: 0 1px 0 #fff;
+  background: linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%) !important;
+  border-bottom: 1px solid #dde8f1 !important;
+  padding: 11px 14px !important;
+  white-space: nowrap;
+}
+
+.sp-table .ant-table-thead > tr > th:nth-child(1) {
+  color: #162f45 !important;
+}
+
+.sp-table .ant-table-thead > tr > th:nth-child(2) {
+  color: #14568c !important;
+}
+
+.sp-table .ant-table-thead > tr > th:nth-child(3) {
+  color: #05603a !important;
+}
+
+.sp-table .ant-table-thead > tr > th:nth-child(4) {
+  color: #3846a0 !important;
+}
+
+.sp-table .ant-table-thead > tr > th:nth-child(5) {
+  color: #33566e !important;
+}
+
+.sp-table .ant-table-tbody > tr > td {
+  font-size: var(--sp-td) !important;
+  font-weight: 400 !important;
+  color: #33475b !important;
+  padding: 11px 14px !important;
+  letter-spacing: 0.01px;
+}
+
+.sp-table .ant-table-tbody > tr:nth-child(even) > td {
+  background: #fbfdff;
+}
+
+.sp-table .ant-table-tbody > tr:hover > td {
+  background: #f2f8fe !important;
+}
+
+.sp-table .ant-table-tbody > tr {
+  transition: background-color 0.25s ease;
+}
+
+/* Số chứng từ: rõ nhưng không chói */
+.sp-receipt {
+  font-weight: 600 !important;
+  color: #1d3f5e !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05px;
+}
+
+.sp-date {
+  color: #47637d !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nút xem chi tiết trong bảng */
+.sp-table .ant-btn-link {
+  height: 30px !important;
+  padding: 0 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  line-height: 28px !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.sp-table .ant-btn-link:not(:disabled):hover {
+  border-color: #b8d4ef !important;
+  background: #eef6ff !important;
+  box-shadow: 0 1px 5px rgb(20 74 125 / 10%) !important;
+}
+
+/* Modal chi tiết kính mờ */
+.sp-modal-wrap .ant-modal-content {
+  border: 1px solid rgb(255 255 255 / 70%) !important;
+  border-radius: 18px !important;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fff 0%, #f7fbfe 100%) !important;
+  box-shadow: 0 24px 64px rgb(10 40 68 / 22%), inset 0 1px 0 #fff !important;
+}
+
+.sp-modal-wrap .ant-modal-header {
+  background: linear-gradient(180deg, #f4f9fd 0%, #fff 100%) !important;
+  border-bottom: 2px solid #dbe7f2 !important;
+  padding: 16px 20px !important;
+}
+
+.sp-modal-wrap .ant-modal-title {
+  font-size: 16px !important;
+  font-weight: 650 !important;
+  color: #1d3f5e !important;
+  letter-spacing: -0.1px;
+}
+
+.sp-profile-glass {
+  border: 1px solid #e2ecf4 !important;
+  border-radius: 14px !important;
+  background: rgb(255 255 255 / 92%) !important;
+  box-shadow: 0 1px 6px rgb(15 60 107 / 5%), inset 0 1px 0 #fff !important;
+}
+
+.sp-profile-glass .ant-card-head-title {
+  font-size: 15px !important;
+  font-weight: 650 !important;
+  color: #1d3f5e !important;
+}
+
+.sp-empty {
+  font-size: var(--sp-small) !important;
+  color: #5b7a93 !important;
+}
+
+@media (max-width: 1100px) {
+  .supplier-portal-page {
+    padding: 2px 2px 20px;
+  }
+}
+
+@media (max-width: 760px) {
+  .sp-head-glass .ant-card-body {
+    padding: 14px !important;
+  }
+  .supplier-portal-page {
+    --sp-title: 18px;
+    --sp-td: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-btn,
+  .sp-kpi-card,
+  .sp-table .ant-table-tbody > tr,
+  .supplier-portal-page .ant-tabs-tab {
+    transition: none !important;
+  }
+  .sp-btn:hover:not(:disabled),
+  .sp-kpi-card:hover {
+    transform: none !important;
+  }
+}

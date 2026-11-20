@@ -21,3 +21,27 @@ export function RequirePermission({ code, children }: { code: string; children: 
   if (!ok) return <Navigate to={ROUTES.forbidden} replace />;
   return <>{children}</>;
 }
+
+/**
+ * GĐ2 vá rò rỉ NCC: cho phép tuyến khi user có ÍT NHẤT một quyền trong danh sách.
+ * Dùng cho Dashboard (tổng hợp nhiều nguồn) — NCC chỉ có supplier-order:view-own
+ * nên bị chặn về /403, không bao giờ thấy khung trang nội bộ.
+ */
+export function RequireAnyPermissions({ codes, children }: { codes: string[]; children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div style={{ padding: 48, textAlign: 'center' }}>Đang tải...</div>;
+  if (!user) return <Navigate to={ROUTES.login} replace />;
+  const ok = codes.some((c) => user.permissions.includes(c));
+  if (!ok) return <Navigate to={ROUTES.forbidden} replace />;
+  return <>{children}</>;
+}
+
+/** Quyền dữ liệu mà Dashboard tổng hợp (giữ nguyên SALES có outbound:view để không đổi hành vi vai trò khác). */
+export const DASHBOARD_PERMISSIONS = [
+  'journal:view',
+  'stock:view',
+  'stocktake:manage',
+  'catalog:view',
+  'report:export',
+  'outbound:view',
+];

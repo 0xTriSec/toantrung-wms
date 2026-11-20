@@ -53,13 +53,21 @@ describe('Dashboard 8 kich ban loi tung nguon (BUG-R8-01)', () => {
     const errors = (d as unknown as { errors?: Record<string, unknown> }).errors;
     expect(errors, `nguon ${_name} loi nhung khong co co trang thai loi rieng`).toBeDefined();
   });
-  it('8. tat ca nguon loi: isMock true + bieu ngu mau', async () => {
+  it('8. tat ca nguon loi 503 + co bat mau: isMock true + bieu ngu mau; mac dinh TAT thi nem loi', async () => {
     G.__dStock = async () => { throw { response: { status: 503 } }; };
     G.__dJournal = async () => { throw { response: { status: 503 } }; };
     G.__dIn = async () => { throw { response: { status: 503 } }; };
     G.__dOut = async () => { throw { response: { status: 503 } }; };
     G.__dTake = async () => { throw { response: { status: 503 } }; };
-    const d = await getDashboardData(q);
-    expect(d.isMock).toBe(true);
+    // GĐ2 (quy tắc ĐÃ SỬA): mặc định cờ TẮT -> ném lỗi 503, KHÔNG trả mẫu.
+    await expect(getDashboardData(q)).rejects.toThrow(/503/);
+    // Khi bật cờ VITE_DASHBOARD_SAMPLE_FALLBACK=true -> mới được trả mẫu kèm biểu ngữ.
+    (globalThis as any).__DASHBOARD_SAMPLE_FALLBACK__ = 'true';
+    try {
+      const d = await getDashboardData(q);
+      expect(d.isMock).toBe(true);
+    } finally {
+      delete (globalThis as any).__DASHBOARD_SAMPLE_FALLBACK__;
+    }
   });
 });

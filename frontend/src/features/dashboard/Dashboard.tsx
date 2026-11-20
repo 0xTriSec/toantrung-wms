@@ -566,7 +566,7 @@ export default function Dashboard() {
               type="warning"
               showIcon
               message="Dữ liệu mẫu"
-              description="Không kết nối được nguồn số liệu trực tiếp (401/403/503 hoặc mất mạng). Đang hiển thị dữ liệu mẫu để không vỡ khung hình."
+              description="Nguồn số liệu trực tiếp tạm gián đoạn (503 hoặc mất mạng) và chế độ dữ liệu mẫu đang bật. Số liệu dưới đây chỉ để giữ khung hình, không phải số liệu thật."
               style={{ marginBottom: 16 }}
             />
           )}

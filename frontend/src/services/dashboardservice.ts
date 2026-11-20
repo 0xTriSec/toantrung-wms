@@ -7,6 +7,26 @@ import { fetchOutboundVouchersPage } from "../features/outbound-voucher/outbound
 import { fetchStocktakes } from "../features/stocktake/stocktakeApi";
 import { fetchWarehouses } from "../features/stock-report/stockReportApi";
 
+/** GĐ2: cờ cấu hình cho phép rơi về dữ liệu mẫu Dashboard (mặc định TẮT).
+ * Chỉ bật khi VITE_DASHBOARD_SAMPLE_FALLBACK=true. Hỗ trợ ghi đè qua
+ * globalThis.__DASHBOARD_SAMPLE_FALLBACK__ để kiểm thử. */
+export function isDashboardSampleFallbackEnabled(): boolean {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+    if (env && typeof env.VITE_DASHBOARD_SAMPLE_FALLBACK === 'string') {
+      return env.VITE_DASHBOARD_SAMPLE_FALLBACK === 'true';
+    }
+  } catch {
+    /* bỏ qua, dùng fallback bên dưới */
+  }
+  try {
+    const g = globalThis as unknown as { __DASHBOARD_SAMPLE_FALLBACK__?: unknown };
+    return g.__DASHBOARD_SAMPLE_FALLBACK__ === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export type MockMode = "success" | "empty" | "error";
 
 export interface DashboardQuery {
@@ -199,16 +219,37 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
     const warehouseErr = describeSourceError(warehouseRes, "Kho");
     if (warehouseErr) errors.warehouses = warehouseErr;
 
-    // BUG-R8-01: neu toan bo nguon that deu loi (mat mang / chua dang nhap /
-    // chua co quyen), giu khung hinh bang du lieu mau + danh dau isMock de UI
-    // hien bieu ngu "Du lieu mau". Khi BE san sang, nhanh nay khong bao gio chay.
+    // GĐ2 vá rò rỉ NCC: 403 KHÔNG BAO GIỜ rơi về dữ liệu mẫu.
+    // - 403/401 toàn bộ -> ném lỗi "Bạn chưa có quyền xem mục này" để UI hiện trạng thái 403.
+    // - Dữ liệu mẫu chỉ khi 503/mất mạng VÀ cờ VITE_DASHBOARD_SAMPLE_FALLBACK=true (mặc định TẮT).
+    const statusOf = (r: PromiseSettledResult<unknown>): number | null => {
+      if (r.status === "fulfilled") return null;
+      const s = (r.reason as { response?: { status?: number } })?.response?.status;
+      return typeof s === "number" ? s : null;
+    };
+    const sampleFallbackEnabled = isDashboardSampleFallbackEnabled();
     const allFailed =
       stockRes.status === "rejected" &&
       journalRes.status === "rejected" &&
       inboundRes.status === "rejected" &&
       outboundRes.status === "rejected" &&
       stocktakeRes.status === "rejected";
-    if (allFailed) return { ...structuredClone(dashboardMockData), isMock: true, errors };
+    if (allFailed) {
+      const statuses = [stockRes, journalRes, inboundRes, outboundRes, stocktakeRes].map(statusOf);
+      if (statuses.some((s) => s === 403 || s === 401)) {
+        throw new Error("Bạn chưa có quyền xem mục này (403). Tài khoản của bạn không có quyền dữ liệu Tổng quan.");
+      }
+      const onlyOffline = statuses.every((s) => s === null || s === 503);
+      if (onlyOffline && sampleFallbackEnabled) {
+        return { ...structuredClone(dashboardMockData), isMock: true, errors };
+      }
+      const first503 = statuses.some((s) => s === 503);
+      throw new Error(
+        first503
+          ? "Nguồn số liệu tạm gián đoạn (503). Vui lòng thử lại."
+          : "Mất kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.",
+      );
+    }
 
     const num = (v: string | number | null | undefined): number => {
       const n = Number(v ?? 0);
@@ -340,8 +381,20 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
       isMock: false,
       ...(Object.keys(errors).length ? { errors } : {}),
     };
-  } catch {
-    // BUG-R8-01: rot mang / 403 giua chung: tra khung mau + isMock de UI hien bieu ngu.
-    return { ...structuredClone(dashboardMockData), isMock: true, errors: { all: "Mat mang hoac loi khong xac dinh." } };
+  } catch (err) {
+    // GĐ2 vá rò rỉ NCC — quy tắc ĐÃ SỬA (quy tắc cũ "401/403/503/mất mạng đều rơi về mẫu" là SAI):
+    // - 403/401 -> ném tiếp để UI hiện "Bạn chưa có quyền xem mục này", TUYỆT ĐỐI không trả dữ liệu mẫu.
+    // - 503/mất mạng -> chỉ trả dữ liệu mẫu khi cờ VITE_DASHBOARD_SAMPLE_FALLBACK=true (mặc định TẮT).
+    //   Nếu cờ tắt thì ném lỗi rõ ràng, không được hiện số liệu giả.
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 401 || status === 403) {
+      throw new Error("Bạn chưa có quyền xem mục này (403). Tài khoản của bạn không có quyền dữ liệu Tổng quan.");
+    }
+    if (err instanceof Error && /Bạn chưa có quyền xem mục này/.test(err.message)) throw err;
+    const msg = err instanceof Error ? err.message : 'Đã xảy ra lỗi không xác định.';
+    if (isDashboardSampleFallbackEnabled()) {
+      return { ...structuredClone(dashboardMockData), isMock: true, errors: { all: msg } };
+    }
+    throw new Error(msg);
   }
 }

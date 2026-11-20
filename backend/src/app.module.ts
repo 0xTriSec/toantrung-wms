@@ -28,6 +28,7 @@ import { InventoryCoreModule } from './modules/inventory-core/inventory-core.mod
 import { InboundVoucherModule } from './modules/inbound-voucher/inbound-voucher.module';
 import { AuditLogModule } from './modules/audit-log/audit-log.module';
 import { SupplierOrderModule } from './modules/supplier-order/supplier-order.module';
+import { SupplierPortalModule } from './modules/supplier-portal/supplier-portal.module';
 import { OutboundVoucherModule } from './modules/outbound-voucher/outbound-voucher.module';
 import { OutboundCatalogAdapter } from './modules/outbound-voucher/prisma-catalog.adapter';
 import { OutboundApprovalPolicy } from './modules/outbound-voucher/outbound-approval.policy';
@@ -83,6 +84,7 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     InboundVoucherModule,
     AuditLogModule,
     SupplierOrderModule,
+    SupplierPortalModule,
     OutboundVoucherModule.registerAsync({
       providers: [OutboundCatalogAdapter, OutboundApprovalPolicy],
       inject: [OutboundCatalogAdapter, OutboundApprovalPolicy],

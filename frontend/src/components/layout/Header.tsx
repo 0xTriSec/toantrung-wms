@@ -25,6 +25,14 @@ export default function Header() {
 
   const canManageUser = !!user?.permissions.includes('user:manage');
   const canUseAi = !!user?.permissions.includes('ai:use');
+  // GĐ2 vá rò rỉ NCC: NCC chỉ có supplier-order:view-own -> ẩn tìm kiếm toàn cục
+  // và chuông nội bộ (không có nguồn thông báo hợp lệ cho NCC).
+  const isSupplierOnly =
+    !!user &&
+    user.permissions.includes('supplier-order:view-own') &&
+    !user.permissions.some((p) =>
+      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view', 'inbound:manage'].includes(p),
+    );
 
   useEffect(() => {
     let cancelled = false;
@@ -70,11 +78,13 @@ export default function Header() {
     <>
       <header className="topbar topbar--no-brand">
         <div className="top-actions">
+          {!isSupplierOnly && (
           <div className="header-search">
             <AppIcon name="search" size={16} />
             <input aria-label="Tìm kiếm" placeholder="Tìm vật tư, chứng từ, mã lô..." />
             <kbd>Ctrl K</kbd>
           </div>
+          )}
           {canUseAi && aiReady && (
             <button
               type="button"
@@ -85,7 +95,9 @@ export default function Header() {
               Mela AI beta
             </button>
           )}
+          {!isSupplierOnly && (
           <NotificationBell canManageUser={canManageUser} username={user?.username} />
+          )}
           <div className="user-menu-wrap" ref={wrapRef}>
             <button
               type="button"

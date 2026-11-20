@@ -23,7 +23,8 @@ const railItems: RailItem[] = [
   { label: 'Danh mục', icon: 'layers', to: ROUTES.materialCatalog, permission: 'catalog:view' },
   { label: 'Báo cáo', icon: 'report', to: ROUTES.reports, permission: 'stock:view' },
   { label: 'Đơn của NCC', icon: 'in', to: ROUTES.supplierOrders, permission: 'supplier-order:view-own' },
-  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard },
+  // GĐ2 vá rò rỉ NCC: Tổng quan chỉ hiện khi có ÍT NHẤT một quyền dữ liệu Dashboard dùng.
+  { label: 'Tổng quan', icon: 'grid', to: ROUTES.dashboard, anyPermissions: ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view'] },
   { label: 'Thiết lập', icon: 'settings', to: ROUTES.auditLog, anyPermissions: ['history:view', 'user:manage'] },
 ];
 
@@ -55,6 +56,13 @@ export default function Sidebar() {
     return true;
   };
   const visibleRailItems = railItems.filter(canSee);
+  // GĐ2 vá rò rỉ NCC: NCC chỉ có supplier-order:view-own -> ẩn thẻ kho nội bộ KCTY.
+  const isSupplierOnly =
+    hasProvider &&
+    permissions.includes('supplier-order:view-own') &&
+    !permissions.some((p) =>
+      ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:view', 'inbound:manage'].includes(p),
+    );
   // Icon nhóm Tồn kho ưu tiên về Nhật ký (trang mặc định, khớp submenu đầu tiên).
   // Riêng user chỉ có stock:view mà không có journal:view thì trỏ về /inventory để tránh 403.
   const inventoryRailTo = permissions.includes('journal:view') ? ROUTES.inventoryJournal : ROUTES.inventory;
@@ -182,12 +190,14 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </div>
+        {!isSupplierOnly && (
         <div className="warehouse-card warehouse-card--live">
           <span>KHO ĐANG LÀM VIỆC</span>
           <b>Kho công ty</b>
           <small>Mã kho: KCTY</small>
           <span className="warehouse-live"><i aria-hidden="true" />Dữ liệu trực tiếp</span>
         </div>
+        )}
       </aside>
     </>
   );
