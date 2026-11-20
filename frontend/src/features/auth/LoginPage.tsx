@@ -6,6 +6,7 @@ import AuthLayout from './AuthLayout';
 import { BRAND } from './brand';
 import { toApiError, authErrorMessage, isNetworkError, networkMessage } from './authErrors';
 import { ROUTES } from '../../routes/paths';
+import { DASHBOARD_PERMISSIONS } from './guards';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -25,8 +26,18 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const user = await login(v.username.trim(), v.password);
+      // GĐ2 vá rò rỉ NCC: cùng luật với resolveHomeRoute — NCC chỉ có supplier-order:view-own -> /supplier-orders.
       if (user.mustChangePassword) nav(ROUTES.changePassword);
+      else if (
+        (user.permissions ?? []).includes('supplier-order:view-own') &&
+        !DASHBOARD_PERMISSIONS.some((c) => (user.permissions ?? []).includes(c))
+      ) nav(ROUTES.supplierOrders);
       else if ((user.permissions ?? []).includes('journal:view')) nav(ROUTES.inventoryJournal);
+      else if ((user.permissions ?? []).includes('stock:view')) nav(ROUTES.inventory);
+      else if ((user.permissions ?? []).includes('stocktake:manage')) nav(ROUTES.stocktake);
+      else if ((user.permissions ?? []).includes('catalog:view')) nav(ROUTES.materialCatalog);
+      else if ((user.permissions ?? []).includes('report:export')) nav(ROUTES.reports);
+      else if ((user.permissions ?? []).includes('outbound:view')) nav(ROUTES.outbound);
       else nav(ROUTES.dashboard);
     } catch (e: unknown) {
       if (isNetworkError(e)) {

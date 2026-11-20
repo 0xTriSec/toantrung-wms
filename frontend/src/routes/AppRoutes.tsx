@@ -12,7 +12,7 @@ import ChangePasswordPage from '../features/auth/ChangePasswordPage';
 import ForgotPasswordPage from '../features/auth/ForgotPasswordPage';
 import LoginPage from '../features/auth/LoginPage';
 import { useAuth } from '../features/auth/AuthContext';
-import { RequireAuth, RequirePermission } from '../features/auth/guards';
+import { RequireAuth, RequireAnyPermissions, RequirePermission, DASHBOARD_PERMISSIONS } from '../features/auth/guards';
 
 // Dashboard - giữ nguyên từ develop
 import DashboardPage from '../features/dashboard/DashboardPage';
@@ -74,6 +74,10 @@ function OutboundRoute() {
  */
 export function resolveHomeRoute(permissions: string[], mustChangePassword: boolean): string {
   if (mustChangePassword) return ROUTES.changePassword;
+  // GĐ2 vá rò rỉ NCC: NCC chỉ có supplier-order:view-own -> về cổng NCC, không vào /dashboard.
+  if (permissions.includes('supplier-order:view-own') && !DASHBOARD_PERMISSIONS.some((c) => permissions.includes(c))) {
+    return ROUTES.supplierOrders;
+  }
   if (permissions.includes('journal:view')) return ROUTES.inventoryJournal;
   if (permissions.includes('stock:view')) return ROUTES.inventory;
   if (permissions.includes('stocktake:manage')) return ROUTES.stocktake;
@@ -131,7 +135,7 @@ export function AppRoutes() {
           <Route path={`${ROUTES.inbound}/:id`} element={<RequirePermission code="journal:view"><InboundVoucherDetailPage /></RequirePermission>} />
           <Route path={`${ROUTES.inbound}/:id/edit`} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
         </Route>
-        <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+        <Route path={ROUTES.dashboard} element={<RequireAnyPermissions codes={DASHBOARD_PERMISSIONS}><DashboardPage /></RequireAnyPermissions>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
