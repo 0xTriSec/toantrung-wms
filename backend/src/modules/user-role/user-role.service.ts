@@ -423,10 +423,13 @@ export class UserRoleService {
       }
       const wantRoleChange = !!dto.roleCode && dto.roleCode !== a.role.code;
       if (wantRoleChange) {
+        // Giữ nguyên contract API cũ: tự đổi vai trò chính mình luôn trả
+        // CANNOT_CHANGE_OWN_ROLE (kể cả với root). Vẫn 403 và vẫn chặn,
+        // chỉ ưu tiên mã lỗi cũ để không vỡ E2E/CI hiện tại.
         throw new ForbiddenException({
           statusCode: 403,
-          code: 'PROTECTED_ADMIN',
-          message: 'Tài khoản ketoantonghop01 là quản trị gốc, bị khóa đổi vai trò để chống leo thang đặc quyền',
+          code: 'CANNOT_CHANGE_OWN_ROLE',
+          message: 'Không được tự đổi vai trò chính mình',
         });
       }
       if (dto.partnerId !== undefined && dto.partnerId !== a.partnerId) {
