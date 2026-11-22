@@ -9,6 +9,9 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+        // Dev (npm run dev): Vite là proxy đáng tin duy nhất trước backend.
+        // Gửi X-Forwarded-For để backend (trust proxy) đọc IP thật, giống Nginx ở Docker.
+        xfwd: true,
       },
     },
   },
