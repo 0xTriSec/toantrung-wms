@@ -32,6 +32,12 @@ export class UserRoleController {
     return this.service.listResetRequests(status);
   }
 
+  @Get('login-history')
+  @ApiOperation({ summary: 'Lịch sử đăng nhập (chỉ Kế toán tổng hợp, từ bảng auth_events)' })
+  listLoginHistory(@Query() q: any) {
+    return this.service.listLoginHistory(q ?? {});
+  }
+
   @Post('password-reset-requests/:id/approve')
   @ApiOperation({ summary: 'Duyệt yêu cầu, sinh mật khẩu tạm (hiển thị một lần)' })
   // 2.3: Phản hồi chứa mật khẩu tạm đặt Cache-Control: no-store.

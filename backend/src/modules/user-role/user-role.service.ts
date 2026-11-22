@@ -4,9 +4,85 @@ import { IsString, MinLength, MaxLength, Matches, IsOptional, IsIn } from 'class
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../common/prisma.service';
+import { describeIp } from '../../common/ip.util';
 import { hashPassword, verifyPassword } from '../../common/password.util';
 
 export const ROLE_CODES = ['WAREHOUSE_ACCOUNTANT', 'GENERAL_ACCOUNTANT', 'DIRECTOR', 'SALES', 'SUPPLIER'] as const;
+
+/**
+ * Tài khoản quản trị gốc (root) — chống leo thang đặc quyền qua admin khác.
+ * - Không ai (kể cả GENERAL_ACCOUNTANT khác) được đổi vai trò / sửa / khóa / ngừng sử dụng.
+ * - Chỉ chính tài khoản này được sửa họ tên của mình; mọi thay đổi role/status đều bị chặn 403.
+ * - approveReset cũng bị chặn để không chiếm quyền bằng mật khẩu tạm.
+ * - unlock/enable vẫn cho phép để có đường phục hồi nếu lỡ bị khóa trước khi có fix.
+ */
+export const PROTECTED_ADMIN_USERNAMES = ['ketoantonghop01'] as const;
+
+export function isProtectedAdminUsername(username?: string | null): boolean {
+  return (username ?? '').trim().toLowerCase() === PROTECTED_ADMIN_USERNAMES[0];
+}
+
+/** Kết quả phân tích User-Agent thuần (không thêm dependency mới). */
+export function parseUserAgent(raw?: string | null): {
+  browser: string | null;
+  browserVersion: string | null;
+  os: string | null;
+} {
+  if (!raw || typeof raw !== 'string' || !raw.trim()) {
+    return { browser: null, browserVersion: null, os: null };
+  }
+  const ua = raw.trim().slice(0, 500);
+
+  // OS: thứ tự quan trọng (Android chứa Linux, iOS chứa Mac).
+  let os: string | null = null;
+  const windows = ua.match(/Windows NT ([\d.]+)/i);
+  if (/Android/i.test(ua)) {
+    const v = ua.match(/Android\s+([\d.]+)/i)?.[1];
+    os = v ? `Android ${v}` : 'Android';
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    const v = ua.match(/OS\s+([\d_]+)/)?.[1]?.replace(/_/g, '.');
+    os = v ? `iOS ${v}` : 'iOS';
+  } else if (/Mac OS X/i.test(ua)) {
+    const v = ua.match(/Mac OS X\s+([\d_]+)/)?.[1]?.replace(/_/g, '.');
+    os = v ? `macOS ${v}` : 'macOS';
+  } else if (windows) {
+    const map: Record<string, string> = {
+      '10.0': 'Windows 10/11',
+      '6.3': 'Windows 8.1',
+      '6.2': 'Windows 8',
+      '6.1': 'Windows 7',
+    };
+    os = map[windows[1]] ?? `Windows NT ${windows[1]}`;
+  } else if (/Linux/i.test(ua)) {
+    os = 'Linux';
+  }
+
+  // Browser: Edge chứa Chrome/Safari nên kiểm tra trước.
+  let browser: string | null = null;
+  let browserVersion: string | null = null;
+  const edge = ua.match(/Edg(?:e|A|iOS)?\/([\d.]+)/i);
+  const chrome = ua.match(/(?:Chrome|CriOS)\/([\d.]+)/i);
+  const firefox = ua.match(/(?:Firefox|FxiOS)\/([\d.]+)/i);
+  const safariVer = ua.match(/Version\/([\d.]+).*Safari\//i);
+  if (edge) {
+    browser = 'Edge';
+    browserVersion = edge[1].split('.')[0];
+  } else if (firefox) {
+    browser = 'Firefox';
+    browserVersion = firefox[1].split('.')[0];
+  } else if (chrome) {
+    browser = 'Chrome';
+    browserVersion = chrome[1].split('.')[0];
+  } else if (safariVer) {
+    browser = 'Safari';
+    browserVersion = safariVer[1].split('.')[0];
+  } else if (/Safari\//i.test(ua)) {
+    browser = 'Safari';
+  } else if (/MSIE|Trident\//i.test(ua)) {
+    browser = 'IE';
+  }
+  return { browser, browserVersion, os };
+}
 
 export class CreateAccountDto {
   @ApiProperty({ example: 'ncc-abc01' })
@@ -211,6 +287,91 @@ export class UserRoleService {
     return { id: a.id, username: a.username, fullName: a.fullName, role: a.role.code, partnerId: a.partnerId, status: a.status, mustChangePassword: a.mustChangePassword };
   }
 
+  /**
+   * Lịch sử đăng nhập (GĐ Lịch sử đăng nhập).
+   * - Nguồn: bảng auth_events sẵn có (type LOGIN_SUCCESS / LOGIN_FAILED).
+   * - Không ghi mật khẩu/JWT/refresh token: auth_events chỉ có ip/userAgent/username.
+   * - IP lấy từ req.ip ở tầng controller (Express đã cấu hình trust proxy đúng
+   *   số tầng ở main.ts nên không tin mù quáng X-Forwarded-For do client gửi).
+   * - Chỉ Kế toán tổng hợp được gọi: route phủ bởi @RequirePermissions('user:manage').
+   */
+  async listLoginHistory(query: {
+    q?: string;
+    status?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const page = Math.max(1, Number(query.page ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Number(query.pageSize ?? 20)));
+    const status = String(query.status ?? '').trim().toUpperCase();
+    if (status && status !== 'SUCCESS' && status !== 'FAILED') {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Trạng thái lọc không hợp lệ (SUCCESS | FAILED)',
+      });
+    }
+    const where: any = {
+      type: status === 'SUCCESS' ? 'LOGIN_SUCCESS' : status === 'FAILED' ? 'LOGIN_FAILED' : { in: ['LOGIN_SUCCESS', 'LOGIN_FAILED'] },
+    };
+    const keyword = String(query.q ?? '').trim().toLowerCase();
+    if (keyword) {
+      where.OR = [
+        { usernameAttempted: { contains: keyword } },
+        { account: { username: { contains: keyword } } },
+        { account: { fullName: { contains: keyword, mode: 'insensitive' } } },
+      ];
+    }
+    const fromTime = query.from ? new Date(String(query.from)) : null;
+    const toTime = query.to ? new Date(String(query.to)) : null;
+    if ((query.from && (!fromTime || Number.isNaN(fromTime.getTime()))) || (query.to && (!toTime || Number.isNaN(toTime.getTime())))) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Khoảng thời gian lọc không hợp lệ',
+      });
+    }
+    if (fromTime || toTime) {
+      where.createdAt = {
+        ...(fromTime ? { gte: fromTime } : {}),
+        ...(toTime ? { lte: toTime } : {}),
+      };
+    }
+    const [total, rows] = await Promise.all([
+      this.prisma.authEvent.count({ where }),
+      this.prisma.authEvent.findMany({
+        where,
+        include: { account: { select: { username: true, fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((r: any) => {
+        const parsed = parseUserAgent(r.userAgent);
+        const username = r.usernameAttempted ?? r.account?.username ?? null;
+        return {
+          id: r.id,
+          username,
+          fullName: r.account?.fullName ?? null,
+          createdAt: r.createdAt,
+          ...describeIp(r.ip),
+          browser: parsed.browser,
+          browserVersion: parsed.browserVersion,
+          os: parsed.os,
+          status: r.type === 'LOGIN_SUCCESS' ? 'SUCCESS' : 'FAILED',
+          failReason: r.type === 'LOGIN_SUCCESS' ? null : (r.detail as any)?.reason ?? null,
+        };
+      }),
+    };
+  }
+
   private checkPartnerRule(roleCode: string, partnerId?: string | null) {
     if (roleCode === 'SUPPLIER' && !partnerId) {
       throw new BadRequestException({ statusCode: 400, code: 'VALIDATION_ERROR', message: 'Vai trò Nhà cung cấp bắt buộc có partnerId' });
@@ -250,6 +411,32 @@ export class UserRoleService {
   async updateUser(id: string, dto: UpdateAccountDto, actorId?: string) {
     const a = await this.prisma.account.findUnique({ where: { id }, include: { role: true } });
     if (!a) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'Không tìm thấy tài khoản' });
+    // Bảo vệ root: chỉ chính ketoantonghop01 được chạm vào tài khoản này (kể cả sửa họ tên).
+    // Mọi admin khác (kể cả ketoantonghop02) gọi vào đều 403 PROTECTED_ADMIN — chống leo thang.
+    if (isProtectedAdminUsername(a.username)) {
+      if (!actorId || id !== actorId) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'PROTECTED_ADMIN',
+          message: 'Tài khoản ketoantonghop01 là quản trị gốc, chỉ chính tài khoản này được tự đổi tên. Người khác không được sửa',
+        });
+      }
+      const wantRoleChange = !!dto.roleCode && dto.roleCode !== a.role.code;
+      if (wantRoleChange) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'PROTECTED_ADMIN',
+          message: 'Tài khoản ketoantonghop01 là quản trị gốc, bị khóa đổi vai trò để chống leo thang đặc quyền',
+        });
+      }
+      if (dto.partnerId !== undefined && dto.partnerId !== a.partnerId) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: 'PROTECTED_ADMIN',
+          message: 'Tài khoản ketoantonghop01 là quản trị gốc, không được đổi partnerId',
+        });
+      }
+    }
     const nextRole = dto.roleCode ?? a.role.code;
     const nextPartner = dto.partnerId !== undefined ? dto.partnerId : a.partnerId;
     const roleChanged = !!dto.roleCode && dto.roleCode !== a.role.code;
@@ -337,6 +524,14 @@ export class UserRoleService {
     }
     const a = await this.prisma.account.findUnique({ where: { id }, include: { role: true } });
     if (!a) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'Không tìm thấy tài khoản' });
+    // Bảo vệ root: không ai được khóa ketoantonghop01.
+    if (isProtectedAdminUsername(a.username)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'PROTECTED_ADMIN',
+        message: 'Tài khoản ketoantonghop01 là quản trị gốc, không thể khóa để chống leo thang đặc quyền',
+      });
+    }
     if (a.status !== 'ACTIVE') {
       throw new ConflictException({
         statusCode: 409,
@@ -374,6 +569,14 @@ export class UserRoleService {
     }
     const a = await this.prisma.account.findUnique({ where: { id }, include: { role: true } });
     if (!a) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'Không tìm thấy tài khoản' });
+    // Bảo vệ root: không ai được ngừng sử dụng ketoantonghop01.
+    if (isProtectedAdminUsername(a.username)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'PROTECTED_ADMIN',
+        message: 'Tài khoản ketoantonghop01 là quản trị gốc, không thể ngừng sử dụng để chống leo thang đặc quyền',
+      });
+    }
     if (a.status !== 'ACTIVE' && a.status !== 'LOCKED') {
       throw new ConflictException({
         statusCode: 409,
@@ -438,6 +641,14 @@ export class UserRoleService {
     const r = await this.prisma.passwordResetRequest.findUnique({ where: { id }, include: { account: true } });
     if (!r) throw new NotFoundException({ statusCode: 404, code: 'NOT_FOUND', message: 'Không tìm thấy yêu cầu' });
     if (r.status !== 'PENDING') throw new ConflictException({ statusCode: 409, code: 'REQUEST_ALREADY_DECIDED', message: 'Yêu cầu đã được xử lý' });
+    // Bảo vệ root: không duyệt cấp lại mật khẩu cho ketoantonghop01 qua admin khác.
+    if (isProtectedAdminUsername(r.account?.username)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'PROTECTED_ADMIN',
+        message: 'Tài khoản ketoantonghop01 là quản trị gốc, không thể cấp lại mật khẩu qua người khác',
+      });
+    }
     const tmp = tempPassword();
     // 2.3: Mật khẩu tạm có hạn dùng (mặc định 24h, đọc từ TEMP_PASSWORD_TTL_HOURS).
     // Chỉ lưu bản băm, không log mật khẩu tạm (record chỉ lưu requestId).
