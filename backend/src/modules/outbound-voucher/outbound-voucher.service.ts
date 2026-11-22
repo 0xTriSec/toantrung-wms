@@ -86,19 +86,24 @@ export class OutboundVoucherService {
               })),
             },
           },
-          include: { details: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
         });
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.id,
-            action: 'OUTBOUND_CREATE',
-            entity: 'outbound-voucher',
-            entityId: document.id,
-            detail: JSON.parse(
-              JSON.stringify({ before: null, after: this.response(document) }),
-            ) as never,
-          },
-        });
+        // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ tạo phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_CREATE',
+              entity: 'outbound-voucher',
+              entityId: document.id,
+              detail: JSON.parse(
+                JSON.stringify({ before: null, after: this.response(document) }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua — phiếu vẫn được tạo
+        }
         return this.response(document);
       }),
     );
@@ -150,7 +155,7 @@ export class OutboundVoucherService {
         );
         const current = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
         });
         if (!current) missing('OUTBOUND_NOT_FOUND');
         if (current.status !== 'DRAFT' || current.version !== dto.version)
@@ -195,23 +200,28 @@ export class OutboundVoucherService {
         const afterUpdate = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
-            include: { details: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
           }),
         );
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.id,
-            action: 'OUTBOUND_UPDATE',
-            entity: 'outbound-voucher',
-            entityId: id,
-            detail: JSON.parse(
-              JSON.stringify({
-                before: this.response(current as never),
-                after: afterUpdate,
-              }),
-            ) as never,
-          },
-        });
+        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ sửa phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_UPDATE',
+              entity: 'outbound-voucher',
+              entityId: id,
+              detail: JSON.parse(
+                JSON.stringify({
+                  before: this.response(current as never),
+                  after: afterUpdate,
+                }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua
+        }
         return afterUpdate;
       }),
     );
@@ -237,7 +247,7 @@ export class OutboundVoucherService {
         );
         const current = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
         });
         if (!current) missing('OUTBOUND_NOT_FOUND');
         if (!['DRAFT', 'APPROVED'].includes(current.status))
@@ -274,24 +284,29 @@ export class OutboundVoucherService {
         const afterCancel = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
-            include: { details: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
           }),
         );
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.id,
-            action: 'OUTBOUND_CANCEL',
-            entity: 'outbound-voucher',
-            entityId: id,
-            detail: JSON.parse(
-              JSON.stringify({
-                before: this.response(current as never),
-                after: afterCancel,
-                cancelReason: reason,
-              }),
-            ) as never,
-          },
-        });
+        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ hủy phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_CANCEL',
+              entity: 'outbound-voucher',
+              entityId: id,
+              detail: JSON.parse(
+                JSON.stringify({
+                  before: this.response(current as never),
+                  after: afterCancel,
+                  cancelReason: reason,
+                }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua
+        }
         return afterCancel;
       }),
     );
@@ -367,7 +382,7 @@ export class OutboundVoucherService {
         );
         const document = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
         });
         if (!document) missing('OUTBOUND_NOT_FOUND');
         if (document.status === 'CONFIRMED') return this.response(document);
@@ -421,23 +436,28 @@ export class OutboundVoucherService {
           await tx.goodsIssueNote.update({
             where: { id },
             data: { status: 'CONFIRMED', version: { increment: 1 } },
-            include: { details: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
           }),
         );
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.id,
-            action: 'OUTBOUND_CONFIRM',
-            entity: 'outbound-voucher',
-            entityId: id,
-            detail: JSON.parse(
-              JSON.stringify({
-                before: this.response(document as never),
-                after: afterConfirm,
-              }),
-            ) as never,
-          },
-        });
+        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ xác nhận phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_CONFIRM',
+              entity: 'outbound-voucher',
+              entityId: id,
+              detail: JSON.parse(
+                JSON.stringify({
+                  before: this.response(document as never),
+                  after: afterConfirm,
+                }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua
+        }
         return afterConfirm;
       }),
     );
@@ -480,7 +500,7 @@ export class OutboundVoucherService {
         );
         const doc = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
         });
         if (!doc) missing('OUTBOUND_NOT_FOUND');
         // FULL QUYỀN KTT/GĐ (quyết định vận hành 2026-11-18 theo yêu cầu):
@@ -515,23 +535,28 @@ export class OutboundVoucherService {
               approvalDigest: digest,
               version: { increment: 1 },
             },
-            include: { details: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
           }),
         );
-        await tx.auditLog.create({
-          data: {
-            actorId: actor.id,
-            action: 'OUTBOUND_APPROVE',
-            entity: 'outbound-voucher',
-            entityId: id,
-            detail: JSON.parse(
-              JSON.stringify({
-                before: this.response(doc as never),
-                after: afterApprove,
-              }),
-            ) as never,
-          },
-        });
+        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ duyệt phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_APPROVE',
+              entity: 'outbound-voucher',
+              entityId: id,
+              detail: JSON.parse(
+                JSON.stringify({
+                  before: this.response(doc as never),
+                  after: afterApprove,
+                }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua
+        }
         return afterApprove;
       }),
     );

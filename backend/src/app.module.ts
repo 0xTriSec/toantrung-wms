@@ -34,6 +34,10 @@ import { OutboundCatalogAdapter } from './modules/outbound-voucher/prisma-catalo
 import { OutboundApprovalPolicy } from './modules/outbound-voucher/outbound-approval.policy';
 import { StocktakeModule } from './modules/stocktake/stocktake.module';
 import { StocktakeCatalogAdapter } from './modules/stocktake/prisma-catalog.adapter';
+import { SecurityAlertModule } from './modules/security-alert/security-alert.module';
+import { AiReportModule } from './modules/ai-report/ai-report.module';
+import { RecoveryModule } from './modules/recovery/recovery.module';
+import { CostingModule } from './modules/costing/costing.module';
 
 const inventoryQueryModule = InventoryJournalModule.registerAsync({
   imports: [PrismaModule],
@@ -98,6 +102,10 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
       inject: [StocktakeCatalogAdapter],
       useFactory: (catalog: StocktakeCatalogAdapter) => ({ catalog }),
     }),
+    SecurityAlertModule,
+    AiReportModule,
+    RecoveryModule,
+    CostingModule,
   ],
   providers: [
     JwtStrategy,

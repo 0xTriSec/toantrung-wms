@@ -481,18 +481,23 @@ export class PrismaInboundRepositoryAdapter {
       after: InboundVoucherResponseDto;
     },
   ): Promise<void> {
-    const client = this.client(tx);
-    const detail = JSON.parse(
-      JSON.stringify({ before: event.before, after: event.after }),
-    ) as Prisma.InputJsonValue;
-    await client.auditLog.create({
-      data: {
-        actorId: event.actor.userId,
-        action: `INBOUND_${event.action}`,
-        entity: 'inbound-voucher',
-        entityId: event.after.id,
-        detail,
-      },
-    });
+    // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ phiếu nhập.
+    try {
+      const client = this.client(tx);
+      const detail = JSON.parse(
+        JSON.stringify({ before: event.before, after: event.after }),
+      ) as Prisma.InputJsonValue;
+      await client.auditLog.create({
+        data: {
+          actorId: event.actor.userId,
+          action: `INBOUND_${event.action}`,
+          entity: 'inbound-voucher',
+          entityId: event.after.id,
+          detail,
+        },
+      });
+    } catch {
+      return;
+    }
   }
 }
