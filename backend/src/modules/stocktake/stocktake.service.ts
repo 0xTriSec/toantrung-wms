@@ -3,6 +3,7 @@ import {
   Injectable,
   Optional,
   ServiceUnavailableException,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -21,15 +22,23 @@ import {
   quantity,
   validated,
   write,
+  denied,
 } from '../../common/validation';
-import { CreateStocktakeDto, RecordStocktakeCountsDto } from './stocktake.dto';
+import {
+  CreateStocktakeDto,
+  RecordStocktakeCountsDto,
+  CancelStocktakeDto,
+} from './stocktake.dto';
 import { STOCKTAKE_ADAPTERS, type StocktakeAdapters } from './stocktake.ports';
 
 type Document = StockTakeNote & {
   warehouse?: { warehouseCode: string; warehouseName: string } | null;
+  stockTaker?: { fullName: string; username: string } | null;
+  approvedBy?: { fullName: string; username: string } | null;
   details: (StockTakeDetail & {
     material?: { name: string; unit: string } | null;
     batch?: { batchCode: string | null } | null;
+    countedBy?: { fullName: string; username: string } | null;
   })[];
 };
 
@@ -38,9 +47,12 @@ const detailInclude = {
     include: {
       material: { select: { name: true, unit: true } },
       batch: { select: { batchCode: true } },
+      countedBy: { select: { fullName: true, username: true } },
     },
   },
   warehouse: { select: { warehouseCode: true, warehouseName: true } },
+  stockTaker: { select: { fullName: true, username: true } },
+  approvedBy: { select: { fullName: true, username: true } },
 } as const;
 
 @Injectable()
@@ -123,7 +135,12 @@ export class StocktakeService {
             },
             include: detailInclude,
           });
-          return this.response(document as unknown as Document);
+          const created = document as unknown as Document;
+          await this.writeAudit(tx, actor, 'STOCKTAKE_CREATE', created.id, null, created, null, {
+            warehouseId,
+            lineCount: details.length,
+          });
+          return this.response(created);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
       ),
@@ -132,11 +149,20 @@ export class StocktakeService {
 
   async list(actor: AuthUser, input: StocktakeQueryDto) {
     authorize(actor, 'stocktake:manage');
-    const { page, pageSize } = validated(StocktakeQueryDto, input);
+    const { page, pageSize, includeCancelled } = validated(
+      StocktakeQueryDto,
+      input,
+    );
+    const cancelledFilter = includeCancelled
+      ? {}
+      : { status: { not: 'CANCELLED' } };
     return this.prisma.$transaction(
       async (tx) => {
-        const total = await tx.stockTakeNote.count();
+        const total = await tx.stockTakeNote.count({
+          where: cancelledFilter,
+        });
         const documents = await tx.stockTakeNote.findMany({
+          where: cancelledFilter,
           include: detailInclude,
           orderBy: [{ stockTakeDate: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
@@ -223,7 +249,11 @@ export class StocktakeService {
           include: detailInclude,
         });
         if (!after) missing('STOCKTAKE_NOT_FOUND');
-        return this.response(after as unknown as Document);
+        const finished = after as unknown as Document;
+        await this.writeAudit(tx, actor, 'STOCKTAKE_COUNT', id, doc, finished, null, {
+          lineCount: dto.lines.length,
+        });
+        return this.response(finished);
       }),
     );
   }
@@ -260,13 +290,13 @@ export class StocktakeService {
           )
         )
           fail('DISCREPANCY_REASON_REQUIRED', 'Cần lý do cho từng chênh lệch');
-        return this.response(
-          (await tx.stockTakeNote.update({
-            where: { id },
-            data: { status: 'PENDING_APPROVAL' },
-            include: detailInclude,
-          })) as unknown as Document,
-        );
+        const updated = (await tx.stockTakeNote.update({
+          where: { id },
+          data: { status: 'PENDING_APPROVAL' },
+          include: detailInclude,
+        })) as unknown as Document;
+        await this.writeAudit(tx, actor, 'STOCKTAKE_SUBMIT', id, current, updated, null);
+        return this.response(updated);
       }),
     );
   }
@@ -286,19 +316,110 @@ export class StocktakeService {
         const current = doc as unknown as Document;
         if (current.status !== 'PENDING_APPROVAL')
           fail('STOCKTAKE_NOT_PENDING', 'Đợt kiểm kê chưa gửi duyệt');
-        return this.response(
-          (await tx.stockTakeNote.update({
-            where: { id },
-            data: {
-              status: 'APPROVED',
-              approvedById: actor.id,
-              approvedAt: new Date(),
-            },
-            include: detailInclude,
-          })) as unknown as Document,
-        );
+        const updated = (await tx.stockTakeNote.update({
+          where: { id },
+          data: {
+            status: 'APPROVED',
+            approvedById: actor.id,
+            approvedAt: new Date(),
+          },
+          include: detailInclude,
+        })) as unknown as Document;
+        await this.writeAudit(tx, actor, 'STOCKTAKE_APPROVE', id, current, updated, null);
+        return this.response(updated);
       }),
     );
+  }
+
+  /**
+   * G4: xóa mềm đợt kiểm kê (additive, không đổi schema).
+   * - IN_PROGRESS: cần stocktake:manage.
+   * - PENDING_APPROVAL: cần stocktake:approve.
+   * - APPROVED: từ chối 409. CANCELLED: idempotent, không ghi audit trùng.
+   * - Không bao giờ chạm inventories / inventory_transactions.
+   */
+  async cancel(actor: AuthUser, id: string, input: CancelStocktakeDto) {
+    const dto = validated(CancelStocktakeDto, input);
+    const reason = String(dto.reason ?? '').trim();
+    if (reason.length < 5)
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'INVALID_INPUT',
+        message: 'Lý do xóa đợt phải có ít nhất 5 ký tự',
+      });
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM stock_take_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const doc = await tx.stockTakeNote.findUnique({
+          where: { id },
+          include: detailInclude,
+        });
+        if (!doc) missing('STOCKTAKE_NOT_FOUND');
+        const current = doc as unknown as Document;
+        if (current.status === 'CANCELLED')
+          return this.response(current);
+        if (current.status === 'APPROVED')
+          fail(
+            'STOCKTAKE_ALREADY_APPROVED',
+            'Đợt đã duyệt, không thể xóa. Hãy lập đợt kiểm kê mới để điều chỉnh',
+          );
+        if (current.status === 'PENDING_APPROVAL') {
+          if (!actor.permissions?.includes('stocktake:approve')) denied();
+        } else if (current.status === 'IN_PROGRESS') {
+          authorize(actor, 'stocktake:manage');
+        } else {
+          fail(
+            'STOCKTAKE_NOT_EDITABLE',
+            'Đợt kiểm kê không còn ở trạng thái được xóa',
+          );
+        }
+        const updated = (await tx.stockTakeNote.update({
+          where: { id },
+          data: { status: 'CANCELLED' },
+          include: detailInclude,
+        })) as unknown as Document;
+        await this.writeAudit(tx, actor, 'STOCKTAKE_CANCEL', id, current, updated, reason);
+        return this.response(updated);
+      }),
+    );
+  }
+
+  /** Ghi AuditLog kiểm kê, chịu lỗi thiếu bảng trong unit-test cũ (optional). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async writeAudit(
+    tx: any,
+    actor: AuthUser,
+    action: string,
+    id: string,
+    before: Document | null,
+    after: Document,
+    reason: string | null,
+    extra?: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const create = tx.auditLog?.create?.bind(tx.auditLog);
+      if (!create) return;
+      await create({
+        data: {
+          actorId: actor.id,
+          action,
+          entity: 'stocktake',
+          entityId: id,
+          detail: JSON.parse(
+            JSON.stringify({
+              before: before ? this.response(before) : null,
+              after: this.response(after),
+              ...(reason ? { cancelReason: reason } : {}),
+              ...(extra ?? {}),
+            }),
+          ) as never,
+        },
+      });
+    } catch {
+      return;
+    }
   }
 
   private response(document: Document) {
@@ -311,8 +432,11 @@ export class StocktakeService {
       stockTakePeriod: document.stockTakePeriod,
       stockTakeDate: document.stockTakeDate,
       stockTakerId: document.stockTakerId,
+      stockTakerName: document.stockTaker?.fullName ?? document.stockTaker?.username ?? null,
+      stockTakerUsername: document.stockTaker?.username ?? null,
       status: document.status,
       approvedById: document.approvedById, approvedAt: document.approvedAt,
+      approvedByName: document.approvedBy?.fullName ?? document.approvedBy?.username ?? null,
       note: document.note,
       lines: document.details.map((line) => ({
         id: line.id,
@@ -330,6 +454,7 @@ export class StocktakeService {
         discrepancyReason: line.discrepancyReason,
         countedById: line.countedById ?? null,
         countedAt: line.countedAt ?? null,
+        countedByName: (line as unknown as { countedBy?: { fullName: string; username: string } | null }).countedBy?.fullName ?? (line as unknown as { countedBy?: { username: string } | null }).countedBy?.username ?? null,
       })),
     };
   }

@@ -45,12 +45,12 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `stock:view` | Xem tồn kho, giá trị tồn, thẻ kho | Có | Có | Có | | | UC04 |
 | `stocktake:manage` | Nhập thực kiểm, truy dòng lệch, xác nhận chênh lệch, gửi yêu cầu | Có | Có | Có | | | UC06, câu 10, 11 |
 | `stocktake:approve` | Duyệt yêu cầu giải quyết chênh lệch | | Có | Có | | | Câu 11 |
-| `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi | Có | Có | | | | UC07, câu 15 |
+| `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi — GĐ hiện tại: API chỉ-đọc `GET /recovery/returns`, `GET /recovery/returns/summary`, `GET /recovery/returns/:id` trên bảng `material_returns` sẵn có (không tạo/sửa/xóa, không ghi tồn); gợi ý tái sử dụng ở `GET /ai-report/reuse-suggestions` | Có | Có | | | | UC07, câu 15 |
 | `ccdc:manage` | Quản lý công cụ dụng cụ, cấp phát đồng phục | Có | Có | | | | UC08, câu 15 |
-| `costing:adjust` | Điều chỉnh giá cuối tháng (chờ xác nhận, câu 14, 29) | | Có | | | | UC10 |
+| `costing:adjust` | Điều chỉnh giá cuối tháng — GĐ hiện tại: API chỉ-đọc `GET /costing/overview`, `GET /costing/preview` (preview only, không ghi sổ, chờ BA chốt câu 14, 29 + Fast) | | Có | | | | UC10 |
 | `supplier-order:view-own` | Xem đơn nhập của chính mình | | | | | Có | UC11 |
 | `report:export` | Xuất báo cáo ra Excel | Có | Có | Có | | | UC12, câu 19 |
-| `user:manage` | Quản lý tài khoản: tạo, sửa, đổi vai trò, khóa, mở khóa, ngừng sử dụng, kích hoạt lại, duyệt yêu cầu quên mật khẩu | | Có | | | | UC13, câu 20 |
+| `user:manage` | Quản lý tài khoản: tạo, sửa, đổi vai trò, khóa, mở khóa, ngừng sử dụng, kích hoạt lại, duyệt yêu cầu quên mật khẩu, xem lịch sử đăng nhập, xem và đánh dấu đã đọc cảnh báo an ninh đăng nhập thất bại theo IP (`GET/PATCH /security-alerts`, chỉ Kế toán tổng hợp) | | Có | | | | UC13, câu 20 |
 | `ai:use` | Hỏi đáp và gợi ý bằng AI | Có | Có | Có | | | UC14 |
 
 Tổng cộng 21 quyền. Kế toán tổng hợp có toàn bộ quyền của Kế toán kho (Chương 5), triển khai bằng cách gán đủ danh sách quyền trong seed, không làm cơ chế thừa kế vai trò.
@@ -104,3 +104,25 @@ Rủi ro kiểm soát nội bộ: Kế toán tổng hợp vừa tạo được p
 | 7 | Xóa người dùng là xóa hẳn hay ngừng sử dụng. Ma trận giả định ngừng sử dụng | 36 |
 
 Chương 5 (sơ đồ hoạt động Đăng nhập) cần BA chỉnh lại để khớp: bỏ quyền xuất dữ liệu sang Asia của Kế toán kho, thêm vai trò Bộ phận kinh doanh, và giữ quyền duyệt lệnh xuất cho cả Kế toán tổng hợp và Giám đốc theo mô hình song duyệt.
+
+## 6. Đối chiếu mã UC — repo vs outline của tester (2026-11-22)
+
+Trong repo, mã UC chuẩn duy nhất là ở `authorization-matrix.md` §3 (UC01→UC14, không có UC15).
+Outline của nhóm tester đang dùng một bảng UC khác (đánh số theo luồng nghiệp vụ),
+nên cùng con số nhưng khác tên — **không phải thiếu code**, chỉ lệch cách đánh số:
+
+| Mã UC bên tester | Tên tester gọi | Tương ứng trong repo | Trạng thái code để test |
+|---|---|---|---|
+| UC07 (tester) | Xem báo cáo cấp phát | UC03 (`outbound:view`) + UC12 (`report:export`) + UC04 (`stock:view`): màn `/outbound` (Danh sách phiếu xuất) + `/reports` (Báo cáo nhập – xuất – tồn, lọc theo công trình/đối tượng ở `/inventory/journal?q=` + `projectCode`) | Đã có, viết test case được ngay |
+| UC10 (tester) | Tester báo "không giống" — cần gửi định nghĩa | Trong repo UC10 = `costing:adjust` (điều chỉnh giá cuối tháng, `GET /costing/overview|preview`) | Chờ tester gửi tên UC10 bên họ để map |
+| UC11 (tester) | Tester báo "không giống" — cần gửi định nghĩa | Trong repo UC11 = `supplier-order:view-own` (NCC xem đơn mình, `GET /supplier-orders`, `/supplier-portal/orders`) | Chờ tester gửi tên UC11 bên họ để map |
+| UC14 (tester) | Gợi ý nhập kho | Một nửa của UC14 (`ai:use`) trong repo — tab 2 `/ai-report`: `GET /ai-report/restock-suggestions` (+ `POST /ai/reports/low-stock`) | Đã có, test được |
+| UC15 (tester) | Gợi ý xuất kho | Nửa còn lại của UC14 (`ai:use`) trong repo — tab 3 `/ai-report`: `GET /ai-report/reuse-suggestions` (+ `POST /ai/reports/reusable`) | Đã có, test được (repo gộp cả 2 gợi ý vào 1 UC14, tester tách thành 2 UC) |
+
+Kết luận gửi tester: giữ nguyên code; khi viết TC thì ghi cả 2 mã
+(vd "UC14-tester / UC14-repo-tab2", "UC15-tester / UC14-repo-tab3") để không nhầm.
+Nhóm dev cần file/bảng UC mà tester đang dùng để map nốt UC10/UC11.
+
+## 7. Ghi chú UC15 (cho nhóm tester)
+
+Danh mục UC của hệ thống kết thúc ở **UC14** (AI Mela). **Không tồn tại UC15** trong BRD/SRS, `authorization-matrix` và seed quyền — nếu outline test case của tester có UC15 thì đó là dòng thừa, xóa hoặc gộp vào UC14. Không code thêm gì cho UC15.

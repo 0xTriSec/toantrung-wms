@@ -5,8 +5,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-toantrung_wms}
+    # SEC-001: khong publish PostgreSQL ra 0.0.0.0. Backend goi qua network noi bo db:5432.
+    # QA cuc bo can psql tu host thi giu bind loopback; production nen bo han muc ports nay.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 

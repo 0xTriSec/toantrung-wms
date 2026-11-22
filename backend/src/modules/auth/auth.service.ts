@@ -10,6 +10,7 @@ import { randomBytes, createHash } from 'crypto';
 import { PrismaService } from '../../common/prisma.service';
 import { hashPassword, verifyPassword, getDummyHash } from '../../common/password.util';
 import { LoginThrottleService } from '../../common/login-throttle.service';
+import { SecurityAlertService } from '../security-alert/security-alert.service';
 
 function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -26,6 +27,7 @@ export class AuthService {
     private jwt: JwtService,
     private config: ConfigService,
     private loginThrottle?: LoginThrottleService,
+    private securityAlerts?: SecurityAlertService,
   ) {}
 
   private get accessTtl(): number {
@@ -90,7 +92,7 @@ export class AuthService {
     }
   }
 
-  async login(usernameRaw: string, password: string, ip?: string, userAgent?: string) {
+  async login(usernameRaw: string, password: string, ip?: string | null, userAgent?: string) {
     const username = usernameRaw.trim().toLowerCase();
     // 2.1 (sửa bug đếm cả lần thành công): chặn sớm nếu vượt ngưỡng SỐ LẦN SAI.
     // Bộ đếm chỉ tăng khi sai (LOGIN_FAILED) và reset khi thành công, nên văn phòng
@@ -106,7 +108,15 @@ export class AuthService {
     if (!account) {
       // So khớp giả để thời gian phản hồi đồng đều, chống dò tài khoản
       await verifyPassword(await getDummyHash(), password);
-      await this.recordEvent({ type: 'LOGIN_FAILED', usernameAttempted: username, ip, userAgent });
+      await this.recordEvent({
+        type: 'LOGIN_FAILED',
+        usernameAttempted: username,
+        ip,
+        userAgent,
+        detail: { reason: 'INVALID_CREDENTIALS' },
+      });
+      // Cảnh báo brute-force theo IP (không chặn luồng đăng nhập, không đổi API).
+      await this.securityAlerts?.evaluateAfterFailure(ip, username);
       throw new UnauthorizedException({
         statusCode: 401,
         code: 'INVALID_CREDENTIALS',
@@ -122,7 +132,10 @@ export class AuthService {
         usernameAttempted: username,
         ip,
         userAgent,
+        detail: { reason: 'INVALID_CREDENTIALS' },
       });
+      // Cảnh báo brute-force theo IP (không chặn luồng đăng nhập, không đổi API).
+      await this.securityAlerts?.evaluateAfterFailure(ip, username);
       throw new UnauthorizedException({
         statusCode: 401,
         code: 'INVALID_CREDENTIALS',
@@ -132,6 +145,16 @@ export class AuthService {
 
     // Kiểm tra trạng thái SAU khi khớp mật khẩu để không lộ tài khoản bị khóa
     if (account.status !== 'ACTIVE') {
+      await this.recordEvent({
+        type: 'LOGIN_FAILED',
+        accountId: account.id,
+        usernameAttempted: username,
+        ip,
+        userAgent,
+        detail: { reason: account.status === 'LOCKED' ? 'ACCOUNT_LOCKED' : 'ACCOUNT_DISABLED' },
+      });
+      // Cảnh báo brute-force theo IP (không chặn luồng đăng nhập, không đổi API).
+      await this.securityAlerts?.evaluateAfterFailure(ip, username);
       throw new ForbiddenException({
         statusCode: 403,
         code: 'ACCOUNT_LOCKED',
@@ -145,6 +168,16 @@ export class AuthService {
       account.tempPasswordExpiresAt &&
       account.tempPasswordExpiresAt.getTime() < Date.now()
     ) {
+      await this.recordEvent({
+        type: 'LOGIN_FAILED',
+        accountId: account.id,
+        usernameAttempted: username,
+        ip,
+        userAgent,
+        detail: { reason: 'PASSWORD_EXPIRED' },
+      });
+      // Cảnh báo brute-force theo IP (không chặn luồng đăng nhập, không đổi API).
+      await this.securityAlerts?.evaluateAfterFailure(ip, username);
       throw new ForbiddenException({
         statusCode: 403,
         code: 'PASSWORD_EXPIRED',
@@ -193,7 +226,7 @@ export class AuthService {
     return { accessToken, expiresIn: this.accessTtl, user, refreshToken };
   }
 
-  async refresh(refreshTokenRaw: string | undefined, ip?: string, userAgent?: string) {
+  async refresh(refreshTokenRaw: string | undefined, ip?: string | null, userAgent?: string) {
     if (!refreshTokenRaw) {
       throw new UnauthorizedException({
         statusCode: 401,
@@ -288,7 +321,7 @@ export class AuthService {
     return { accessToken, expiresIn: this.accessTtl, refreshToken: newRefresh };
   }
 
-  async logout(refreshTokenRaw: string | undefined, ip?: string, userAgent?: string) {
+  async logout(refreshTokenRaw: string | undefined, ip?: string | null, userAgent?: string) {
     if (!refreshTokenRaw) return;
     const hash = hashRefreshToken(refreshTokenRaw);
     const session = await this.prisma.session.findUnique({ where: { refreshTokenHash: hash } });
@@ -365,7 +398,7 @@ export class AuthService {
     await this.recordEvent({ type: 'PASSWORD_CHANGED', accountId });
   }
 
-  async forgotPassword(usernameRaw: string, ip?: string) {
+  async forgotPassword(usernameRaw: string, ip?: string | null) {
     const username = usernameRaw.trim().toLowerCase();
     const account = await this.prisma.account.findUnique({ where: { username } });
     if (account && account.status === 'ACTIVE') {

@@ -78,6 +78,11 @@ function formatTimestamp(iso: string): string {
 
 function mapRawActionToEntryAction(raw: string): AuditLogEntry["action"] {
   const upper = (raw || "").toUpperCase();
+  if (upper.includes("STOCKTAKE_CREATE")) return "stocktake-create";
+  if (upper.includes("STOCKTAKE_COUNT")) return "stocktake-count";
+  if (upper.includes("STOCKTAKE_SUBMIT")) return "stocktake-submit";
+  if (upper.includes("STOCKTAKE_APPROVE")) return "stocktake-approve";
+  if (upper.includes("STOCKTAKE_CANCEL")) return "stocktake-cancel";
   if (upper.includes("CANCEL")) return "cancel";
   // Duyệt (APPROVE) và xác nhận ghi sổ (CONFIRM) đều là bước xác nhận;
   // gộp về "confirm" để badge hiển thị "Xác nhận" thay vì "Điều chỉnh" gây hiểu nhầm.
@@ -102,6 +107,22 @@ function detailText(detail: unknown, path: string[]): string {
   return "";
 }
 
+/** Bảng ánh xạ trạng thái tiếng Anh sang tiếng Việt nghiệp vụ (G5, dùng chung). */
+export const STOCK_STATUS_VI: Record<string, string> = {
+  DRAFT: "Nháp",
+  PENDING: "Chờ xử lý",
+  CONFIRMED: "Đã xác nhận",
+  APPROVED: "Đã duyệt",
+  CANCELLED: "Đã hủy",
+  IN_PROGRESS: "Đang kiểm",
+  PENDING_APPROVAL: "Chờ duyệt",
+};
+
+function viStatus(raw: string): string {
+  const key = String(raw ?? "").trim().toUpperCase();
+  return STOCK_STATUS_VI[key] ?? String(raw ?? "");
+}
+
 export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
   const detail = (item.detail ?? {}) as Record<string, unknown>;
   const action = mapRawActionToEntryAction(item.action);
@@ -111,12 +132,16 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
       ? "Phiếu nhập"
       : entity === "outbound-voucher"
         ? "Phiếu xuất"
-        : entity || "Chứng từ";
+        : entity === "stocktake"
+          ? "Đợt kiểm kê"
+          : entity || "Chứng từ";
   const receiptNumber =
+    detailText(detail, ["after", "stockTakeNumber"]) ||
     detailText(detail, ["after", "receiptNumber"]) ||
     detailText(detail, ["after", "issueNumber"]) ||
     detailText(detail, ["receiptNumber"]) ||
     detailText(detail, ["issueNumber"]) ||
+    detailText(detail, ["stockTakeNumber"]) ||
     "";
   const reference =
     receiptNumber ||
@@ -128,36 +153,56 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     detailText(detail, ["cancelReason"]) ||
     "";
   const note = detailText(detail, ["after", "note"]) || detailText(detail, ["note"]) || "";
+  // G5: hiển thị giá trị cũ/mới bằng tiếng Việt nghiệp vụ.
   const oldValue = beforeStatus
-    ? `Trạng thái: ${beforeStatus}`
+    ? `Trạng thái: ${viStatus(beforeStatus)}`
     : detailText(detail, ["before", "note"])
       ? `Ghi chú: ${detailText(detail, ["before", "note"])}`
       : "—";
   const newValue = afterStatus
-    ? `Trạng thái: ${afterStatus}`
+    ? `Trạng thái: ${viStatus(afterStatus)}`
     : cancelReason || note || "—";
+  const upperRaw = String(item.action || "").toUpperCase();
   const reason =
     cancelReason ||
     note ||
-    (action === "cancel"
-      ? entity === "outbound-voucher"
-        ? "Hủy phiếu xuất"
-        : "Hủy phiếu nhập"
-      : action === "confirm"
-        ? entity === "outbound-voucher"
-          ? item.action.toUpperCase().includes("APPROVE")
-            ? "Duyệt phiếu xuất, chờ xác nhận ghi sổ"
-            : "Xác nhận xuất kho, ghi giảm tồn"
-          : "Xác nhận nhập kho, ghi tăng tồn"
-        : action === "create"
-          ? entity === "outbound-voucher"
-            ? "Tạo phiếu xuất nháp"
-            : "Tạo phiếu nhập nháp"
-          : action === "edit"
-            ? entity === "outbound-voucher"
-              ? "Cập nhật phiếu xuất nháp"
-              : "Cập nhật phiếu nhập nháp"
-            : "Thao tác kho");
+    (upperRaw === "STOCKTAKE_CREATE"
+      ? "Tạo đợt kiểm kê"
+      : upperRaw === "STOCKTAKE_COUNT"
+        ? "Nhập số thực kiểm"
+        : upperRaw === "STOCKTAKE_SUBMIT"
+          ? "Gửi duyệt kết quả kiểm kê"
+          : upperRaw === "STOCKTAKE_APPROVE"
+            ? "Duyệt đợt kiểm kê, chốt số liệu"
+            : upperRaw === "STOCKTAKE_CANCEL"
+              ? "Xóa đợt kiểm kê"
+              : action === "cancel"
+                ? entity === "outbound-voucher"
+                  ? "Hủy phiếu xuất"
+                  : entity === "stocktake"
+                    ? "Xóa đợt kiểm kê"
+                    : "Hủy phiếu nhập"
+                : action === "confirm"
+                  ? entity === "outbound-voucher"
+                    ? item.action.toUpperCase().includes("APPROVE")
+                      ? "Duyệt phiếu xuất, chờ xác nhận ghi sổ"
+                      : "Xác nhận xuất kho, ghi giảm tồn"
+                    : entity === "stocktake"
+                      ? "Duyệt đợt kiểm kê"
+                      : "Xác nhận nhập kho, ghi tăng tồn"
+                  : action === "create"
+                    ? entity === "outbound-voucher"
+                      ? "Tạo phiếu xuất nháp"
+                      : entity === "stocktake"
+                        ? "Tạo đợt kiểm kê"
+                        : "Tạo phiếu nhập nháp"
+                    : action === "edit"
+                      ? entity === "outbound-voucher"
+                        ? "Cập nhật phiếu xuất nháp"
+                        : entity === "stocktake"
+                          ? "Nhập số thực kiểm"
+                          : "Cập nhật phiếu nhập nháp"
+                      : "Thao tác kho");
   return {
     id: item.id,
     timestamp: formatTimestamp(item.createdAt),

@@ -29,6 +29,12 @@ function errMsg(e: unknown, fallback: string) {
   return message && mapped === (message ?? fallback) ? message : mapped;
 }
 
+// Tài khoản quản trị seed — chỉ khóa đổi vai trò ở tầng giao diện.
+// Không đụng API/backend: mọi tài khoản khác giữ nguyên logic cũ.
+const PROTECTED_ADMIN_USERNAME = 'ketoantonghop01';
+const isProtectedAdmin = (r: Pick<UserRow, 'username'> | null | undefined) =>
+  (r?.username ?? '').trim().toLowerCase() === PROTECTED_ADMIN_USERNAME;
+
 export default function UserListPage() {
   const { user: me } = useAuth();
   const [data, setData] = useState<UserRow[]>([]);
@@ -117,8 +123,17 @@ export default function UserListPage() {
 
   const onEdit = async (v: { fullName?: string; roleCode?: string; reason?: string; currentPassword?: string }) => {
     if (!editUser) return;
+    // Khóa mềm FE cho tài khoản admin seed: không cho đổi vai trò ketoantonghop01.
+    // Các tài khoản khác giữ nguyên. Không đụng backend/API.
+    if (isProtectedAdmin(editUser) && v.roleCode && v.roleCode !== editUser.role) {
+      message.warning('Tài khoản ketoantonghop01 là quản trị gốc nên bị khóa đổi vai trò. Chỉ được sửa họ tên.');
+      return;
+    }
+    const payload = isProtectedAdmin(editUser)
+      ? { fullName: v.fullName }
+      : v;
     try {
-      await api.patch(`/users/${editUser.id}`, v);
+      await api.patch(`/users/${editUser.id}`, payload);
       message.success('Đã cập nhật (đổi vai trò có hiệu lực ngay, mọi phiên cũ bị thu hồi)');
       setEditUser(null);
       editForm.resetFields();
@@ -143,9 +158,11 @@ export default function UserListPage() {
 
   // Vai trò hiển thị trong ô sửa: NCC thì khóa ô vai trò (chỉ đọc), nội bộ thì ẩn lựa chọn NCC
   const isEditSupplier = editUser?.role === 'SUPPLIER';
+  const isEditProtectedAdmin = isProtectedAdmin(editUser);
   const editRoleOptions = isEditSupplier
     ? [{ value: 'SUPPLIER', label: roleLabel('SUPPLIER') }]
     : ROLE_CODES.filter((c) => c !== 'SUPPLIER').map((c) => ({ value: c, label: roleLabel(c) }));
+  const editRoleDisabled = isEditSupplier || isEditProtectedAdmin;
   // Có đổi vai trò không -> hiện ô lý do bắt buộc
   const isRoleChanged = !!watchEditRole && !!editUser && watchEditRole !== editUser.role;
   // Vai trò cũ hoặc mới nhạy cảm -> hiện ô mật khẩu xác nhận
@@ -154,7 +171,7 @@ export default function UserListPage() {
 
   return (
     <div className="al-user-page" style={{ padding: 16 }}>
-      <Space style={{ marginBottom: 12 }} wrap size={8}>
+        <Space style={{ marginBottom: 12 }} wrap size={8} className="al-user-topbar">
         <Input
           placeholder="Tìm tên đăng nhập / họ tên"
           value={q}
@@ -180,8 +197,8 @@ export default function UserListPage() {
           onChange={setStatus}
           options={ACCOUNT_STATUSES.map((c) => ({ value: c, label: STATUS_LABELS[c] }))}
         />
-        <Button size="middle" style={{ height: 38, fontSize: 13.5, fontWeight: 600 }} onClick={load}>Tìm</Button>
-        <Button size="middle" style={{ height: 38, fontSize: 13.5, fontWeight: 600 }} type="primary" onClick={() => setOpen(true)}>
+        <Button size="middle" className="al-user-top-btn" onClick={load}>Tìm</Button>
+        <Button size="middle" type="primary" className="al-user-top-btn al-user-create-btn" onClick={() => setOpen(true)}>
           Tạo tài khoản
         </Button>
       </Space>
@@ -195,7 +212,21 @@ export default function UserListPage() {
         pagination={{ total, showTotal: (t) => `Tổng ${t}` }}
         columns={[
           { title: 'Tên đăng nhập', dataIndex: 'username', width: 170, ellipsis: true },
-          { title: 'Họ tên', dataIndex: 'fullName', width: 190, ellipsis: true },
+          {
+            title: 'Họ tên',
+            dataIndex: 'fullName',
+            width: 210,
+            ellipsis: true,
+            render: (v: string, r: UserRow) =>
+              r.role === 'GENERAL_ACCOUNTANT' ? (
+                <span className="al-admin-name">
+                  <span className="al-admin-name-text" title={v}>{v}</span>
+                  <span className="al-admin-tag" title="Tài khoản quản trị hệ thống">Admin</span>
+                </span>
+              ) : (
+                v
+              ),
+          },
           { title: 'Vai trò', dataIndex: 'role', width: 170, ellipsis: true, render: (c: string) => roleLabel(c) },
           { title: 'Mã KH', dataIndex: 'partnerId', width: 110, ellipsis: true },
           {
@@ -214,19 +245,40 @@ export default function UserListPage() {
             fixed: 'right',
             render: (_: unknown, r: UserRow) => {
               const isSelf = me?.id === r.id;
+              const isAdminLocked = isProtectedAdmin(r);
+              // Root ketoantonghop01: chỉ chính nó được chạm vào (kể cả sửa họ tên).
+              // Admin khác (vd ketoantonghop02) thấy nút Sửa bị mờ — chống leo thang.
+              const isMeRoot = (me?.username ?? '').trim().toLowerCase() === PROTECTED_ADMIN_USERNAME;
+              const editDisabled = isAdminLocked && !isMeRoot;
+              // Root ketoantonghop01: không ai khóa / ngừng sử dụng được (chống leo thang qua admin khác).
+              const lockDisabled = isSelf || isAdminLocked;
+              const disableDisabled = isSelf || isAdminLocked;
               return (
                 <Space wrap={false} size={8} className="al-user-actions">
                   <Button
                     size="middle"
+                    disabled={editDisabled}
                     onClick={() => {
                       setEditUser(r);
                       editForm.setFieldsValue({ fullName: r.fullName, roleCode: r.role });
                     }}
+                    title={isAdminLocked ? (isMeRoot ? 'Tài khoản quản trị gốc: chỉ tự sửa họ tên, khóa đổi vai trò' : 'Tài khoản ketoantonghop01 là quản trị gốc, chỉ chính tài khoản này được tự đổi tên') : ''}
                   >
-                    Sửa / Đổi vai trò
+                    {isAdminLocked ? 'Sửa' : 'Sửa / Đổi vai trò'}
                   </Button>
                   {r.status === 'ACTIVE' && (
-                    <Button size="middle" disabled={isSelf} title={isSelf ? 'Không thể tự khóa chính mình' : ''} onClick={() => confirmLock(r)}>
+                    <Button
+                      size="middle"
+                      disabled={lockDisabled}
+                      title={
+                        isAdminLocked
+                          ? 'Tài khoản ketoantonghop01 là quản trị gốc, không thể khóa'
+                          : isSelf
+                            ? 'Không thể tự khóa chính mình'
+                            : ''
+                      }
+                      onClick={() => confirmLock(r)}
+                    >
                       Khóa
                     </Button>
                   )}
@@ -235,8 +287,14 @@ export default function UserListPage() {
                     <Button
                       size="middle"
                       danger
-                      disabled={isSelf}
-                      title={isSelf ? 'Không thể tự ngừng sử dụng chính mình' : ''}
+                      disabled={disableDisabled}
+                      title={
+                        isAdminLocked
+                          ? 'Tài khoản ketoantonghop01 là quản trị gốc, không thể ngừng sử dụng'
+                          : isSelf
+                            ? 'Không thể tự ngừng sử dụng chính mình'
+                            : ''
+                      }
                       onClick={() => {
                         setDisableUser(r);
                         disableForm.resetFields();
@@ -282,8 +340,11 @@ export default function UserListPage() {
             <Input />
           </Form.Item>
           <Form.Item label="Vai trò" name="roleCode">
-            <Select allowClear={!isEditSupplier} disabled={isEditSupplier} options={editRoleOptions} />
+            <Select allowClear={!isEditSupplier && !isEditProtectedAdmin} disabled={editRoleDisabled} options={editRoleOptions} />
           </Form.Item>
+          {isEditProtectedAdmin && (
+            <p className="al-admin-lock-note">Tài khoản <b>ketoantonghop01</b> là quản trị gốc nên bị khóa đổi vai trò. Chỉ được sửa họ tên.</p>
+          )}
           {isEditSupplier && (
             <Form.Item label="Mã KH (partnerId, chỉ đọc)">
               <Input value={editUser?.partnerId ?? ''} disabled />

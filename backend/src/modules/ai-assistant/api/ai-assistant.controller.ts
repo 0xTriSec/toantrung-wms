@@ -111,7 +111,7 @@ export class AiAssistantController {
 
   @Post('audit/search')
   @RequirePermissions(AI_USE_PERMISSION)
-  @ApiOperation({ summary: 'Tra cứu nhật ký hoạt động lệnh nhập/xuất (GĐ4)' })
+  @ApiOperation({ summary: 'Tra cứu nhật ký hoạt động: lệnh nhập/xuất và đợt kiểm kê' })
   async auditSearch(@Body() dto: AiAuditSearchDto, @CurrentUser() user: AuthUser) {
     const result = await this.orchestrator.auditSearch(
       { id: user.id, permissions: user.permissions ?? [] },

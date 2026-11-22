@@ -62,7 +62,7 @@ export const LIST_REUSABLE_RECOVERED_TOOL: ToolDefinition = {
 
 export const SEARCH_AUDIT_TOOL: ToolDefinition = {
   name: 'search_audit',
-  description: 'Tra cứu nhật ký hoạt động lệnh nhập/xuất (history:view)',
+  description: 'Tra cứu nhật ký hoạt động: lệnh nhập/xuất và đợt kiểm kê (history:view)',
   permissions: ['history:view'],
 };
 

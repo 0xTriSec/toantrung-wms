@@ -28,6 +28,7 @@ import {
   RecordStocktakeCountsDto,
   StocktakePageDto,
   StocktakeResponseDto,
+  CancelStocktakeDto,
 } from './stocktake.dto';
 import { StocktakeService } from './stocktake.service';
 
@@ -107,5 +108,18 @@ export class StocktakeController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.service.approve(actor, id);
+  }
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Xóa mềm đợt kiểm kê kèm lý do, lưu vết, không đổi tồn kho',
+  })
+  @ApiOkResponse({ type: StocktakeResponseDto })
+  cancel(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CancelStocktakeDto,
+  ) {
+    return this.service.cancel(actor, id, dto);
   }
 }

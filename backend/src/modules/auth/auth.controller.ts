@@ -10,6 +10,7 @@ import { AuthenticatedOnly } from '../../common/authenticated-only.decorator';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { JwtAuthGuard } from '../../common/jwt-auth.guard';
 import { assertCsrfOrigin } from '../../common/csrf.util';
+import { resolveClientIp } from '../../common/ip.util';
 
 function refreshCookieOptions(
   sessionTtlHours: number,
@@ -69,7 +70,9 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'INVALID_CREDENTIALS' })
   @ApiResponse({ status: 403, description: 'ACCOUNT_LOCKED' })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const ip = req.ip;
+    // IP client qua 1 hop Nginx đáng tin (trust proxy): req.ip đã loại XFF giả (thí nghiệm C).
+    // Gọi thẳng backend:3000 (dev) có thể spoof XFF — chỉ dùng nội bộ, production đi qua Nginx.
+    const ip = resolveClientIp(req);
     const ua = req.headers['user-agent'] as string | undefined;
     const result = await this.auth.login(dto.username, dto.password, ip, ua);
     res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(this.config));
@@ -85,7 +88,7 @@ export class AuthController {
     // 2.7: Chống CSRF cho cookie refresh: Origin/Referer phải khớp FRONTEND_URL.
     assertCsrfOrigin(req, this.config.get<string>('frontendUrl') ?? '');
     const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
-    const result = await this.auth.refresh(raw, req.ip, req.headers['user-agent'] as string | undefined);
+    const result = await this.auth.refresh(raw, resolveClientIp(req), req.headers['user-agent'] as string | undefined);
     res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(this.config));
     return { accessToken: result.accessToken, expiresIn: result.expiresIn };
   }
@@ -98,7 +101,7 @@ export class AuthController {
     // 2.7: Chống CSRF cho cookie refresh: Origin/Referer phải khớp FRONTEND_URL.
     assertCsrfOrigin(req, this.config.get<string>('frontendUrl') ?? '');
     const raw = req.cookies?.[REFRESH_COOKIE] as string | undefined;
-    await this.auth.logout(raw, req.ip, req.headers['user-agent'] as string | undefined);
+    await this.auth.logout(raw, resolveClientIp(req), req.headers['user-agent'] as string | undefined);
     res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' });
     return;
   }
@@ -132,6 +135,6 @@ export class AuthController {
   @HttpCode(202)
   @ApiOperation({ summary: 'Gửi yêu cầu cấp lại mật khẩu (luôn trả cùng một nội dung)' })
   async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
-    return this.auth.forgotPassword(dto.username, req.ip);
+    return this.auth.forgotPassword(dto.username, resolveClientIp(req));
   }
 }

@@ -143,6 +143,30 @@ model AuthEvent {
   @@map("auth_events")
 }
 
+// Cảnh báo an ninh (GĐ cảnh báo đăng nhập thất bại theo IP).
+// Chỉ thêm bảng mới, không sửa bảng hiện có. Mỗi IP tối đa 1 cảnh báo UNREAD
+// (ràng buộc unique từng phần trong migration) để không spam khi thất bại tiếp tục tăng.
+model SecurityAlert {
+  id           String   @id @default(uuid())
+  type         String   @default("LOGIN_FAILURE_BURST") @db.VarChar(50)
+  ip           String   @db.VarChar(100)
+  ipKind       String   @map("ip_kind") @db.VarChar(20)
+  failureCount Int      @map("failure_count")
+  windowMinutes Int     @map("window_minutes")
+  firstSeenAt  DateTime @map("first_seen_at") @db.Timestamp
+  lastSeenAt   DateTime @map("last_seen_at") @db.Timestamp
+  usernames    String[] @default([])
+  status       String   @default("UNREAD") @db.VarChar(20)
+  readAt       DateTime? @map("read_at") @db.Timestamp
+  readById     String?  @map("read_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt], map: "idx_security_alerts_status_created")
+  @@index([ip, createdAt], map: "idx_security_alerts_ip_created")
+  @@map("security_alerts")
+}
+
 // Master Data baseline: codes are retained when a record is deactivated.
 model Material {
   id          String   @id @default(uuid())

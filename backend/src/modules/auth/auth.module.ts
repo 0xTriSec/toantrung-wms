@@ -8,10 +8,12 @@ import { getJwtSecret } from '../../config/configuration';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { SessionCleanupService } from './session-cleanup.service';
+import { SecurityAlertModule } from '../security-alert/security-alert.module';
 
 @Module({
   imports: [
     PrismaModule,
+    SecurityAlertModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

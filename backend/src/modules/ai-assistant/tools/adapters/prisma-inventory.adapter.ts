@@ -300,7 +300,11 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
 
   async listStocktakeDifferences(params: StocktakeDiffParams): Promise<StocktakeDiffResult> {
     const limit = Math.min(50, Math.max(1, params.limit ?? 20));
-    const where: any = { discrepancyQuantity: { not: 0 } };
+    // G4: loại đợt đã xóa (CANCELLED) khỏi mọi thống kê mặc định.
+    const where: any = {
+      discrepancyQuantity: { not: 0 },
+      stockTake: { status: { not: 'CANCELLED' } },
+    };
     if (params.materialCode) where.materialCode = params.materialCode;
     if (params.warehouseCode) {
       const w = await (this.prisma as any).warehouse.findFirst({
@@ -308,7 +312,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         select: { id: true },
       });
       if (!w) return { total: 0, items: [] };
-      where.stockTake = { warehouseId: w.id };
+      where.stockTake = { ...(where.stockTake ?? {}), warehouseId: w.id };
     }
     const rows = await (this.prisma as any).stockTakeDetail.findMany({
       where,

@@ -88,6 +88,19 @@ export class RecordStocktakeCountsDto {
   lines!: StocktakeCountLineDto[];
 }
 
+/** G4: xóa mềm đợt kiểm kê (không đổi schema). Lý do bắt buộc >= 5 ký tự. */
+export class CancelStocktakeDto {
+  @ApiProperty({
+    example: 'Nhập nhầm kho, tạo lại đợt khác',
+    minLength: 5,
+    maxLength: 500,
+  })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(500)
+  reason!: string;
+}
+
 export class StocktakeLineResponseDto {
   @ApiProperty({type:String,nullable:true}) countedById!: string | null;
   @ApiProperty({type:String,format:"date-time",nullable:true}) countedAt!: Date | null;
@@ -100,6 +113,8 @@ export class StocktakeLineResponseDto {
   @ApiProperty({ type: String, nullable: true }) batchId!: string | null;
   @ApiPropertyOptional({ description: 'Mã lô (từ quan hệ batch.batchCode), chỉ đọc để hiển thị' })
   batchCode?: string | null;
+  @ApiPropertyOptional({ description: 'Tên người đã đếm dòng này, chỉ đọc để hiển thị' })
+  countedByName?: string | null;
   @ApiProperty({ type: String }) systemQuantity!: string;
   @ApiProperty() isCounted!: boolean;
   @ApiProperty({ type: String, nullable: true }) actualQuantity!: string | null;
@@ -121,6 +136,12 @@ export class StocktakeResponseDto {
   @ApiProperty() stockTakePeriod!: string;
   @ApiProperty({ type: String, format: 'date-time' }) stockTakeDate!: Date;
   @ApiProperty() stockTakerId!: string;
+  @ApiPropertyOptional({ description: 'Tên người phụ trách đợt kiểm kê, chỉ đọc để hiển thị' })
+  stockTakerName?: string | null;
+  @ApiPropertyOptional({ description: 'Tên đăng nhập người phụ trách, chỉ đọc để hiển thị' })
+  stockTakerUsername?: string | null;
+  @ApiPropertyOptional({ description: 'Tên người duyệt đợt kiểm kê, chỉ đọc để hiển thị' })
+  approvedByName?: string | null;
   @ApiProperty() status!: string;
   @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ type: [StocktakeLineResponseDto] })

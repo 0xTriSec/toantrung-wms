@@ -1,6 +1,7 @@
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import { ThrottlerGuard, ThrottlerRequest } from '@nestjs/throttler';
 import { sha256 } from '@nestjs/throttler/dist/hash';
+import { normalizeIp } from './ip.util';
 
 @Injectable()
 export class AuthThrottlerGuard extends ThrottlerGuard {
@@ -22,11 +23,12 @@ export class AuthThrottlerGuard extends ThrottlerGuard {
   }
 
   protected async getTracker(req: Record<string, any>): Promise<string> {
-    const ip =
+    const raw =
       (req.ip as string | undefined) ??
       (Array.isArray(req.ips) ? req.ips[0] : undefined) ??
       'unknown';
-    return ip;
+    // Chuẩn hoá ::ffff: để cùng một client không bị tính 2 tracker khác nhau.
+    return normalizeIp(raw) ?? 'unknown';
   }
 
   protected generateKey(context: ExecutionContext, tracker: string, name: string): string {
