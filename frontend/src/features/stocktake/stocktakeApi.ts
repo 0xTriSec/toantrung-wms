@@ -14,6 +14,7 @@ export interface StocktakeApiLine {
   discrepancyReason: string | null;
   countedById: string | null;
   countedAt: string | null;
+  countedByName?: string | null;
 }
 
 export interface StocktakeDoc {
@@ -25,8 +26,11 @@ export interface StocktakeDoc {
   stockTakePeriod: string;
   stockTakeDate: string;
   stockTakerId: string;
+  stockTakerName?: string | null;
+  stockTakerUsername?: string | null;
   status: 'IN_PROGRESS' | 'PENDING_APPROVAL' | 'APPROVED' | string;
   approvedById: string | null;
+  approvedByName?: string | null;
   approvedAt: string | null;
   note: string | null;
   lines: StocktakeApiLine[];
@@ -83,6 +87,12 @@ export async function approveStocktake(id: string): Promise<StocktakeDoc> {
   return res.data as StocktakeDoc;
 }
 
+/** G4: xóa mềm đợt kiểm kê kèm lý do (>= 5 ký tự), lưu vết, không đổi tồn. */
+export async function cancelStocktake(id: string, reason: string): Promise<StocktakeDoc> {
+  const res = await api.post(`/stocktakes/${id}/cancel`, { reason });
+  return res.data as StocktakeDoc;
+}
+
 export function stocktakeErrorMessage(err: unknown): { status?: number; code?: string; message: string } {
   const resp = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
   const status = resp?.status;
@@ -90,7 +100,7 @@ export function stocktakeErrorMessage(err: unknown): { status?: number; code?: s
   const message =
     resp?.data?.message ||
     (status === 503
-      ? 'Backend kiểm kê chưa sẵn sàng (thiếu adapter).'
+      ? 'Chức năng kiểm kê chưa sẵn sàng, vui lòng thử lại sau.'
       : status === 403
         ? 'Tài khoản không có quyền kiểm kê.'
         : status === 401
@@ -99,6 +109,6 @@ export function stocktakeErrorMessage(err: unknown): { status?: number; code?: s
             ? 'Không tìm thấy đợt kiểm kê.'
             : status === 409
               ? 'Dữ liệu kiểm kê xung đột, vui lòng tải lại.'
-              : 'Không kết nối được backend kiểm kê.');
+              : 'Không kết nối được dữ liệu kiểm kê. Vui lòng kiểm tra mạng và thử lại.');
   return { status, code, message };
 }

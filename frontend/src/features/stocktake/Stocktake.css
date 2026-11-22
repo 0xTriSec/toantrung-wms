@@ -843,16 +843,125 @@
 }
 
 .st-count-input.ant-input-number {
-  width: 84px;
-  height: 34px;
+  width: 120px;
+  min-width: 120px;
+  height: 38px;
   border-color: #8ec7ff;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 .st-count-input .ant-input-number-input {
-  height: 32px;
-  font-size: 13px;
+  height: 36px;
+  line-height: 36px;
+  padding: 0 10px !important;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
   color: #034ea2;
+}
+
+/* Ô Thực kiểm dạng text: gõ bao nhiêu số cũng thấy hết, không bị nút che */
+.st-count-input-text.ant-input {
+  width: 100%;
+  min-width: 170px;
+  height: 38px;
+  padding: 6px 12px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #034ea2;
+  border-color: #8ec7ff;
+  border-radius: 6px;
+  background: #fff;
+}
+
+/* Số đã chốt sau khi Lưu: hiện dạng text đậm, không cho gõ lại */
+.st-counted-locked {
+  display: inline-block;
+  min-width: 100px;
+  padding: 7px 10px;
+  border: 1px solid #dbe6f1;
+  border-radius: 6px;
+  background: #f0f7ff;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #034ea2;
+  white-space: nowrap;
+}
+
+/* Form tạo đợt: bảng dòng vật tư chữ to để kế toán dễ đọc */
+.st-create-table .ant-table-thead > tr > th {
+  font-size: 13.5px !important;
+  padding: 10px 12px !important;
+}
+
+.st-create-table .ant-table-tbody > tr > td {
+  font-size: 14.5px !important;
+  line-height: 22px;
+  padding: 10px 12px !important;
+}
+
+.st-create-table .ant-table-tbody > tr > td:first-child {
+  font-weight: 700;
+  font-size: 15px !important;
+}
+
+/* Thanh bước kiểm kê: Đợt -> Asia -> Thực hiện -> Chênh lệch */
+.st-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid #e2ecf4;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.st-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #dbe6f1;
+  background: #fff;
+  color: #5b768d;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.st-step .st-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #eef4f9;
+  color: #034ea2;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.st-step.active {
+  border-color: #034ea2;
+  color: #034ea2;
+  box-shadow: 0 0 0 3px rgb(3 78 162 / 10%);
+}
+
+.st-step.active .st-step-num {
+  background: #034ea2;
+  color: #fff;
+}
+
+.st-step-sep {
+  color: #9db4c6;
 }
 
 .st-note-input.ant-input {

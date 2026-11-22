@@ -25,9 +25,7 @@ import {
   Button,
   DatePicker,
   Empty,
-  Form,
   Input,
-  InputNumber,
   Modal,
   Progress,
   Result,
@@ -60,7 +58,7 @@ import {
 
 import {
   approveStocktake,
-  createStocktake,
+  cancelStocktake,
   fetchStocktake,
   fetchStocktakes,
   recordStocktakeCounts,
@@ -68,6 +66,10 @@ import {
   submitStocktake,
   type StocktakeDoc,
 } from "./stocktakeApi";
+
+import { formatViQty, parseViQtyInput } from "./format";
+import { getPendingNotice } from "./stocktakeNotice";
+import CreateStocktakeModal from "./CreateStocktakeModal";
 
 import "./Stocktake.css";
 
@@ -100,7 +102,7 @@ function toDisplayDate(iso: string): string {
 }
 
 function toIsoDate(input: string): string {
-  // Nhận DD/MM/YYYY hoặc YYYY-MM-DD, trả YYYY-MM-DD cho backend.
+  // Nhận DD/MM/YYYY hoặc YYYY-MM-DD, trả YYYY-MM-DD.
   const trimmed = input.trim();
   const vi = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (vi) return `${vi[3]}-${vi[2]}-${vi[1]}`;
@@ -134,7 +136,7 @@ function docToBatch(doc: StocktakeDoc): StocktakeBatch {
     warehouseName: doc.warehouseName ?? (doc.warehouseCode ?? doc.warehouseId),
     startDate: toDisplayDate(doc.stockTakeDate),
     endDate: doc.status === "APPROVED" && doc.approvedAt ? toDisplayDate(doc.approvedAt) : null,
-    accountant: doc.stockTakerId,
+    accountant: doc.stockTakerName ?? doc.stockTakerUsername ?? doc.stockTakerId,
     progress: docProgress(doc),
     status,
   };
@@ -148,7 +150,7 @@ function formatQty(value: string | null): number | null {
 
 function toCountedString(value: number | null): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) return null;
-  // Backend nhận Decimal(18,3): tối đa 3 chữ số thập phân, không ký hiệu khoa học.
+  // Nhận Decimal(18,3): tối đa 3 chữ số thập phân, không ký hiệu khoa học.
   const rounded = Math.round(value * 1000) / 1000;
   return String(rounded);
 }
@@ -157,8 +159,8 @@ type PageProps = {
   data: StocktakeStore;
   save: (next: StocktakeStore, notice?: string) => void;
   access: Access;
-  // Backend thật: docs === null nghĩa là mất kết nối backend → báo lỗi thật.
-  // docs === [] nghĩa là backend rỗng → hiện rỗng, không hiện số giả.
+  // Quy ước dữ liệu: docs === null nghĩa là mất kết nối → báo lỗi.
+  // docs === [] nghĩa là rỗng → hiện rỗng, không hiện số giả.
   docs: StocktakeDoc[] | null;
   activeDoc: StocktakeDoc | null;
   backendNotice: string | null;
@@ -219,6 +221,38 @@ function PageHeading({
   );
 }
 
+function StocktakeSteps() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const path = location.pathname;
+  const batchId = new URLSearchParams(location.search).get("batch");
+  const suffix = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
+  const steps = [
+    { num: 1, label: "Đợt kiểm kê", to: ROUTES.stocktake, active: path === ROUTES.stocktake },
+    { num: 2, label: "Thực hiện kiểm kê", to: `${ROUTES.stocktakeCount}${suffix}`, active: path.startsWith("/stocktake/count") },
+    { num: 3, label: "Xử lý chênh lệch", to: `${ROUTES.stocktakeDiscrepancies}${suffix}`, active: path.startsWith("/stocktake/discrepancies") },
+    { num: 4, label: "Đối chiếu Asia (tùy chọn)", to: ROUTES.stocktakeAsia, active: path.startsWith("/stocktake/asia") },
+  ];
+  return (
+    <nav className="st-steps" aria-label="Các bước kiểm kê">
+      {steps.map((s, i) => (
+        <span key={s.num} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <button
+            type="button"
+            className={`st-step${s.active ? " active" : ""}`}
+            onClick={() => navigate(s.to)}
+            title={s.num === 2 ? "Bước tùy chọn: tải file Asia để đối chiếu độc lập" : `Bước ${s.num}: ${s.label}`}
+          >
+            <span className="st-step-num">{s.num}</span>
+            {s.label}
+          </button>
+          {i < steps.length - 1 && <span className="st-step-sep">→</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 function SearchField({
   placeholder,
   value,
@@ -245,27 +279,63 @@ function SearchField({
 // 2. ĐỢT KIỂM KÊ
 // =====================================================
 
-type CreateBatchValues = {
-  warehouse: string;
-  startDate: Dayjs;
-  accountant: string;
-  materialCode: string;
-  batchCode?: string;
-};
-
 function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs }: PageProps) {
   const navigate = useNavigate();
-  const [form] = Form.useForm<CreateBatchValues>();
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>("all");
   const [showCreate, setShowCreate] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StocktakeDoc | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   // Logic thật: đợt kiểm kê lấy trực tiếp từ backend.
   // docs === null nghĩa là mất kết nối backend → báo lỗi thật, không hiện số giả.
   const backendFailed = docs === null;
   const batches: StocktakeBatch[] = docs ? docs.map(docToBatch) : [];
+  const docById = new Map((docs ?? []).map((d) => [d.id, d]));
+
+  /** G4: ai được xóa ở trạng thái nào (FE chỉ ẩn hiện, BE kiểm tra lại). */
+  const deleteEligibility = (doc: StocktakeDoc | undefined): { ok: boolean; why: string } => {
+    if (!doc) return { ok: false, why: "" };
+    if (doc.status === "APPROVED")
+      return { ok: false, why: "Đợt đã duyệt, không thể xóa. Hãy lập đợt kiểm kê mới để điều chỉnh." };
+    if (doc.status === "CANCELLED") return { ok: false, why: "Đợt đã xóa." };
+    if (doc.status === "PENDING_APPROVAL") {
+      if (!access.canAdjust) return { ok: false, why: "Chỉ Kế toán tổng hợp được xóa đợt đang chờ duyệt." };
+      return { ok: true, why: "" };
+    }
+    if (doc.status === "IN_PROGRESS") {
+      if (!access.canCreate) return { ok: false, why: "Bạn không có quyền xóa đợt kiểm kê." };
+      return { ok: true, why: "" };
+    }
+    return { ok: false, why: "Đợt không còn ở trạng thái được xóa." };
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const reason = deleteReason.trim();
+    if (reason.length < 5) {
+      message.error("Lý do xóa đợt phải có ít nhất 5 ký tự.");
+      return;
+    }
+    setDeleting(true);
+    try {
+      await cancelStocktake(deleteTarget.id, reason);
+      message.success(`Đã xóa đợt ${deleteTarget.stockTakeNumber}. Tồn kho không bị ảnh hưởng.`);
+      setDeleteTarget(null);
+      setDeleteReason("");
+      await refreshDocs();
+    } catch (err) {
+      const parsed = stocktakeErrorMessage(err);
+      if (parsed.status === 403) message.error("Bạn không có quyền xóa đợt kiểm kê.");
+      else if (parsed.code === "STOCKTAKE_ALREADY_APPROVED")
+        message.error("Đợt đã duyệt, không thể xóa. Hãy lập đợt kiểm kê mới.");
+      else message.error(parsed.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const filtered = batches.filter((batch) => {
     const query = search.trim().toLowerCase();
@@ -297,8 +367,9 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
   const columns: TableColumnsType<StocktakeBatch> = [
     {
       title: "MÃ ĐỢT",
-      dataIndex: "id",
-      width: 155,
+      key: "number",
+      width: 190,
+      render: (_, batch) => batch.number ?? batch.id.slice(0, 8).toUpperCase(),
     },
     {
       title: "KHO KIỂM KÊ",
@@ -357,55 +428,49 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
         />
       ),
     },
+    {
+      title: "THAO TÁC",
+      key: "actions",
+      width: 110,
+      render: (_, batch) => {
+        const doc = docById.get(batch.id);
+        const rule = deleteEligibility(doc);
+        if (!rule.ok) {
+          return (
+            <span title={rule.why || "Không thể xóa đợt này"} style={{ color: "#b9c2cc", fontSize: 12 }}>
+              {doc?.status === "APPROVED" ? "Đã chốt" : "—"}
+            </span>
+          );
+        }
+        return (
+          <Button
+            danger
+            size="small"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleteTarget(doc ?? null);
+              setDeleteReason("");
+            }}
+          >
+            Xóa đợt
+          </Button>
+        );
+      },
+    },
   ];
 
-  const createBatch = async (values: CreateBatchValues) => {
-    if (!access.canCreate) {
-      message.error("Bạn không có quyền tạo đợt kiểm kê.");
-      return;
-    }
-
-    const materialCode = values.materialCode?.trim();
-    if (!materialCode) {
-      message.error("Vui lòng nhập ít nhất một mã vật tư để snapshot tồn.");
-      return;
-    }
-    if (backendFailed) {
-      message.error(backendNotice ?? "Không kết nối được backend kiểm kê. Vui lòng thử lại.");
-      return;
-    }
-
-    setCreating(true);
-    try {
-      const dateIso = values.startDate.format("YYYY-MM-DD");
-      const stockTakeNumber = `KK-${values.warehouse}-${values.startDate.format("YYYYMMDD")}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
-      const doc = await createStocktake({
-        warehouseId: values.warehouse,
-        stockTakeNumber,
-        stockTakePeriod: values.startDate.format("YYYY-MM"),
-        stockTakeDate: dateIso,
-        note: values.accountant.trim() ? `Người phụ trách: ${values.accountant.trim()}` : undefined,
-        lines: [{ materialCode, batchId: values.batchCode?.trim() || undefined }],
-      });
-      message.success(`Đã tạo đợt ${doc.stockTakeNumber}, snapshot tồn lúc tạo đợt.`);
-      setShowCreate(false);
-      form.resetFields();
-      await refreshDocs();
-      navigate(`${ROUTES.stocktakeCount}?batch=${encodeURIComponent(doc.id)}`);
-    } catch (err) {
-      const parsed = stocktakeErrorMessage(err);
-      if (parsed.status === 403) message.error("Bạn không có quyền tạo đợt kiểm kê.");
-      else message.error(parsed.message);
-    } finally {
-      setCreating(false);
-    }
+  const handleCreated = async (doc: StocktakeDoc) => {
+    setShowCreate(false);
+    await refreshDocs();
+    navigate(`${ROUTES.stocktakeCount}?batch=${encodeURIComponent(doc.id)}`);
   };
 
   return (
     <>
+      <StocktakeSteps />
       <PageHeading
         title="Kiểm kê kho"
-        subtitle="Mỗi đợt kiểm kê áp dụng cho đúng một kho; tồn hệ thống được snapshot lúc tạo đợt, không tra lịch sử"
+        subtitle="Mỗi đợt kiểm kê áp dụng cho đúng một kho; số tồn hệ thống được chốt lúc tạo đợt và giữ nguyên để đối chiếu"
         action={
           <Button
             type="primary"
@@ -423,7 +488,7 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
           className="st-asia-alert"
           type="error"
           showIcon
-          message="Không kết nối được backend kiểm kê"
+          message="Không tải được danh sách kiểm kê"
           description={backendNotice ?? "Vui lòng kiểm tra mạng và thử lại."}
           style={{ marginBottom: 12 }}
         />
@@ -432,18 +497,10 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
           type="info"
           showIcon
           message="Chưa có đợt kiểm kê nào"
-          description="Backend chưa có dữ liệu. Nhấn “Tạo đợt kiểm kê” để snapshot tồn thật từ hệ thống."
+          description="Nhấn “Tạo đợt kiểm kê” để chốt tồn hiện tại của kho và bắt đầu đếm."
           style={{ marginBottom: 12 }}
         />
-      ) : (
-        <Alert
-          type="info"
-          showIcon
-          message={`Đang hiển thị ${batches.length} đợt kiểm kê từ backend`}
-          description="Danh sách, snapshot tồn, nhập thực kiểm, gửi duyệt và duyệt đều gọi API thật. Kiểm kê không tự điều chỉnh tồn."
-          style={{ marginBottom: 12 }}
-        />
-      )}
+      ) : null}
 
       <div className="st-summary-grid">
         {summaries.map((item) => (
@@ -480,7 +537,7 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
             className="st-filter-select"
             placeholder="Nhóm vật tư"
             disabled
-            title="Đang chờ API nhóm vật tư từ backend"
+            title="Chưa có nhóm vật tư để lọc"
           />
 
           <Button
@@ -515,90 +572,45 @@ function StocktakeBatches({ data, save, access, docs, backendNotice, refreshDocs
         />
       </section>
 
-      <Modal
-        title="Tạo đợt kiểm kê"
+      <CreateStocktakeModal
         open={showCreate}
         onCancel={() => setShowCreate(false)}
-        footer={null}
-        destroyOnClose
+        onCreated={handleCreated}
+        connectionLost={backendFailed}
+        connectionNotice={backendNotice}
+      />
+
+      <Modal
+        title="Xóa đợt kiểm kê"
+        open={!!deleteTarget}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteReason("");
+        }}
+        onOk={confirmDelete}
+        okText="Xóa đợt"
+        cancelText="Giữ lại"
+        okButtonProps={{ danger: true, loading: deleting, disabled: deleteReason.trim().length < 5 }}
       >
-        <Form<CreateBatchValues>
-          form={form}
-          layout="vertical"
-          initialValues={{
-            warehouse: "KCTY",
-            startDate: dayjs(),
-            accountant: "Kế toán kho",
-            materialCode: "",
-            batchCode: "",
-          }}
-          onFinish={createBatch}
-        >
-          <Form.Item
-            label="Kho kiểm kê"
-            name="warehouse"
-            rules={[{ required: true, message: "Vui lòng chọn kho." }]}
-          >
-            <Select options={warehouseOptions} />
-          </Form.Item>
-
-          <Alert
-            type="info"
-            showIcon
-            message="Snapshot tồn lúc tạo đợt"
-            description="Backend chốt tồn hệ thống trong transaction RepeatableRead lúc tạo đợt. stockTakeDate chỉ là ngày nghiệp vụ, không tra tồn lịch sử. Kiểm kê không tự điều chỉnh tồn."
-            style={{ marginBottom: 12 }}
-          />
-
-          <Form.Item
-            label="Mã vật tư snapshot"
-            name="materialCode"
-            rules={[{ required: true, whitespace: true, message: "Nhập mã vật tư để snapshot tồn." }]}
-            tooltip="Nhập mã vật tư kho đang quản lý, ví dụ mã trong danh mục. Có thể tạo nhiều dòng bằng cách tạo nhiều đợt, mỗi đợt snapshot một tập vật tư."
-          >
-            <Input placeholder="Ví dụ: N_A35" maxLength={50} />
-          </Form.Item>
-
-          <Form.Item
-            label="Mã lô (không bắt buộc)"
-            name="batchCode"
-            tooltip="Để trống nếu kiểm kê gộp theo vật tư. Nhập batch_code do Kế toán kho tự nhập nếu kiểm kê theo lô."
-          >
-            <Input placeholder="Ví dụ: MFZFW8091" maxLength={128} />
-          </Form.Item>
-
-          <Form.Item
-            label="Ngày bắt đầu"
-            name="startDate"
-            rules={[
-              { required: true, message: "Vui lòng chọn ngày bắt đầu." },
-            ]}
-          >
-            <DatePicker
-              format="DD/MM/YYYY"
-              style={{ width: "100%" }}
+        {deleteTarget && (
+          <>
+            <p>
+              Đợt <strong>{deleteTarget.stockTakeNumber}</strong> sẽ bị gỡ khỏi danh sách và được lưu vết trong
+              Nhật ký hoạt động. Tồn kho không bị ảnh hưởng.
+            </p>
+            <label htmlFor="st-delete-reason" style={{ display: "block", marginBottom: 6 }}>
+              Lý do xóa (bắt buộc, ít nhất 5 ký tự)
+            </label>
+            <Input.TextArea
+              id="st-delete-reason"
+              rows={3}
+              maxLength={500}
+              value={deleteReason}
+              onChange={(e) => setDeleteReason(e.target.value)}
+              placeholder="Ví dụ: Nhập nhầm kho, tạo lại đợt khác"
             />
-          </Form.Item>
-
-          <Form.Item
-            label="Kế toán kho phụ trách"
-            name="accountant"
-            rules={[
-              { required: true, whitespace: true, message: "Nhập người phụ trách." },
-            ]}
-          >
-            <Input maxLength={100} />
-          </Form.Item>
-
-          <div className="st-modal-actions">
-            <Button onClick={() => setShowCreate(false)}>
-              Hủy
-            </Button>
-            <Button type="primary" htmlType="submit">
-              Tạo đợt kiểm kê
-            </Button>
-          </div>
-        </Form>
+          </>
+        )}
       </Modal>
     </>
   );
@@ -812,9 +824,10 @@ function AsiaImport({ data, save, access }: PageProps) {
 
   return (
     <>
+      <StocktakeSteps />
       <PageHeading
         title="Nhập tồn từ Asia"
-        subtitle="Tải file Excel tồn kho từ Asia để đối chiếu độc lập, không kết nối hoặc đồng bộ dữ liệu"
+        subtitle="Tải file Excel tồn kho từ Asia để đối chiếu độc lập với số tồn hệ thống"
         action={
           <Button
             type="primary"
@@ -964,6 +977,7 @@ function AsiaImport({ data, save, access }: PageProps) {
 function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refreshDocs, refreshActive }: PageProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const batchParam = new URLSearchParams(location.search).get("batch");
 
@@ -978,12 +992,25 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   const backendFailed = docs === null;
   const batch = liveDoc ? docToBatch(liveDoc!) : null;
   const effectiveBatchNumber = liveDoc?.stockTakeNumber ?? "—";
+  const pendingNotice = liveDoc
+    ? getPendingNotice({
+        status: liveDoc.status,
+        canApprove: access.canAdjust,
+        canManage: access.canCount,
+        isSubmitter: !!user?.id && liveDoc.stockTakerId === user.id,
+        submitterName: liveDoc.stockTakerName ?? null,
+        approverName: liveDoc.approvedByName ?? null,
+        approvedAt: liveDoc.approvedAt,
+      })
+    : null;
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [warehouse, setWarehouse] = useState("KCTY");
   const [saving, setSaving] = useState(false);
-  const [draftCounts, setDraftCounts] = useState<Record<string, number | null>>({});
+  // Giữ chuỗi thô đang gõ (không parse ngay khi gõ) để không mất ký tự đầu,
+  // không nhảy con trỏ; chỉ parse khi hiển thị lệch và khi Lưu.
+  const [draftCounts, setDraftCounts] = useState<Record<string, string>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -1016,8 +1043,8 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   });
 
   const displayRows = liveRows;
-  const setCount = (id: string, value: number | null) => {
-    setDraftCounts((prev) => ({ ...prev, [id]: value }));
+  const setCountText = (id: string, text: string) => {
+    setDraftCounts((prev) => ({ ...prev, [id]: text }));
   };
 
   const setNote = (id: string, value: string) => {
@@ -1025,11 +1052,16 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   };
 
   // Logic thật: giá trị hiển thị = actual đã đếm, hoặc draft đang nhập cho dòng chưa đếm.
-  const effectiveRows = displayRows.map((item) => ({
-    ...item,
-    counted: item.counted ?? draftCounts[item.id] ?? null,
-    note: draftNotes[item.id] ?? item.note,
-  }));
+  // Draft là chuỗi thô đang gõ — chỉ parse khi tính lệch / khi Lưu.
+  const effectiveRows = displayRows.map((item) => {
+    const draftText = draftCounts[item.id];
+    const draftQty = draftText !== undefined ? parseViQtyInput(draftText) : null;
+    return {
+      ...item,
+      counted: item.counted ?? draftQty ?? null,
+      note: draftNotes[item.id] ?? item.note,
+    };
+  });
 
   const shown = effectiveRows.filter((item) => {
     const query = search.trim().toLowerCase();
@@ -1063,6 +1095,17 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   const percent =
     total > 0 ? Math.round((completed / total) * 100) : 0;
 
+  // Dòng nào đang có số gõ dở (chưa Lưu) — dùng để mở/mờ nút Lưu cho đúng,
+  // tránh bấm Lưu lần 2 rồi hiện cảnh báo gây hiểu nhầm.
+  const pendingDraftCount = liveDoc
+    ? liveDoc.lines.filter((line) => {
+        if (line.isCounted) return false;
+        const text = (draftCounts[line.id] ?? "").trim();
+        if (!text) return false;
+        return toCountedString(parseViQtyInput(text) ?? null) !== null;
+      }).length
+    : 0;
+
   const saveCounts = async () => {
     if (!access.canCount) {
       message.error("Bạn không có quyền ghi số thực kiểm.");
@@ -1071,18 +1114,20 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
     if (!liveDoc) {
       message.error(
         backendFailed
-          ? (backendNotice ?? "Không kết nối được backend kiểm kê.")
-          : "Chưa có đợt kiểm kê nào từ backend. Hãy tạo đợt kiểm kê trước.",
+          ? (backendNotice ?? "Không tải được dữ liệu kiểm kê.")
+          : "Chưa có đợt kiểm kê nào. Hãy tạo đợt kiểm kê trước.",
       );
       return;
     }
 
-    // Live: chỉ gửi dòng CHƯA đếm; backend cấm đếm lại (ALREADY_COUNTED).
+    // Chỉ gửi dòng CHƯA đếm; dòng đã đếm không được ghi lại.
     const payloadLines: Array<{ detailId: string; actualQuantity: string; discrepancyReason?: string }> = [];
     for (const line of liveDoc.lines) {
       if (line.isCounted) continue;
-      const raw = draftCounts[line.id];
-      const qty = toCountedString(raw ?? null);
+      const text = draftCounts[line.id] ?? "";
+      if (!text.trim()) continue;
+      const parsed = parseViQtyInput(text);
+      const qty = toCountedString(parsed ?? null);
       if (qty === null) continue;
       const note = (draftNotes[line.id] ?? "").trim();
       const sys = Number(line.systemQuantity);
@@ -1148,24 +1193,44 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
     { title: "TÊN VẬT TƯ", dataIndex: "name", width: 230 },
     { title: "MÃ LÔ", dataIndex: "lot", width: 145 },
     { title: "ĐVT", dataIndex: "unit", width: 65 },
-    { title: "TỒN ASIA", dataIndex: "asia", width: 95 },
-    { title: "TỒN HỆ THỐNG", dataIndex: "web", width: 110 },
+    { title: "TỒN ASIA", key: "asia", width: 95, render: (_, item) => formatViQty(item.asia) },
+    { title: "TỒN HỆ THỐNG", key: "web", width: 110, render: (_, item) => formatViQty(item.web) },
     {
       title: "THỰC KIỂM",
       key: "counted",
-      width: 130,
+      width: 210,
       render: (_, item) => {
         const liveLine = liveDoc?.lines.find((l) => l.id === item.id);
         const locked = !!liveLine?.isCounted;
+        // Khóa sổ sau Lưu: hiện số đã chốt dạng text (không dùng InputNumber để tránh
+        // formatter tự chèn dấu "." khi đang gõ làm che mất số đầu).
+        if (locked) {
+          return (
+            <span className="st-counted-locked" title={`Đã chốt: ${formatViQty(item.counted)}`}>
+              {formatViQty(item.counted)}
+            </span>
+          );
+        }
+        const text = draftCounts[item.id] ?? "";
         return (
-          <InputNumber
-            className="st-count-input"
-            min={0}
-            precision={3}
-            value={item.counted}
-            placeholder={locked ? "Đã chốt" : "Nhập SL"}
-            disabled={!access.canCount || locked || liveDoc?.status !== "IN_PROGRESS"}
-            onChange={(value) => setCount(item.id, value)}
+          <Input
+            className="st-count-input-text"
+            inputMode="decimal"
+            placeholder="Nhập SL"
+            disabled={!access.canCount || liveDoc?.status !== "IN_PROGRESS"}
+            value={text}
+            onChange={(e) => {
+              // Giữ đúng chuỗi đang gõ, không format giữa chừng để không mất số đầu.
+              const raw = e.target.value;
+              if (/[^0-9\s.,]/.test(raw)) return;
+              if (raw.length > 18) return;
+              setCountText(item.id, raw);
+            }}
+            onBlur={(e) => {
+              // Rời ô mới tỉa khoảng trắng, giữ nguyên số để lần Lưu parse một lần.
+              const raw = e.target.value.trim();
+              if (raw !== e.target.value) setCountText(item.id, raw);
+            }}
           />
         );
       },
@@ -1181,38 +1246,47 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
 
         return (
           <span className={value < 0 ? "st-negative" : ""}>
-            {value > 0 ? `+${value}` : value}
+            {value > 0 ? `+${formatViQty(value)}` : value < 0 ? `−${formatViQty(Math.abs(value))}` : "0"}
           </span>
         );
       },
     },
     {
-      title: "LỆCH SO VỚI WEB",
+      title: "LỆCH SO VỚI TỒN HỆ THỐNG",
       key: "webDifference",
-      width: 130,
-      render: (_, item) =>
-        item.counted === null ? "—" : item.counted - item.web,
+      width: 150,
+      render: (_, item) => {
+        if (item.counted === null) return "—";
+        const value = item.counted - item.web;
+        return value > 0 ? `+${formatViQty(value)}` : value < 0 ? `−${formatViQty(Math.abs(value))}` : "0";
+      },
     },
     {
       title: "GHI CHÚ",
       key: "note",
       width: 180,
-      render: (_, item) => (
-        <Input
-          className="st-note-input"
-          value={item.note}
-          disabled={!access.canCount}
-          maxLength={200}
-          onChange={(event) =>
-            setNote(item.id, event.target.value)
-          }
-        />
-      ),
+      render: (_, item) => {
+        const liveLine = liveDoc?.lines.find((l) => l.id === item.id);
+        const locked = !!liveLine?.isCounted;
+        return (
+          <Input
+            className="st-note-input"
+            value={item.note}
+            disabled={!access.canCount || locked || liveDoc?.status !== "IN_PROGRESS"}
+            maxLength={200}
+            placeholder={locked ? "Đã chốt" : "Nhập lý do nếu lệch"}
+            onChange={(event) =>
+              setNote(item.id, event.target.value)
+            }
+          />
+        );
+      },
     },
   ];
 
   return (
     <>
+      <StocktakeSteps />
       <PageHeading
         breadcrumb={
           <span className="st-crumb-track" aria-label={`Kiểm kê, kho ${batch?.warehouse ?? "—"}, đợt ${effectiveBatchNumber}`}>
@@ -1221,19 +1295,15 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
             <span className="st-crumb-seg st-crumb-warehouse">{batch?.warehouse ?? "—"}</span>
             <span className="st-crumb-sep" aria-hidden="true">/</span>
             <span className="st-crumb-seg st-crumb-doc">{effectiveBatchNumber}</span>
-            <span className="st-crumb-live" title="Số đợt lấy trực tiếp từ Backend theo snapshot lúc tạo đợt">
-              <span className="st-crumb-live-dot" />
-              Đồng bộ trực tiếp từ backend
-            </span>
           </span>
         }
         title="Thực hiện kiểm kê"
         subtitle={
           liveDoc
-            ? `Tồn hệ thống snapshot lúc tạo đợt ${liveDoc.stockTakeNumber}; thực kiểm chỉ ghi một lần, không tự điều chỉnh tồn`
+            ? `Số tồn hệ thống chốt lúc tạo đợt ${liveDoc.stockTakeNumber}; thực kiểm chỉ ghi một lần, kiểm kê không làm thay đổi tồn kho`
             : backendFailed
-              ? "Không kết nối được backend kiểm kê. Vui lòng kiểm tra mạng và thử lại."
-              : "Chưa có đợt kiểm kê nào từ backend. Hãy tạo đợt kiểm kê để snapshot tồn thật."
+              ? "Không tải được dữ liệu kiểm kê. Vui lòng kiểm tra mạng và thử lại."
+              : "Chưa có đợt kiểm kê nào. Hãy tạo đợt kiểm kê để bắt đầu."
         }
         action={
           <StatusPill
@@ -1257,7 +1327,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
         <Alert
           type="error"
           showIcon
-          message="Không kết nối được backend kiểm kê"
+          message="Không tải được dữ liệu kiểm kê"
           description={backendNotice ?? "Vui lòng kiểm tra mạng và thử lại."}
           style={{ marginBottom: 12 }}
         />
@@ -1267,7 +1337,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
           type="info"
           showIcon
           message="Chưa có đợt kiểm kê nào"
-          description="Backend chưa có dữ liệu. Nhấn “Tạo đợt kiểm kê” ở trang danh sách để snapshot tồn thật từ hệ thống."
+          description="Nhấn “Tạo đợt kiểm kê” ở trang danh sách để chốt tồn hiện tại của kho và bắt đầu đếm."
           style={{ marginBottom: 12 }}
           action={
             <Button type="primary" onClick={() => navigate(ROUTES.stocktake)}>
@@ -1276,38 +1346,46 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
           }
         />
       )}
-      {liveDoc && liveDoc.status !== "IN_PROGRESS" && (
+      {pendingNotice && liveDoc?.status !== "IN_PROGRESS" && (
         <Alert
-          type={liveDoc.status === "APPROVED" ? "success" : "warning"}
+          type={liveDoc?.status === "APPROVED" ? "success" : "warning"}
           showIcon
-          message={liveDoc.status === "APPROVED" ? "Đợt đã duyệt, chỉ đọc" : "Đợt đã gửi duyệt, chờ Kế toán tổng hợp"}
-          description="Kiểm kê đã khóa nhập liệu. Mọi điều chỉnh tồn (nếu có) thực hiện ở nghiệp vụ riêng, không ghi trực tiếp từ màn hình này."
+          message={pendingNotice.title}
+          description={pendingNotice.description}
           style={{ marginBottom: 12 }}
+          action={
+            pendingNotice.kind === "mine" && access.canAdjust ? (
+              <Button type="primary" onClick={() => navigate(`${ROUTES.stocktakeDiscrepancies}?batch=${encodeURIComponent(liveDoc!.id)}`)}>
+                Xem và duyệt chênh lệch
+              </Button>
+            ) : undefined
+          }
         />
       )}
 
       <section className="st-source-banner">
         <FileExcelOutlined />
         <div>
-          <strong>Tồn Asia: file ngày {data.asia.date}</strong>
+          <strong>{data.asia.fileName ? `Tồn Asia: file ngày ${data.asia.date || "—"}` : "Chưa tải file Asia"}</strong>
           <span>
-            {data.asia.fileName} · Tải lên bởi{" "}
-            {data.asia.uploadedBy}
+            {data.asia.fileName ? `${data.asia.fileName} · Tải lên bởi ${data.asia.uploadedBy || "—"}` : "Tải file Excel để đối chiếu độc lập với số tồn hệ thống."}
           </span>
         </div>
-        <Button onClick={() => navigate(ROUTES.stocktakeAsia)}>
-          Xem file nguồn
-        </Button>
+        {data.asia.fileName ? (
+          <Button onClick={() => navigate(ROUTES.stocktakeAsia)}>
+            Xem file nguồn
+          </Button>
+        ) : (
+          <Button onClick={() => navigate(ROUTES.stocktakeAsia)}>
+            Tải file Asia
+          </Button>
+        )}
       </section>
 
       <section className="st-panel st-count-progress st-count-progress-glass">
         <div className="st-progress-heading">
           <strong>
             Đã kiểm <b>{completed}</b> / {total} dòng
-            <span className="st-progress-live" title="Tính trực tiếp từ số dòng đã đếm / tổng dòng snapshot backend lúc tạo đợt">
-              <span className="st-progress-live-dot" />
-              {backendFailed ? "Mất kết nối backend" : liveDoc ? `Snapshot thật đợt ${liveDoc.stockTakeNumber}` : "Chưa có đợt kiểm kê"}
-            </span>
           </strong>
           <span className="st-progress-percent">{percent}% hoàn thành</span>
         </div>
@@ -1323,7 +1401,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
         />
         <div className="st-progress-sub">
           <span>Còn lại {Math.max(total - completed, 0)} dòng chưa kiểm</span>
-          <span>{liveDoc ? `Snapshot đợt ${liveDoc.stockTakeNumber} · cập nhật khi Lưu / Gửi duyệt` : backendFailed ? "Không tải được snapshot do mất kết nối" : "Chưa có snapshot vì chưa có đợt"}</span>
+          <span>{liveDoc ? `Đợt ${liveDoc.stockTakeNumber} · số liệu mới sau khi lưu hoặc gửi duyệt` : backendFailed ? "Không tải được do mất kết nối" : "Chưa có đợt kiểm kê"}</span>
         </div>
       </section>
 
@@ -1383,13 +1461,19 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
         <div className="st-count-warning">
           <InfoCircleOutlined />
           <span>
-            Kiểm kê không tự điều chỉnh tồn. Thực kiểm ghi một lần duy nhất; dòng đã đếm cần quy trình kiểm lại có lưu vết. Gửi duyệt yêu cầu 100% đã đếm và đủ lý do chênh lệch.
+            Kiểm kê không làm thay đổi tồn kho. Thực kiểm ghi một lần duy nhất; dòng đã đếm cần quy trình kiểm lại có lưu vết. Gửi duyệt yêu cầu đủ 100% dòng đã đếm và đủ lý do chênh lệch.
           </span>
         </div>
 
         <div className="st-panel-footer">
           <span>
-            Tồn Asia chỉ để đối chiếu. Tồn hệ thống và thực kiểm là dữ liệu nghiệp vụ, chỉ đọc từ snapshot lúc tạo đợt.
+            {liveDoc?.status !== "IN_PROGRESS"
+              ? "Đợt đã gửi duyệt/đã chốt — số thực kiểm giữ nguyên từ lúc ghi, không ghi lại."
+              : completed === total && total > 0
+                ? "Đã ghi đủ 100% dòng — dòng đã chốt hiện số đậm, không ghi lại. Sang bước 4 để giải trình và duyệt."
+                : pendingDraftCount > 0
+                  ? `Đang gõ dở ${pendingDraftCount} dòng — bấm “Lưu kết quả kiểm kê” để chốt, số đã chốt sẽ hiện đậm và không ghi lại.`
+                  : "Tồn Asia chỉ để đối chiếu. Số tồn hệ thống và thực kiểm giữ nguyên từ lúc tạo đợt."}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             {liveDoc?.status === "IN_PROGRESS" && (
@@ -1399,7 +1483,14 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
             )}
             <Button
               type="primary"
-              disabled={!access.canCount || liveDoc?.status !== "IN_PROGRESS"}
+              disabled={!access.canCount || liveDoc?.status !== "IN_PROGRESS" || pendingDraftCount === 0}
+              title={
+                liveDoc?.status !== "IN_PROGRESS"
+                  ? "Đợt không còn ở bước nhập liệu"
+                  : pendingDraftCount === 0
+                    ? "Chưa có số mới để ghi — dòng đã chốt không ghi lại"
+                    : `Ghi ${pendingDraftCount} dòng đang gõ dở`
+              }
               onClick={saveCounts}
               loading={saving}
             >
@@ -1416,15 +1507,21 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
 // 5. XỬ LÝ CHÊNH LỆCH
 // =====================================================
 
-function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive }: PageProps) {
+function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, refreshDocs, refreshActive }: PageProps) {
   const location = useLocation();
   const batchParam = new URLSearchParams(location.search).get("batch");
   // Logic thật: docs === null nghĩa là mất kết nối backend → báo lỗi thật.
   // docs === [] nghĩa là backend rỗng → hiện rỗng, không hiện số giả.
   const backendFailed = docs === null;
   const liveDocs = docs ?? [];
-  const scopedDocs = batchParam ? liveDocs.filter((d) => d.id === batchParam) : liveDocs;
-  const effectiveDocs = scopedDocs.length > 0 ? scopedDocs : liveDocs;
+  // Không fallback sang toàn bộ danh sách khi đã chọn đợt (?batch=...):
+  // tránh duyệt nhầm đợt khác khi đợt đang xem chưa tải kịp.
+  // Nếu đợt đang xem chưa nằm trong trang danh sách (phân trang), lấy từ chi tiết đã tải.
+  const batchDocs = batchParam ? liveDocs.filter((d) => d.id === batchParam) : liveDocs;
+  const effectiveDocs =
+    batchParam && batchDocs.length === 0 && activeDoc && activeDoc.id === batchParam
+      ? [activeDoc]
+      : batchDocs;
 
   const liveDiffs = effectiveDocs.flatMap((doc) =>
     doc.lines
@@ -1519,13 +1616,13 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
 
   const approveDoc = async (doc: StocktakeDoc) => {
     if (!access.canAdjust) {
-      message.error("Chỉ Kế toán tổng hợp (stocktake:approve) được duyệt.");
+      message.error("Chỉ Kế toán tổng hợp được duyệt.");
       return;
     }
     setBusy(true);
     try {
       await approveStocktake(doc.id);
-      message.success(`Đã duyệt đợt ${doc.stockTakeNumber}. Kiểm kê không tự điều chỉnh tồn.`);
+      message.success(`Đã duyệt đợt ${doc.stockTakeNumber}. Kiểm kê không làm thay đổi tồn kho.`);
       await refreshActive(doc.id);
     } catch (err) {
       const parsed = stocktakeErrorMessage(err);
@@ -1546,11 +1643,12 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
       void approveDoc(doc);
       return;
     }
-    message.warning("Backend chưa có quy trình kiểm lại có lưu vết; dòng đã đếm không được ghi lại (ALREADY_COUNTED).");
+    message.warning("Dòng đã kiểm đếm không được ghi lại. Cần quy trình kiểm lại có lưu vết.");
   };
 
   return (
     <>
+      <StocktakeSteps />
       <PageHeading
         title="Chênh lệch kiểm kê"
         subtitle="Kế toán kho giải trình; Kế toán tổng hợp duyệt chênh lệch — kiểm kê không tự điều chỉnh tồn"
@@ -1560,7 +1658,7 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
         <Alert
           type="error"
           showIcon
-          message="Không kết nối được backend kiểm kê"
+          message="Không tải được dữ liệu chênh lệch"
           description={backendNotice ?? "Vui lòng kiểm tra mạng và thử lại."}
           style={{ marginBottom: 12 }}
         />
@@ -1569,18 +1667,27 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
           type="info"
           showIcon
           message="Chưa có dòng chênh lệch nào"
-          description="Backend chưa ghi nhận chênh lệch (đã đếm và lệch hệ thống ≠ 0). Asia chỉ để đối chiếu."
+          description="Chưa ghi nhận chênh lệch (đã đếm và lệch khác 0). Asia chỉ để đối chiếu."
           style={{ marginBottom: 12 }}
         />
-      ) : (
+      ) : selected?.doc ? (
         <Alert
-          type="info"
+          type={selected.doc.status === "APPROVED" ? "success" : selected.doc.status === "PENDING_APPROVAL" ? "warning" : "info"}
           showIcon
-          message={`Đang hiển thị ${list.length} dòng chênh lệch từ backend`}
-          description="Danh sách lệch lấy từ snapshot hệ thống (đã đếm và lệch ≠ 0). Gửi duyệt cần stocktake:manage, duyệt cần stocktake:approve. Asia chỉ đối chiếu."
+          message={
+            selected.doc.status === "APPROVED"
+              ? `Đợt ${selected.doc.stockTakeNumber} đã duyệt — số liệu đã chốt, không tự đổi tồn kho.`
+              : selected.doc.status === "PENDING_APPROVAL"
+                ? access.canAdjust
+                  ? `Đợt ${selected.doc.stockTakeNumber} đang chờ bạn duyệt: kiểm tra lý do rồi bấm “Duyệt chênh lệch”.`
+                  : `Đợt ${selected.doc.stockTakeNumber} đã gửi duyệt, đang chờ Kế toán tổng hợp duyệt. Vui lòng chờ.`
+                : access.canAdjust
+                  ? `Đợt ${selected.doc.stockTakeNumber} đang kiểm kê — Kế toán kho nhập đủ 100% thực kiểm ở bước 2 rồi Gửi duyệt, sau đó bạn duyệt tại đây.`
+                  : `Đợt ${selected.doc.stockTakeNumber} đang kiểm kê — hãy nhập đủ 100% thực kiểm ở bước 2 rồi bấm “Gửi duyệt”. Nút “Duyệt chênh lệch” chỉ mở sau khi gửi duyệt.`
+          }
           style={{ marginBottom: 12 }}
         />
-      )}
+      ) : null}
 
       <div className="st-difference-grid">
         <section className="st-panel st-difference-sidebar">
@@ -1648,12 +1755,15 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
 
               <div className="st-difference-stats">
                 {[
-                  { label: "Tồn Asia", value: selected.asia },
-                  { label: "Tồn trên web", value: selected.web },
-                  { label: "Thực kiểm", value: selected.counted },
+                  { label: "Tồn Asia", value: formatViQty(selected.asia) },
+                  { label: "Tồn hệ thống", value: formatViQty(selected.web) },
+                  { label: "Thực kiểm", value: formatViQty(selected.counted) },
                   {
                     label: "Lệch với Asia",
-                    value: selected.counted - (selected.asia ?? 0),
+                    value: (() => {
+                      const v = selected.counted - (selected.asia ?? 0);
+                      return v > 0 ? `+${formatViQty(v)}` : v < 0 ? `−${formatViQty(Math.abs(v))}` : "0";
+                    })(),
                   },
                 ].map((item, index) => (
                   <div
@@ -1718,33 +1828,39 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
                 <div className="st-difference-notice">
                   <InfoCircleOutlined />
                   <span>
-                    Kiểm kê không tự điều chỉnh tồn. Duyệt chỉ chuyển PENDING_APPROVAL -{">"} APPROVED và ghi người/ngày duyệt.
+                    Kiểm kê không làm thay đổi tồn kho. Duyệt để chốt số liệu đợt và ghi người, ngày duyệt.
                   </span>
                 </div>
               </div>
 
               <div className="st-difference-actions">
-                <Button
-                  disabled={
-                    !selected?.doc ||
-                    busy ||
-                    !access.canCount ||
-                    selected.doc.status !== "IN_PROGRESS"
-                  }
-                  loading={busy}
-                  onClick={() =>
-                    selected?.doc && void submitDoc(selected.doc)
-                  }
-                  title={
-                    !access.canCount
-                      ? "Cần quyền stocktake:manage để gửi duyệt"
-                      : selected?.doc?.status !== "IN_PROGRESS"
-                        ? "Chỉ gửi duyệt khi đợt đang kiểm kê"
-                        : "Gửi duyệt: yêu cầu 100% đã đếm và đủ lý do chênh lệch"
-                  }
-                >
-                  Gửi duyệt
-                </Button>
+                {/* Kho gửi duyệt, Tổng hợp duyệt: chỉ hiện Gửi duyệt khi đợt còn IN_PROGRESS và người xem không có quyền duyệt.
+                    Gửi duyệt chính thực hiện ở bước 2 (Thực hiện kiểm kê). Đợt PENDING/APPROVED thì ẩn hẳn, tránh nút mờ gây rối. */}
+                {selected?.doc?.status === "IN_PROGRESS" && !access.canAdjust && (
+                  <Button
+                    disabled={
+                      !selected?.doc ||
+                      busy ||
+                      !access.canCount ||
+                      selected.doc.status !== "IN_PROGRESS"
+                    }
+                    loading={busy}
+                    onClick={() =>
+                      selected?.doc && void submitDoc(selected.doc)
+                    }
+                    title={
+                      !access.canCount
+                        ? "Bạn chưa có quyền gửi duyệt"
+                        : selected?.doc?.status !== "IN_PROGRESS"
+                          ? selected?.doc?.status === "PENDING_APPROVAL"
+                            ? "Đợt đã gửi duyệt, đang chờ Kế toán tổng hợp duyệt"
+                            : "Chỉ gửi duyệt khi đợt đang kiểm kê"
+                          : "Gửi duyệt: yêu cầu đủ 100% dòng đã đếm và đủ lý do chênh lệch"
+                    }
+                  >
+                    Gửi duyệt
+                  </Button>
+                )}
 
                 <Button
                   type="primary"
@@ -1760,10 +1876,10 @@ function StocktakeDifferences({ data, access, docs, backendNotice, refreshActive
                   }
                   title={
                     !access.canAdjust
-                      ? "Chỉ Kế toán tổng hợp (stocktake:approve) được duyệt"
+                      ? "Chỉ Kế toán tổng hợp được duyệt"
                       : selected?.doc?.status !== "PENDING_APPROVAL"
                         ? "Chỉ duyệt khi đợt đã gửi duyệt"
-                        : "Duyệt: IN_PROGRESS -> PENDING_APPROVAL -> APPROVED, không tự điều chỉnh tồn"
+                        : "Duyệt để chốt số liệu đợt kiểm kê"
                   }
                 >
                   Duyệt chênh lệch
@@ -1803,7 +1919,7 @@ export default function Stocktake() {
     } catch (err) {
       const parsed = stocktakeErrorMessage(err);
       setDocs(null);
-      setBackendNotice(`${parsed.message} (mã: ${parsed.code ?? "NETWORK"}). Tồn hệ thống lấy từ snapshot backend khi có kết nối; Asia vẫn chỉ đối chiếu.`);
+      setBackendNotice(parsed.message);
     }
   }, []);
 
