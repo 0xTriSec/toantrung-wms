@@ -50,7 +50,9 @@ Nguồn đối chiếu: `backend/prisma/seed.ts` (`PERMISSIONS` có `ai:use`; `M
 
 (*) Giám đốc hiện **chưa** có quyền `ai:use` trong `seed.ts` (MATRIX của `DIRECTOR` chỉ có `outbound:view`, `outbound:approve`, `stock:view`, `report:export`). Muốn Giám đốc đọc báo cáo bằng AI thì phải sửa `authorization-matrix.md` và `MATRIX` trong `backend/prisma/seed.ts` trong một thay đổi riêng. Kể cả khi được cấp `ai:use`, Giám đốc vẫn không có `journal:view` và `stocktake:manage` nên Trợ lý không đọc nhật ký hay kiểm kê cho Giám đốc.
 
-Lưu ý trang Báo cáo AI (`/ai-report`, route `ROUTES.aiReport`): route này hiện khai báo `RequirePermission code="stock:view"` trong `AppRoutes.tsx` (không đòi `ai:use` ở tầng route), nhưng API `POST /ai/reports` ở backend vẫn đòi `ai:use`. Thực tế người không có `ai:use` vẫn mở được trang nhưng gọi API sẽ bị `403`.
+Lưu ý hai trang báo cáo (khớp code hiện tại):
+- `/reports` (“Báo cáo nhập – xuất – tồn”, `StockReportPage.tsx`, quyền `stock:view`): đọc số THẬT từ `GET /stock-reports`, gom theo (kho × mã × lô × loại tồn), tách 3 nhóm vật tư / CCDC / thu hồi.
+- `/ai-report` (“Báo cáo Mela AI beta nhập xuất tồn”, `AiReportPage.tsx`, route quyền `stock:view`): CODE TÍNH SỐ qua `GET /ai-report/inventory-summary|restock-suggestions|reuse-suggestions|activity-log|threshold-config` (+ `PUT /ai-report/threshold-config` cần `catalog:manage`); AI chỉ là nút “Diễn giải bằng AI” tùy chọn gọi `POST /ai/reports|/low-stock|/reusable` và vẫn cần `ai:use`. Người không có `ai:use` vẫn mở được trang, xem đủ số liệu code; chỉ nút AI báo thiếu quyền. Tab 2 fetch 1 lần 100 dòng rồi lọc KPI/từ khóa ở client (không reload, không nháy); ô lọc dùng class scoped `.ai-report-filter` cao 38px, input-inner trong suốt không viền (không dùng global `report-liquid-glass.css`).
 
 ## 4. Bật tắt chế độ AI (khớp `AiSettingsService` + `configuration.ts`)
 

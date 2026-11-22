@@ -110,6 +110,7 @@ Chỉ tạo yêu cầu khi tài khoản tồn tại, đang hoạt động và ch
 | POST | `/users/:id/unlock` | Mở khóa, chỉ áp dụng cho tài khoản `LOCKED` |
 | POST | `/users/:id/disable` | Ngừng sử dụng (thay cho xóa), thu hồi mọi phiên |
 | POST | `/users/:id/enable` | Kích hoạt lại tài khoản `DISABLED` |
+| GET | `/users/login-history?q=&status=&from=&to=&page=&pageSize=` | Lịch sử đăng nhập (chỉ Kế toán tổng hợp, nguồn `auth_events`) |
 
 Tạo tài khoản, request:
 ```json
@@ -192,6 +193,88 @@ Chuông thông báo ở header (frontend `features/notifications/NotificationBel
 | GET | `/permissions` | Danh sách quyền |
 
 Vai trò và ma trận quyền được thay đổi bằng seed và migration, không có API sửa.
+
+### Lịch sử đăng nhập (cần `user:manage`, chỉ Kế toán tổng hợp)
+
+`GET /users/login-history?q=&status=&from=&to=&page=&pageSize=` đọc từ bảng `auth_events`
+sẵn có (`type` = `LOGIN_SUCCESS` / `LOGIN_FAILED`), mới nhất lên đầu. Không tạo bảng mới,
+không migration.
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `q` | Tìm theo tài khoản / họ tên (khớp `username_attempted`, `account.username`, `account.fullName`) |
+| `status` | `SUCCESS` (ánh xạ `LOGIN_SUCCESS`) hoặc `FAILED` (ánh xạ `LOGIN_FAILED`) |
+| `from` / `to` | Khoảng thời gian ISO (lọc `createdAt`) |
+| `page`, `pageSize` | Phân trang (`pageSize` tối đa 100) |
+
+Mỗi dòng trả: `username`, `fullName`, `createdAt`, `ip`, `ipKind`, `browser`, `browserVersion`, `os`,
+`status` (`SUCCESS` / `FAILED`), `failReason` (`INVALID_CREDENTIALS` / `ACCOUNT_LOCKED` /
+`ACCOUNT_DISABLED` / `PASSWORD_EXPIRED`, `null` khi thành công, `"Không xác định"` ở UI khi
+bản ghi cũ thiếu `detail.reason`). Trình duyệt/HĐH được tách
+thuần từ `User-Agent` ở backend (Edge/Chrome/Firefox/Safari/IE + Windows/macOS/iOS/Android/Linux),
+không thêm dependency mới. UA không nhận dạng được (vd. PowerShell, script) thì `browser = null`,
+UI hiện "Không xác định", không tự điền giá trị giả.
+
+Bảo mật & IP (xác minh bằng thí nghiệm, không suy đoán): luồng thật là
+Browser → Nginx (`frontend:5173`) → Backend (`backend:3000`).
+`docker network inspect` cho subnet `172.20.0.0/16`, gateway `172.20.0.1`;
+Docker Desktop NAT che IP thật của máy client nên Nginx chỉ thấy
+`$remote_addr = 172.20.0.1` và Backend chỉ nhận được gateway này — đó KHÔNG phải
+IP máy người dùng. Backend dùng `resolveClientIp()` (`backend/src/common/ip.util.ts`):
+chuẩn hoá `::ffff:x.x.x.x` → `x.x.x.x`, chỉ tin `req.ip` đã qua `trust proxy = 1` hop
+Nginx đáng tin (header giả qua Nginx bị loại — thí nghiệm C), và fail-closed khi gọi
+thẳng `backend:3000` (socket gateway được ưu tiên, thí nghiệm B/F1 chứng minh header giả
+`9.9.9.9` bị loại). `GET /users/login-history` trả thêm `ipKind` để UI minh bạch:
+`DOCKER_GATEWAY` (ghi chú "Gateway Docker (IP thật bị NAT che)"),
+`LOOPBACK` (`::1`/`127.0.0.1` khi bypass Nginx),
+`PRIVATE_LAN` (IP LAN thật, chỉ thấy khi backend chạy ngoài Docker),
+`PUBLIC`, `UNKNOWN` (hiện "Không xác định", không bịa IP).
+Lịch sử cũ giữ nguyên bản gốc trong DB, chỉ phân loại lúc đọc. Không ghi mật khẩu, JWT hay
+refresh token — `auth_events` chỉ lưu `ip` / `userAgent` / `usernameAttempted`.
+
+Phân quyền: route nằm trong `UserRoleController` phủ `@RequirePermissions('user:manage')`
+ở cấp class nên mọi vai trò thiếu `user:manage` (Kế toán kho, Giám đốc, Kinh doanh, NCC)
+gọi trực tiếp đều 403. Frontend khóa lớp thứ hai ở cấp tab trong `AuditLog.tsx`
+(`canViewLoginHistory = permissions.includes('user:manage')`). Tab hiển thị tại
+`/audit-log/permissions` ở vị trí thứ 2 (Người dùng → Lịch sử đăng nhập → Vai trò & phân quyền
+→ Yêu cầu cấp lại mật khẩu). Test: `backend/src/modules/user-role/login-history.spec.ts`
+(8 cases: tách UA, map trạng thái, không lộ secret, lọc `FAILED`, 400 khi sai `status`/thời gian).
+
+### Cảnh báo an ninh đăng nhập thất bại theo IP (cần `user:manage`, chỉ Kế toán tổng hợp)
+
+Chốt BA 22/11/2026: cùng một IP thất bại ≥ 5 lần trong 15 phút (`LOGIN_MAX_ATTEMPTS` /
+`LOGIN_WINDOW_MINUTES` tái dùng từ throttle) thì hệ thống tạo cảnh báo (không chặn luồng đăng nhập).
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/security-alerts?status=&page=&pageSize=` | Danh sách cảnh báo, `unreadCount` do BE đếm (không dùng localStorage) |
+| PATCH | `/security-alerts/:id/read` | Đánh dấu đã đọc 1 cảnh báo |
+| PATCH | `/security-alerts/read-all` | Đánh dấu đã đọc toàn bộ |
+
+Nguồn đếm: bảng `auth_events` sẵn có (`LOGIN_FAILED` / `LOGIN_SUCCESS`, reset khi có
+`LOGIN_SUCCESS` cùng IP — cùng ngữ nghĩa với `LoginThrottleService` nên không lệch ngưỡng chặn).
+Lưu trữ: bảng mới `security_alerts` (`ip`, `ipKind`, `failureCount`, `windowMinutes`,
+`firstSeenAt`, `lastSeenAt`, `usernames[]`, `status UNREAD/READ`, `readAt/readById`) +
+migration `20261122000000_security_alerts`. Hook `AuthService.login()` gọi
+`SecurityAlertService.evaluateAfterFailure(ip, username)` sau mỗi `LOGIN_FAILED` (4 nhánh:
+sai tài khoản, sai mật khẩu, khóa/ngừng, mật khẩu tạm hết hạn); lỗi cảnh báo không chặn đăng nhập.
+
+Chống spam: unique từng phần `security_alerts_one_unread_per_ip` — mỗi IP tối đa 1 `UNREAD`;
+lần 6+ `UPDATE` cảnh báo đó (số lần, mốc mới, gộp username tối đa 20), không `INSERT` mới;
+đua đồng thời `P2002` thì gộp vào bản thắng. `LOGIN_SUCCESS` reset đếm nên văn phòng chung IP
+không bị cảnh báo oan. Bỏ qua IP null (không tạo cảnh báo); IP gateway Docker `172.20.0.1`
+vẫn đếm/gộp nhưng ghi rõ `ipKind=DOCKER_GATEWAY` để KTT không nhầm là IP attacker.
+Không lưu mật khẩu/JWT/token — chỉ IP, số lần, cửa sổ, mốc thời gian, danh sách username.
+
+Phân quyền: controller phủ `@RequirePermissions('user:manage')` — chỉ GENERAL_ACCOUNTANT có
+quyền này (DIRECTOR không có nên tự 403, không cần quyền mới). BOLA: `id` là uuid nội bộ,
+không chứa accountId nên không lộ dữ liệu chéo; người nhận cố định, client không tự đổi được.
+Frontend: chuông `NotificationBell.tsx` gộp badge `unseenCount (reset) + unreadCount (alert)`;
+mở chuông chỉ refresh, KHÔNG tự mark-read — bấm từng cảnh báo (đánh dấu đã đọc + sang tab
+Lịch sử đăng nhập) hoặc "Đánh dấu đã đọc toàn bộ cảnh báo". Chỉ `canManageUser` mới fetch/hiển thị.
+Test: `security-alert.service.spec.ts` (7 cases: 1–4 không tạo, lần 5 tạo + gộp username,
+6+ update không insert, IP null bỏ qua, success reset đếm, IP khác tạo riêng, P2002 gộp)
++ `securityAlert.service.test.ts` (3 cases FE).
 
 ## 6. Quy tắc dữ liệu
 

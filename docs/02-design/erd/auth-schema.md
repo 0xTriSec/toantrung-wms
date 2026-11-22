@@ -157,6 +157,31 @@ model AuthEvent {
 
 Các loại sự kiện: `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`, `PASSWORD_RESET_APPROVED`, `PASSWORD_RESET_REJECTED`, `ACCOUNT_CREATED`, `ACCOUNT_LOCKED`, `ACCOUNT_UNLOCKED`, `ACCOUNT_DISABLED`, `ACCOUNT_ENABLED`, `ROLE_CHANGED`. Với `ROLE_CHANGED`, `detail` lưu vai trò cũ, vai trò mới, lý do và người thao tác.
 
+// Cảnh báo an ninh đăng nhập thất bại theo IP (chốt BA 22/11/2026: ≥5 lần/15 phút).
+// Bảng mới `security_alerts`, migration `20261122000000_security_alerts`, chỉ Kế toán tổng hợp
+// (`user:manage`) được đọc qua `GET /security-alerts`. Mỗi IP tối đa 1 `UNREAD`
+// (unique từng phần `security_alerts_one_unread_per_ip`) để chống spam.
+model SecurityAlert {
+  id           String   @id @default(uuid())
+  type         String   @default("LOGIN_FAILURE_BURST")
+  ip           String
+  ipKind       String   @map("ip_kind") // UNKNOWN | LOOPBACK | DOCKER_GATEWAY | PRIVATE_LAN | PUBLIC
+  failureCount Int      @map("failure_count")
+  windowMinutes Int     @map("window_minutes")
+  firstSeenAt  DateTime @map("first_seen_at")
+  lastSeenAt   DateTime @map("last_seen_at")
+  usernames    String[] @default([])
+  status       String   @default("UNREAD") // UNREAD | READ
+  readAt       DateTime? @map("read_at")
+  readById     String?  @map("read_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([ip, createdAt])
+  @@map("security_alerts")
+}
+
 Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_events` vào đó hay giữ riêng, tránh hai nơi cùng ghi một loại sự kiện.
 
 ## 4. Ràng buộc

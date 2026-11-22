@@ -3,10 +3,10 @@
 | Mục | Nội dung |
 |---|---|
 | Mã tài liệu | AI-06 |
-| Phiên bản | 0.2 |
-| Ngày | 13/11/2026 |
+| Phiên bản | 0.3 |
+| Ngày | 22/11/2026 |
 | Nguồn | File BA `Nguong_canh_bao_nhap_kho.xlsx` (đặt trong `qa/data/`, gitignored, không commit) + yêu cầu BA |
-| Trạng thái | Đã triển khai GĐ4 commit `ee7f358`; backend Docker đã map đủ 3 route, migration `20261113000000_ai_threshold_audit` đã apply |
+| Trạng thái | Đã triển khai GĐ4 commit `ee7f358`; tối ưu `/ai-report` 2026-11-22 (4 tab, lọc KPI client, `.ai-report-filter` 38px); backend Docker đã map đủ route, migration `20261113000000_ai_threshold_audit` đã apply |
 
 ## 1. Mục tiêu
 
@@ -67,9 +67,10 @@ ELSE → An toàn
 
 ## 6. Nhật ký hoạt động (audit-log)
 
-- Hiện tại `AuditLog.tsx` dùng mock. Cần bảng `audit_logs` thật:
-  `id, actorId, action (ai:use / inbound:create / outbound:approve...), entity, entityId, detail Json, createdAt`.
-- Tool `search_audit` cho Mela tra cứu: ai đã tạo lệnh nào, đã xem kho nào. Bắt buộc ghi `asOf + kỳ + nguồn tool` để dễ đối chiếu (ý BA: báo DL cụ thể).
+- `AuditLog.tsx` đã nối bảng `audit_logs` thật:
+  `id, actorId, action (ai:use / inbound:create / outbound:approve / STOCKTAKE_* ...), entity, entityId, detail Json, createdAt`.
+- Sự kiện kiểm kê đã ghi: `STOCKTAKE_CREATE` (tạo đợt), `STOCKTAKE_COUNT` (nhập số kiểm), `STOCKTAKE_SUBMIT` (gửi duyệt), `STOCKTAKE_APPROVE` (duyệt), `STOCKTAKE_CANCEL` (xóa mềm đợt). Ô lọc "Hành động" có đủ 5 sự kiện + ô "Đối tượng" có "Đợt kiểm kê".
+- Tool `search_audit` cho Mela tra cứu: ai đã tạo lệnh nào, đã xem kho nào, ai tạo/gửi/duyệt/xóa đợt kiểm kê nào. Bắt buộc ghi `asOf + kỳ + nguồn tool` để dễ đối chiếu (ý BA: báo DL cụ thể).
 
 ## 7. Sơ đồ cần bổ sung (B5)
 
@@ -79,4 +80,4 @@ ELSE → An toàn
 
 ## 8. Thứ tự triển khai đã duyệt
 
-B0 tài liệu → B1 schema thresholds → B2 tool tồn thấp → B3 tool thu hồi + audit → B4 UI 3 tabs → B5 sơ đồ → B6 test/build/commit.
+B0 tài liệu → B1 schema thresholds → B2 tool tồn thấp → B3 tool thu hồi + audit → B4 UI 4 tab → B5 sơ đồ → B6 test/build/commit.
