@@ -64,7 +64,7 @@ export class LoginThrottleService {
    * Kiểm tra trước khi xác thực mật khẩu. Ném 429 nếu đã vượt ngưỡng sai.
    * Gọi sớm để không tốn CPU băm mật khẩu (argon2) cho request bị chặn.
    */
-  async assertNotBlocked(username: string, ip?: string): Promise<void> {
+  async assertNotBlocked(username: string, ip?: string | null): Promise<void> {
     const [userFailures, ipFailures] = await Promise.all([
       this.countFailures({ usernameAttempted: username }, this.userWindowMinutes),
       ip ? this.countFailures({ ip }, this.ipWindowMinutes) : Promise.resolve(0),
