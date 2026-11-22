@@ -127,7 +127,7 @@
 
 .al-role-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   min-height: 64px;
   border-bottom: 1px solid #d9e5ed;
 }
@@ -200,10 +200,97 @@
   background: #f7fbfe !important;
 }
 
-/* PERMISSION MATRIX */
+/* PERMISSION MATRIX — gọn, cân đối, thẳng hàng */
 
-.al-permission-table .ant-table-thead > tr > th:not(:first-child) {
+.al-permission-panel {
+  overflow: hidden;
+}
+
+/* Dải tóm tắt thay cho 5 thẻ lệch cột: 1 hàng duy nhất, không tranh chấp với cột bảng. */
+.al-perm-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid #d9e5ed;
+  background: rgb(248 250 252 / 70%);
+}
+
+.al-perm-legend-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.al-perm-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #eef4f9;
+  border: 1px solid #d9e5ed;
+  color: #38536b;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.al-perm-chip b {
+  color: #0a4d8f;
+  font-weight: 700;
+}
+
+.al-perm-chip-hot {
+  background: #e6f4ff;
+  border-color: #bae0ff;
+}
+
+.al-perm-legend-total {
+  color: #667889;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* Header 2 dòng: tên vai trò + số quyền — canh giữa tuyệt đối. */
+.al-perm-head {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.al-perm-head-name {
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.al-perm-head-sub {
+  font-weight: 600;
+  font-size: 11px;
+  color: #0a4d8f;
+  background: rgb(255 255 255 / 70%);
+  border: 1px solid #d9e5ed;
+  border-radius: 999px;
+  padding: 0 8px;
+  line-height: 17px;
+}
+
+.al-permission-table .ant-table-thead > tr > th {
   text-align: center;
+  vertical-align: middle;
+}
+
+.al-permission-table .ant-table-thead > tr > th:first-child {
+  text-align: left;
+}
+
+.al-permission-table .ant-table-tbody > tr > td {
+  vertical-align: middle;
 }
 
 .al-permission-table .ant-table-tbody > tr > td:not(:first-child) {
@@ -214,16 +301,57 @@
   text-align: left;
 }
 
-.al-permission-mark {
-  display: inline-block;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 18px;
+/* Hàng nhóm: 1 dải duy nhất, không lặp pill từng dòng. */
+.al-perm-group-row > td {
+  background: #eef4f9 !important;
+  border-bottom: 1px solid #cbdcee !important;
+  padding: 7px 16px !important;
+  height: auto !important;
 }
 
-.al-permission-mark.allowed,
+.al-perm-group-cell {
+  text-align: left !important;
+}
+
+.al-perm-group-label {
+  color: #0a4d8f;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.al-perm-func {
+  color: #24384e;
+  font-weight: 500;
+}
+
+.al-perm-data-row:hover > td {
+  background: #f2f8fe !important;
+}
+
+.al-permission-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.al-permission-mark.allowed {
+  color: #15803d;
+  background: #e8f7ef;
+  border: 1px solid #bbe6c9;
+}
+
 .al-permission-mark.denied {
-  color: #159765;
+  color: #b6c2cf;
+  background: #f4f6f8;
+  border: 1px solid #e3e9ef;
 }
 
 .al-users-placeholder {
@@ -396,6 +524,31 @@
 .al-action-adjust {
   background: #fff2e1;
   color: #b7690c;
+}
+
+.al-action-stocktake-create {
+  background: #e6f4ff;
+  color: #0958d9;
+}
+
+.al-action-stocktake-count {
+  background: #e8f3fc;
+  color: #116ebd;
+}
+
+.al-action-stocktake-submit {
+  background: #fff2e1;
+  color: #b7690c;
+}
+
+.al-action-stocktake-approve {
+  background: #e8f7ef;
+  color: #16845d;
+}
+
+.al-action-stocktake-cancel {
+  background: #fdebec;
+  color: #e5484d;
 }
 
 /* USER LIST - NGUOI DUNG & PHAN QUYEN */
@@ -689,6 +842,18 @@
   .al-role-card {
     padding: 11px;
   }
+
+  .al-role-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .al-role-card:nth-child(3) {
+    border-right: none;
+  }
+
+  .al-role-card:nth-child(n + 4) {
+    border-top: 1px solid #d9e5ed;
+  }
 }
 
 @media (max-width: 900px) {
@@ -793,6 +958,12 @@
 .al-filter-select .ant-select-selection-item, .al-filter-select .ant-select-selection-placeholder { font-size:13.5px !important; font-weight:500 !important; color:#243d55 !important; }
 .al-filter-button.ant-btn { min-height:40px !important; border-radius:10px !important; border:1px solid #dbe6f1 !important; background:linear-gradient(135deg, rgb(255 255 255 / 92%), rgb(240 249 255 / 85%)) !important; box-shadow:inset 0 1px 0 #fff, 0 1px 4px rgb(15 60 107 / 6%) !important; backdrop-filter:blur(8px) saturate(1.2); -webkit-backdrop-filter:blur(8px) saturate(1.2); font-size:13.5px !important; transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .3s ease !important; }
 .al-filter-button.ant-btn:hover { transform:translateY(-1px); border-color:#bcd7ec !important; box-shadow:inset 0 1px 0 #fff, 0 4px 12px rgb(15 60 107 / 10%) !important; }
+/* Nut Xoa loc: do ro rang khi dang loc, mo khi chua loc. */
+.al-filter-button.al-clear-active.ant-btn { border-color:#f5a3a3 !important; background:linear-gradient(135deg, rgb(255 241 240 / 95%), rgb(255 228 226 / 85%)) !important; color:#c0362c !important; font-weight:700 !important; }
+.al-filter-button.al-clear-active.ant-btn:hover { transform:translateY(-1px); border-color:#e5484d !important; color:#a8071a !important; box-shadow:inset 0 1px 0 #fff, 0 4px 12px rgb(229 72 77 / 18%) !important; }
+.al-filter-button.ant-btn:disabled { opacity:.55; cursor:not-allowed; }
+/* Nhom lua chon trong dropdown loc: tieu de nhom ro, ke toan de quet. */
+.al-filter-popup .ant-select-item-group { color:#034ea2 !important; font-size:12px !important; font-weight:700 !important; text-transform:uppercase; letter-spacing:.3px; }
 .al-table .ant-table-thead > tr > th { background:#eef4f9 !important; color:#36566f !important; font-size:12.5px !important; font-weight:700 !important; letter-spacing:.3px !important; text-transform:uppercase; border-bottom:2px solid #cbdcee !important; text-shadow:0 1px 0 #fff; padding:11px 12px !important; }
 .al-table .ant-table-tbody > tr > td { font-size:13.5px !important; font-weight:500 !important; line-height:19px !important; color:#33475b !important; padding:11px 12px !important; border-bottom:1px solid #eef3f8 !important; }
 .al-table .ant-table-tbody > tr:nth-child(even) > td { background:rgb(251 253 255 / 80%); }
@@ -803,7 +974,106 @@
 .al-user-page .ant-input, .al-user-page .ant-select-selection-item, .al-user-page .ant-select-selection-placeholder, .al-user-page .ant-btn { font-size:13.5px !important; font-weight:500 !important; }
 .al-user-table .ant-table-thead > tr > th { font-size:12.5px !important; font-weight:700 !important; background:#eef4f9 !important; color:#36566f !important; border-bottom:2px solid #cbdcee !important; }
 .al-user-table .ant-table-tbody > tr > td { font-size:13.5px !important; }
-.al-permission-mark { font-size:13.5px !important; }
+/* Ghi chú nguồn ma trận — giữ 1 dòng duy nhất cuối bảng, tránh rối. */
+.al-permission-note {
+  padding: 10px 14px 12px;
+  border-top: 1px solid #e9eff5;
+  color: #667889;
+  font-size: 12.5px;
+  line-height: 19px;
+  background: rgb(251 253 255 / 70%);
+}
+.al-permission-note b { color: #0a4d8f; font-weight: 700; }
+/* Nhãn Admin cho Kế toán tổng hợp + khóa đổi vai trò admin gốc */
+.al-admin-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.al-admin-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #1d3f5e;
+}
+.al-admin-tag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(135deg, #0a63b8 0%, #0878ba 55%, #0a93c9 100%);
+  border: 1px solid rgb(255 255 255 / 45%);
+  box-shadow: 0 1px 6px rgb(8 120 186 / 30%), inset 0 1px 0 rgb(255 255 255 / 45%);
+}
+.al-admin-lock-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #873800;
+  font-size: 13px;
+  line-height: 19px;
+}
+/* Nút Tìm / Tạo tài khoản đồng bộ Liquid Glass với nút bảng */
+.al-user-topbar .al-user-top-btn.ant-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #dbe6f1 !important;
+  background: linear-gradient(135deg, rgb(255 255 255 / 92%) 0%, rgb(240 249 255 / 85%) 55%, rgb(224 242 254 / 75%) 100%) !important;
+  color: #2b4a64 !important;
+  box-shadow: 0 1px 8px rgb(2 132 199 / 8%), 0 2px 10px rgb(15 60 107 / 6%), inset 0 1px 0 #fff !important;
+  backdrop-filter: blur(12px) saturate(1.35);
+  -webkit-backdrop-filter: blur(12px) saturate(1.35);
+  transition: transform 0.35s cubic-bezier(.22, 1, .36, 1), box-shadow 0.3s ease !important;
+}
+.al-user-topbar .al-user-top-btn.ant-btn::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 0;
+  height: 52%;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 55%), rgb(255 255 255 / 0%));
+  pointer-events: none;
+}
+.al-user-topbar .al-user-top-btn.ant-btn:hover {
+  transform: translateY(-1px);
+  border-color: #bcd7ec !important;
+  color: #034ea2 !important;
+  box-shadow: 0 1px 8px rgb(2 132 199 / 10%), 0 6px 18px rgb(15 60 107 / 12%), inset 0 1px 0 #fff !important;
+}
+.al-user-topbar .al-user-create-btn.ant-btn-primary {
+  border: 1px solid rgb(255 255 255 / 35%) !important;
+  background: linear-gradient(135deg, #0a63b8 0%, #0878ba 55%, #0a93c9 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 2px 10px rgb(8 120 186 / 28%), inset 0 1px 0 rgb(255 255 255 / 45%) !important;
+}
+.al-user-topbar .al-user-create-btn.ant-btn-primary:hover {
+  color: #fff !important;
+  border-color: rgb(255 255 255 / 55%) !important;
+  filter: brightness(1.05);
+}
 /* Yêu cầu cấp lại mật khẩu: chữ to rõ, đồng bộ Liquid Glass */
 .reset-requests-page h2 { font-size:16px !important; font-weight:700 !important; color:#1d3f5e !important; letter-spacing:-.15px; margin:0 0 14px !important; }
 .reset-requests-table.ant-table-wrapper .ant-table-thead > tr > th { background:#eef4f9 !important; color:#36566f !important; font-size:12.5px !important; font-weight:700 !important; letter-spacing:.3px !important; text-transform:uppercase; border-bottom:2px solid #cbdcee !important; text-shadow:0 1px 0 #fff; padding:11px 12px !important; white-space:nowrap; }

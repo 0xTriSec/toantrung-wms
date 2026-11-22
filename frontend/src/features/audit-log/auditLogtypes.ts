@@ -1,4 +1,4 @@
-export type AuditAction = "create" | "edit" | "confirm" | "cancel" | "adjust";
+export type AuditAction = "create" | "edit" | "confirm" | "cancel" | "adjust" | "stocktake-create" | "stocktake-count" | "stocktake-submit" | "stocktake-approve" | "stocktake-cancel";
 
 export interface AuditLogEntry {
   id: string;
@@ -19,9 +19,15 @@ export interface AuditLogEntry {
 export interface PermissionRow {
   key: string;
   functionName: string;
+  /** Nhóm chức năng để kế toán quét nhanh (Danh mục, Xuất kho, ...). */
+  group?: string;
   warehouseAccountant: boolean;
   generalAccountant: boolean;
   boardOfDirectors: boolean;
+  /** Bộ phận kinh doanh — chỉ xem đơn xuất đã duyệt. */
+  sales: boolean;
+  /** Nhà cung cấp — chỉ xem đơn của chính mình. */
+  supplier: boolean;
 }
 
 export interface RoleInfo {

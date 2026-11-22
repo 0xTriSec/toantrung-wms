@@ -34,6 +34,8 @@ import type {
 import { fetchAuditLogs, getAuditLogData } from "./auditLogservice";
 import UserListPage from "../user-role/UserListPage";
 import ResetRequestsPage from "../user-role/ResetRequestsPage";
+import LoginHistoryPage from "../user-role/LoginHistoryPage";
+import { useAuth } from "../auth/AuthContext";
 
 import "./AuditLog.css";
 
@@ -43,6 +45,11 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   confirm: "Xác nhận",
   cancel: "Hủy",
   adjust: "Điều chỉnh",
+  "stocktake-create": "Tạo đợt kiểm kê",
+  "stocktake-count": "Nhập số kiểm",
+  "stocktake-submit": "Gửi duyệt",
+  "stocktake-approve": "Duyệt đợt",
+  "stocktake-cancel": "Xóa đợt",
 };
 
 type AuditPageProps = {
@@ -87,7 +94,7 @@ function PermissionCheck({ allowed }: { allowed: boolean }) {
       aria-label={allowed ? "Có quyền" : "Không có quyền"}
       title={allowed ? "Có quyền" : "Không có quyền"}
     >
-      {allowed ? "✓" : "—"}
+      {allowed ? "✓" : "–"}
     </span>
   );
 }
@@ -109,50 +116,130 @@ function ActionBadge({ action }: { action: AuditAction }) {
 function PermissionMatrix({ data }: AuditPageProps) {
   const location = useLocation();
   const tabParam = new URLSearchParams(location.search).get('tab');
-  const initialTab = tabParam === 'reset-requests' ? 'reset-requests' : 'users';
+  const initialTab = tabParam && ['users', 'login-history', 'permissions', 'reset-requests'].includes(tabParam) ? tabParam : 'users';
   const [activeTab, setActiveTab] = useState(initialTab);
+  // Lịch sử đăng nhập chỉ dành cho Kế toán tổng hợp (user:manage).
+  // Route /audit-log/permissions đã yêu cầu user:manage, đây là lớp khóa thứ hai ở cấp tab.
+  const { user } = useAuth();
+  const canViewLoginHistory = !!user?.permissions?.includes('user:manage');
 
   useEffect(() => {
-    if (tabParam === 'reset-requests') setActiveTab('reset-requests');
+    if (tabParam && ['users', 'login-history', 'permissions', 'reset-requests'].includes(tabParam)) setActiveTab(tabParam);
   }, [tabParam]);
 
-  const columns: TableColumnsType<PermissionRow> = [
+  const GROUP_ORDER = ["Danh mục", "Nhập kho", "Xuất kho", "Nhật ký", "Tồn kho & kiểm kê", "Thu hồi & CCDC", "Nhà cung cấp", "Báo cáo & quản trị"];
+
+  type PermDisplayRow = PermissionRow & { isGroupHeader?: boolean; groupLabel?: string };
+
+  const roleCounts = useMemo(() => ({
+    warehouseAccountant: data.permissions.filter((r) => r.warehouseAccountant).length,
+    generalAccountant: data.permissions.filter((r) => r.generalAccountant).length,
+    boardOfDirectors: data.permissions.filter((r) => r.boardOfDirectors).length,
+    sales: data.permissions.filter((r) => r.sales).length,
+    supplier: data.permissions.filter((r) => r.supplier).length,
+  }), [data.permissions]);
+
+  const totalPerms = data.permissions.length;
+
+  const displayRows: PermDisplayRow[] = useMemo(() => {
+    const rows: PermDisplayRow[] = [];
+    for (const g of GROUP_ORDER) {
+      const items = data.permissions.filter((p) => p.group === g);
+      if (items.length === 0) continue;
+      rows.push({
+        key: `__group__${g}`,
+        functionName: "",
+        group: g,
+        warehouseAccountant: false,
+        generalAccountant: false,
+        boardOfDirectors: false,
+        sales: false,
+        supplier: false,
+        isGroupHeader: true,
+        groupLabel: `${g} · ${items.length} quyền`,
+      });
+      rows.push(...items);
+    }
+    // Quyền nào chưa khớp nhóm vẫn hiển thị, tránh mất dữ liệu.
+    const leftovers = data.permissions.filter((p) => !GROUP_ORDER.includes(p.group ?? ""));
+    rows.push(...leftovers);
+    return rows;
+  }, [data.permissions]);
+
+  const permHead = (name: string, sub: string) => (
+    <span className="al-perm-head">
+      <span className="al-perm-head-name">{name}</span>
+      <span className="al-perm-head-sub">{sub}</span>
+    </span>
+  );
+
+  const columns: TableColumnsType<PermDisplayRow> = [
     {
-      title: "CHỨC NĂNG",
+      title: <span className="al-perm-head"><span className="al-perm-head-name">CHỨC NĂNG</span><span className="al-perm-head-sub">{totalPerms} quyền · 8 nhóm</span></span>,
       dataIndex: "functionName",
       key: "functionName",
-      width: 375,
+      width: 380,
       className: "al-permission-function",
+      onCell: (row) =>
+        row.isGroupHeader
+          ? { colSpan: 6, className: "al-perm-group-cell" }
+          : {},
+      render: (v: string, row) =>
+        row.isGroupHeader ? (
+          <span className="al-perm-group-label">{row.groupLabel}</span>
+        ) : (
+          <span className="al-perm-func">{v}</span>
+        ),
     },
     {
-      title: "KẾ TOÁN KHO",
+      title: permHead("KẾ TOÁN KHO", `${roleCounts.warehouseAccountant ?? 0}/${totalPerms}`),
       dataIndex: "warehouseAccountant",
       key: "warehouseAccountant",
       align: "center",
-      width: 210,
-      render: (allowed: boolean) => (
-        <PermissionCheck allowed={allowed} />
-      ),
+      width: 118,
+      onCell: (row) => (row.isGroupHeader ? { colSpan: 0 } : {}),
+      render: (allowed: boolean, row) =>
+        row.isGroupHeader ? null : <PermissionCheck allowed={allowed} />,
     },
     {
-      title: "KẾ TOÁN TỔNG HỢP",
+      title: permHead("KẾ TOÁN TỔNG HỢP", `${roleCounts.generalAccountant ?? 0}/${totalPerms}`),
       dataIndex: "generalAccountant",
       key: "generalAccountant",
       align: "center",
-      width: 280,
-      render: (allowed: boolean) => (
-        <PermissionCheck allowed={allowed} />
-      ),
+      width: 138,
+      onCell: (row) => (row.isGroupHeader ? { colSpan: 0 } : {}),
+      render: (allowed: boolean, row) =>
+        row.isGroupHeader ? null : <PermissionCheck allowed={allowed} />,
     },
     {
-      title: "BAN GIÁM ĐỐC",
+      title: permHead("GIÁM ĐỐC", `${roleCounts.boardOfDirectors ?? 0}/${totalPerms}`),
       dataIndex: "boardOfDirectors",
       key: "boardOfDirectors",
       align: "center",
-      width: 225,
-      render: (allowed: boolean) => (
-        <PermissionCheck allowed={allowed} />
-      ),
+      width: 110,
+      onCell: (row) => (row.isGroupHeader ? { colSpan: 0 } : {}),
+      render: (allowed: boolean, row) =>
+        row.isGroupHeader ? null : <PermissionCheck allowed={allowed} />,
+    },
+    {
+      title: permHead("KINH DOANH", `${roleCounts.sales ?? 0}/${totalPerms}`),
+      dataIndex: "sales",
+      key: "sales",
+      align: "center",
+      width: 110,
+      onCell: (row) => (row.isGroupHeader ? { colSpan: 0 } : {}),
+      render: (allowed: boolean, row) =>
+        row.isGroupHeader ? null : <PermissionCheck allowed={allowed} />,
+    },
+    {
+      title: permHead("NHÀ CUNG CẤP", `${roleCounts.supplier ?? 0}/${totalPerms}`),
+      dataIndex: "supplier",
+      key: "supplier",
+      align: "center",
+      width: 118,
+      onCell: (row) => (row.isGroupHeader ? { colSpan: 0 } : {}),
+      render: (allowed: boolean, row) =>
+        row.isGroupHeader ? null : <PermissionCheck allowed={allowed} />,
     },
   ];
 
@@ -160,7 +247,7 @@ function PermissionMatrix({ data }: AuditPageProps) {
     <>
       <PageHeader
         title="Người dùng & phân quyền"
-        description="Ba vai trò cố định phục vụ vận hành và kiểm soát kho"
+        description="Năm vai trò cố định: Kế toán kho · Kế toán tổng hợp · Giám đốc · Kinh doanh · Nhà cung cấp"
       />
 
       <Tabs
@@ -171,6 +258,10 @@ function PermissionMatrix({ data }: AuditPageProps) {
           {
             key: "users",
             label: "Người dùng",
+          },
+          {
+            key: "login-history",
+            label: "Lịch sử đăng nhập",
           },
           {
             key: "permissions",
@@ -185,27 +276,42 @@ function PermissionMatrix({ data }: AuditPageProps) {
 
       {activeTab === "users" ? (
         <section className="al-panel"><UserListPage /></section>
+      ) : activeTab === "login-history" ? (
+        <section className="al-panel">
+          {canViewLoginHistory ? (
+            <LoginHistoryPage />
+          ) : (
+            <Result
+              status="403"
+              title="Không có quyền xem lịch sử đăng nhập"
+              subTitle="Chỉ Kế toán tổng hợp được xem lịch sử đăng nhập."
+            />
+          )}
+        </section>
       ) : activeTab === "reset-requests" ? (
         <section className="al-panel"><ResetRequestsPage /></section>
       ) : (
         <section className="al-panel al-permission-panel">
-          <div className="al-role-summary">
-            {data.roles.map((role) => (
-              <div className="al-role-card" key={role.key}>
-                <strong>{role.name}</strong>
-                <p>{role.description}</p>
-              </div>
-            ))}
+          <div className="al-perm-legend">
+            <div className="al-perm-legend-roles">
+              <span className="al-perm-chip"><b>Kế toán kho</b> {roleCounts.warehouseAccountant}/{totalPerms}</span>
+              <span className="al-perm-chip al-perm-chip-hot"><b>Kế toán tổng hợp</b> {roleCounts.generalAccountant}/{totalPerms}</span>
+              <span className="al-perm-chip"><b>Giám đốc</b> {roleCounts.boardOfDirectors}/{totalPerms}</span>
+              <span className="al-perm-chip"><b>Kinh doanh</b> {roleCounts.sales}/{totalPerms}</span>
+              <span className="al-perm-chip"><b>Nhà cung cấp</b> {roleCounts.supplier}/{totalPerms}</span>
+            </div>
+            <div className="al-perm-legend-total">{totalPerms} quyền · 8 nhóm · ✓ có quyền · – không có quyền</div>
           </div>
 
-          <Table<PermissionRow>
+          <Table<PermDisplayRow>
             className="al-table al-permission-table"
             columns={columns}
-            dataSource={data.permissions}
+            dataSource={displayRows}
             rowKey="key"
             pagination={false}
             size="small"
-            scroll={{ x: 1050 }}
+            scroll={{ x: 1020 }}
+            rowClassName={(row) => (row.isGroupHeader ? "al-perm-group-row" : "al-perm-data-row")}
             locale={{
               emptyText: (
                 <Empty
@@ -215,6 +321,11 @@ function PermissionMatrix({ data }: AuditPageProps) {
               ),
             }}
           />
+          <div className="al-permission-note">
+            Nguồn chuẩn: <b>authorization-matrix.md</b> + <b>backend/prisma/seed.ts</b> (5 vai trò cố định, 21 quyền, chỉ Kế toán tổng hợp có <b>user:manage</b>).
+            Kinh doanh chỉ xem phiếu xuất đã duyệt, không thấy giá vốn. Nhà cung cấp chỉ xem đơn của chính mình theo Mã KH.
+            Mela AI beta: Kế toán kho · Kế toán tổng hợp · Giám đốc.
+          </div>
         </section>
       )}
     </>
@@ -229,6 +340,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
+  const [entityFilter, setEntityFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
@@ -251,18 +363,27 @@ function ActivityLogTable({ data }: AuditPageProps) {
     let cancelled = false;
     setLoadingApi(true);
     setApiError(null);
+    // G5: ô "Hành động" ánh xạ sang mã backend (ILIKE contains).
+    // Sự kiện kiểm kê: STOCKTAKE_CREATE / COUNT / SUBMIT / APPROVE / CANCEL.
     const backendAction =
       actionFilter === "create" ? "CREATE"
       : actionFilter === "edit" ? "UPDATE"
       : actionFilter === "confirm" ? "CONFIRM"
       : actionFilter === "cancel" ? "CANCEL"
+      : actionFilter === "stocktake-create" ? "STOCKTAKE_CREATE"
+      : actionFilter === "stocktake-count" ? "STOCKTAKE_COUNT"
+      : actionFilter === "stocktake-submit" ? "STOCKTAKE_SUBMIT"
+      : actionFilter === "stocktake-approve" ? "STOCKTAKE_APPROVE"
+      : actionFilter === "stocktake-cancel" ? "STOCKTAKE_CANCEL"
       : undefined;
+    const backendEntity = entityFilter === "all" ? undefined : entityFilter;
     // adjust không có mã BE tương ứng -> lọc client trên kết quả thật.
     void fetchAuditLogs({
       page: currentPage,
       pageSize,
       q: debouncedSearch || undefined,
       action: backendAction,
+      entity: backendEntity,
     })
       .then((res) => {
         if (cancelled) return;
@@ -294,14 +415,19 @@ function ActivityLogTable({ data }: AuditPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, debouncedSearch, actionFilter, data.logs]);
+  }, [currentPage, debouncedSearch, actionFilter, entityFilter, data.logs]);
 
   const visibleBase = fallbackLogs ?? logs;
   const filteredLogs = useMemo(() => {
     const keyword = debouncedSearch.trim().toLocaleLowerCase("vi-VN");
     return visibleBase.filter((log) => {
-      // BE đã lọc q + action server-side; chỉ lọc bổ sung nhóm + adjust client.
+      // BE đã lọc q + action + entity server-side; chỉ lọc bổ sung nhóm + adjust + stocktake client (cho fallback mẫu).
       if (actionFilter === "adjust" && log.action !== "adjust") return false;
+      if (actionFilter.startsWith("stocktake-") && log.action !== actionFilter) return false;
+      if (entityFilter !== "all") {
+        const want = entityFilter === "inbound-voucher" ? "Phiếu nhập" : entityFilter === "outbound-voucher" ? "Phiếu xuất" : "Đợt kiểm kê";
+        if (log.target !== want) return false;
+      }
       if (groupFilter !== "all" && log.materialGroup !== groupFilter) return false;
       if (!fallbackLogs && keyword.length > 0) return true;
       const searchContent = [
@@ -316,7 +442,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
         .toLocaleLowerCase("vi-VN");
       return keyword.length === 0 || searchContent.includes(keyword);
     });
-  }, [visibleBase, debouncedSearch, actionFilter, groupFilter, fallbackLogs]);
+  }, [visibleBase, debouncedSearch, actionFilter, entityFilter, groupFilter, fallbackLogs]);
 
   const totalLabel = fallbackLogs ? filteredLogs.length : total;
   const totalPages = Math.max(1, Math.ceil(totalLabel / pageSize));
@@ -342,6 +468,11 @@ function ActivityLogTable({ data }: AuditPageProps) {
     resetPage();
   };
 
+  const handleEntityFilter = (value: string) => {
+    setEntityFilter(value);
+    resetPage();
+  };
+
   const handleGroupFilter = (value: string) => {
     setGroupFilter(value);
     resetPage();
@@ -351,9 +482,18 @@ function ActivityLogTable({ data }: AuditPageProps) {
     setSearch("");
     setDebouncedSearch("");
     setActionFilter("all");
+    setEntityFilter("all");
     setGroupFilter("all");
     resetPage();
   };
+
+  // Kế toán dễ hiểu: nút "Xóa lọc" chỉ đỏ + bấm được khi đang lọc.
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (actionFilter !== "all" ? 1 : 0) +
+    (entityFilter !== "all" ? 1 : 0) +
+    (groupFilter !== "all" ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0;
 
   const columns: TableColumnsType<AuditLogEntry> = [
     {
@@ -453,13 +593,44 @@ function ActivityLogTable({ data }: AuditPageProps) {
             className="al-filter-select"
             value={actionFilter}
             onChange={handleActionFilter}
+            popupClassName="al-filter-popup"
+            title="Lọc theo hành động: thao tác chung và thao tác kiểm kê"
             options={[
-              { label: "Trạng thái", value: "all" },
-              { label: "Tạo", value: "create" },
-              { label: "Sửa", value: "edit" },
-              { label: "Xác nhận", value: "confirm" },
-              { label: "Hủy", value: "cancel" },
-              { label: "Điều chỉnh", value: "adjust" },
+              { label: "Tất cả hành động", value: "all" },
+              {
+                label: "Thao tác chung",
+                options: [
+                  { label: "Tạo", value: "create" },
+                  { label: "Sửa", value: "edit" },
+                  { label: "Xác nhận", value: "confirm" },
+                  { label: "Hủy", value: "cancel" },
+                  { label: "Điều chỉnh", value: "adjust" },
+                ],
+              },
+              {
+                label: "Kiểm kê",
+                options: [
+                  { label: "Tạo đợt kiểm kê", value: "stocktake-create" },
+                  { label: "Nhập số kiểm", value: "stocktake-count" },
+                  { label: "Gửi duyệt kiểm kê", value: "stocktake-submit" },
+                  { label: "Duyệt kiểm kê", value: "stocktake-approve" },
+                  { label: "Xóa đợt kiểm kê", value: "stocktake-cancel" },
+                ],
+              },
+            ]}
+          />
+
+          <Select
+            className="al-filter-select"
+            value={entityFilter}
+            onChange={handleEntityFilter}
+            popupClassName="al-filter-popup"
+            title="Lọc theo đối tượng: loại chứng từ / đợt kiểm kê"
+            options={[
+              { label: "Tất cả đối tượng", value: "all" },
+              { label: "Phiếu nhập", value: "inbound-voucher" },
+              { label: "Phiếu xuất", value: "outbound-voucher" },
+              { label: "Đợt kiểm kê", value: "stocktake" },
             ]}
           />
 
@@ -467,19 +638,27 @@ function ActivityLogTable({ data }: AuditPageProps) {
             className="al-filter-select"
             value={groupFilter}
             onChange={handleGroupFilter}
+            popupClassName="al-filter-popup"
+            title="Lọc theo nhóm dữ liệu: chứng từ hoặc tồn kho / kiểm kê"
             options={[
-              { label: "Nhóm vật tư", value: "all" },
-              { label: "Chứng từ", value: "Chứng từ" },
-              { label: "Tồn kho", value: "Tồn kho" },
+              { label: "Tất cả nhóm", value: "all" },
+              { label: "Chứng từ (phiếu nhập / xuất)", value: "Chứng từ" },
+              { label: "Tồn kho (kiểm kê)", value: "Tồn kho" },
             ]}
           />
 
           <Button
-            className="al-filter-button"
+            className={`al-filter-button${hasActiveFilters ? " al-clear-active" : ""}`}
             icon={<FilterOutlined />}
             onClick={resetFilters}
+            disabled={!hasActiveFilters}
+            title={
+              hasActiveFilters
+                ? `Đang lọc (${activeFilterCount} điều kiện) — bấm để xóa lọc, xem lại toàn bộ`
+                : "Chưa chọn điều kiện lọc"
+            }
           >
-            Bộ lọc
+            {hasActiveFilters ? `Xóa lọc (${activeFilterCount})` : "Bộ lọc"}
           </Button>
         </div>
 
