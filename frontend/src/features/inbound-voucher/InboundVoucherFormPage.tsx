@@ -23,6 +23,7 @@ import {
 import ReceiptGeneralInfo from './ReceiptGeneralInfo';
 import ReceiptMaterialList from './ReceiptMaterialList';
 import { INBOUND_PATH } from './inboundPaths';
+import { newLocalId } from '../../utils/newLocalId';
 
 import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
@@ -95,8 +96,8 @@ export default function InboundVoucherFormPage() {
   // đã ghi sổ nên KHÔNG sửa trực tiếp; CANCELLED không sửa. API + local dùng chung luật.
   const effectiveStatus = sourceReceipt?.status ?? (apiVoucher ? (apiVoucher.status === 'CONFIRMED' ? 'recorded' : apiVoucher.status === 'CANCELLED' ? 'cancelled' : 'draft') : undefined);
   const isEditMode = Boolean(id) && effectiveStatus !== 'draft';
-  const workingId = useRef(id ?? crypto.randomUUID());
-  useEffect(() => { workingId.current = id ?? crypto.randomUUID(); }, [id]);
+  const workingId = useRef(id ?? newLocalId());
+  useEffect(() => { workingId.current = id ?? newLocalId(); }, [id]);
 
   // Nạp phiếu API thật khi id là UUID backend (không có trong local/mock).
   // Giữ đúng luồng DRAFT -> CONFIRMED: DRAFT cho tiếp tục, CONFIRMED chỉ xem/sửa meta.

@@ -18,6 +18,7 @@ export interface DeliveryRequest {
   cancelReason?: string;
 }
 
+import { newLocalId } from '../../utils/newLocalId';
 const KEY = 'wms_delivery_requests_v1';
 const samples: DeliveryRequest[] = [
   {
@@ -55,7 +56,7 @@ export function createRequest(input: Omit<DeliveryRequest, 'id' | 'code' | 'stat
     throw new Error('Kiểm tra đối tượng giao hàng, ngày dự kiến và thông tin vật tư.');
   }
   const requests = readRequests();
-  const id = crypto.randomUUID();
+  const id = newLocalId();
   const request: DeliveryRequest = {
     ...input, supplier: input.supplier.trim(), id,
     code: `YCG-${input.requestedDate.replaceAll('-', '')}-${id.slice(0, 8).toUpperCase()}`,
