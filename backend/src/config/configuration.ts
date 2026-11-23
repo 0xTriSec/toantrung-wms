@@ -138,8 +138,17 @@ export function validateEnvironment<T extends Record<string, unknown>>(env: T): 
   if (!['development', 'test'].includes(nodeEnv) && env.SEED_DEV_ACCOUNTS === 'true') {
     errors.push('SEED_DEV_ACCOUNTS must be false outside development and test');
   }
-  if (!['development', 'test'].includes(nodeEnv) && env.COOKIE_SECURE === 'false') {
-    errors.push('COOKIE_SECURE must be true outside development and test');
+  // Cookie Secure chỉ bắt buộc khi FRONTEND_URL dùng HTTPS.
+  // VPS IP chạy HTTP (http://103.252.136.163) phải được phép COOKIE_SECURE=false,
+  // nếu không trình duyệt từ chối cookie refresh Secure -> F5 là văng về login.
+  const frontendUrlRaw = String(env.FRONTEND_URL ?? 'http://localhost:5173');
+  const frontendUsesHttps = frontendUrlRaw
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .some((origin) => origin.toLowerCase().startsWith('https://'));
+  if (!['development', 'test'].includes(nodeEnv) && frontendUsesHttps && env.COOKIE_SECURE === 'false') {
+    errors.push('COOKIE_SECURE must be true when FRONTEND_URL uses HTTPS');
   }
 
   const adminUsername = String(env.SEED_ADMIN_USERNAME ?? '').trim();

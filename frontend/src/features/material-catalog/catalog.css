@@ -150,3 +150,25 @@
 .mc-drawer-form .ant-alert { border:1px solid rgb(255 255 255 / 70%) !important; outline:1px solid #b7e3fb; border-radius:12px !important; background:linear-gradient(135deg, rgb(231 248 255 / 94%), rgb(240 249 255 / 82%)) !important; box-shadow:0 1px 8px rgb(2 132 199 / 8%), inset 0 1px 0 #fff !important; backdrop-filter:blur(10px) saturate(1.2); -webkit-backdrop-filter:blur(10px) saturate(1.2); }
 .mc-drawer-form .ant-alert-message { color:#0055a3 !important; font-size:13px !important; font-weight:700 !important; }
 .mc-drawer-form .ant-alert-description { color:#477998 !important; font-size:12.5px !important; line-height:18px; }
+
+/* ---- Trang Đối tượng nhận: phóng to đồng bộ, giữ Liquid Glass ---- */
+.mc-recipient h1 { font-size:24px !important; line-height:32px !important; }
+.mc-recipient .mc-subtitle { font-size:14px !important; line-height:22px !important; }
+.mc-recipient .mc-card { border-radius:18px; }
+.mc-recipient .mc-filters { padding:16px 20px; gap:12px; }
+.mc-recipient .mc-search.ant-input-affix-wrapper { height:46px !important; min-height:46px !important; max-height:46px !important; border-radius:12px !important; }
+.mc-recipient .mc-search.ant-input-affix-wrapper .ant-input { height:32px !important; line-height:32px !important; font-size:15px !important; }
+.mc-recipient .mc-filters .ant-select-selector { height:46px !important; min-height:46px !important; border-radius:12px !important; font-size:14.5px !important; }
+.mc-recipient .mc-filters .ant-btn { min-height:46px !important; border-radius:12px !important; font-size:14.5px !important; padding:0 20px !important; }
+.mc-recipient .ant-table { font-size:15px; }
+.mc-recipient .ant-table-thead>tr>th { font-size:14px !important; padding:14px 16px !important; }
+.mc-recipient .ant-table-tbody>tr>td { padding:14px 16px !important; font-size:15px !important; line-height:22px !important; }
+.mc-recipient .mc-card .ant-tag { font-size:14px !important; padding:6px 14px !important; line-height:20px; }
+.mc-recipient .mc-card .ant-btn-link { font-size:14.5px !important; height:34px !important; padding:6px 12px !important; }
+.mc-recipient .mc-detail-hero { padding:20px; gap:16px; }
+.mc-recipient .mc-detail-avatar { width:60px; height:60px; font-size:20px; }
+.mc-recipient .mc-detail-hero-main span { font-size:13.5px; }
+.mc-recipient .mc-detail-hero-main b { font-size:20px !important; }
+.mc-recipient .mc-detail-desc .ant-descriptions-item-label { font-size:14px !important; padding:13px 16px !important; }
+.mc-recipient .mc-detail-desc .ant-descriptions-item-content { font-size:15.5px !important; padding:13px 16px !important; }
+.mc-recipient .mc-detail-note { font-size:14px !important; line-height:1.7; }
