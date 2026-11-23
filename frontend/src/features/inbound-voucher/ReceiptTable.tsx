@@ -10,6 +10,34 @@ import type { TableColumnsType } from 'antd';
 import type { GoodsReceipt } from './receipt.types';
 
 import ReceiptStatusTag from './ReceiptStatusTag';
+import { normalizeInboundStatus } from './inboundLifecycle';
+
+/** Nhãn nút hành động vòng đời theo trạng thái hiện tại của phiếu (phía KHO).
+ * Quy tắc tách vai để hết "ma trận" (Gửi NCC nằm trong form tạo/tiếp tục,
+ * KHÔNG nằm ngoài bảng kê):
+ * - DRAFT     : KHÔNG có nút ngoài bảng (mở phiếu -> "Gửi nhà cung cấp" cạnh "Lưu nháp").
+ * - ORDERED   : Chờ NCC giao hàng — KHO KHÔNG có nút (tránh bấm hộ NCC).
+ * - DELIVERING: Kho bấm "Kiểm nhận" (mở màn hình kiểm nhận tại kho).
+ * - CONFIRMED/CANCELLED: không có hành động vòng đời (tránh trùng nút "Xem").
+ */
+function lifecycleActionLabel(lifecycleStatus?: string): string | null {
+  switch (normalizeInboundStatus(lifecycleStatus)) {
+    case 'DELIVERING':
+      return 'Kiểm nhận';
+    default:
+      return null;
+  }
+}
+
+/** Giải thích ngắn cho nút hành động vòng đời (tooltip). */
+function lifecycleActionHint(lifecycleStatus?: string): string | null {
+  switch (normalizeInboundStatus(lifecycleStatus)) {
+    case 'DELIVERING':
+      return 'Mở màn hình kiểm nhận tại kho (đếm số lượng, kiểm chất lượng)';
+    default:
+      return null;
+  }
+}
 
 interface ReceiptTableProps {
   data: GoodsReceipt[];
@@ -19,6 +47,11 @@ interface ReceiptTableProps {
   onEdit: (receiptId: string) => void;
   onCancel: (receiptId: string) => void;
   onAdjust?: (receiptId: string) => void;
+  /**
+   * Chuyển trạng thái vòng đời (Gửi NCC / NCC giao hàng) hoặc mở màn hình
+   * kiểm nhận tại kho. Truyền trạng thái hiện tại để quyết định hành động.
+   */
+  onLifecycle?: (receiptId: string, lifecycleStatus: string) => void;
 
   // Phân quyền theo vai trò kế toán
   canEdit?: boolean;
@@ -41,6 +74,7 @@ export default function ReceiptTable({
   onEdit,
   onCancel,
   onAdjust,
+  onLifecycle,
   canEdit = false,
   canResumeDraft = false,
   canCancel = false,
@@ -270,9 +304,14 @@ export default function ReceiptTable({
       title: 'TRẠNG THÁI',
       dataIndex: 'status',
       key: 'status',
-      width: 136,
-      render: (status: GoodsReceipt['status']) => (
-        <ReceiptStatusTag status={status} />
+      width: 210,
+      render: (status: GoodsReceipt['status'], record: GoodsReceipt) => (
+        <span style={{ display: 'inline-block', whiteSpace: 'nowrap', overflow: 'visible' }}>
+          <ReceiptStatusTag
+            status={status}
+            lifecycleStatus={record.lifecycleStatus}
+          />
+        </span>
       ),
     },
     {
@@ -286,20 +325,22 @@ export default function ReceiptTable({
         const isCancelled =
           record.status === 'cancelled';
 
+        // Sửa / Tiếp tục: CHỈ hiện trên DRAFT (Nháp chưa gửi NCC).
+        // ORDERED/DELIVERING tuy map hiển thị "draft" (chưa ghi sổ) nhưng đã gửi
+        // NCC nên KHÔNG cho sửa nội dung — tránh KHO sửa đơn NCC đang giao.
+        // CONFIRMED (Đã ghi nhận / Hoàn thành) đã ghi sổ -> thay bằng "Điều chỉnh".
+        // CANCELLED ẩn hẳn.
+        const isDraftLifecycle = record.lifecycleStatus
+          ? normalizeInboundStatus(record.lifecycleStatus) === 'DRAFT'
+          : record.status === 'draft';
         const canEditReceipt =
-          record.status === 'draft' &&
+          isDraftLifecycle &&
           (canEdit || canResumeDraft) &&
           Boolean(receiptId) &&
           !isCancelled;
 
-        // Sửa / Tiếp tục: CHỈ hiện trên DRAFT (Nháp).
-        // CONFIRMED (hiển thị Đã ghi nhận / Hoàn thành) đã ghi sổ + tự lên nhật ký
-        // → KHÔNG sửa trực tiếp (backend PUT 409 INBOUND_NOT_DRAFT), cũng KHÔNG
-        // hiện nút "Sửa" mờ gây rối — thay bằng "Điều chỉnh" (lập DRAFT mới kế thừa,
-        // giữ nguyên tắc bút toán đỏ). KHO không có journal:update thì chỉ
-        // thấy "Tiếp tục" trên DRAFT của mình; CANCELLED ẩn hẳn.
         const showEditButton =
-          record.status === 'draft' &&
+          isDraftLifecycle &&
           (canEdit || canResumeDraft) &&
           Boolean(receiptId) &&
           !isCancelled;
@@ -376,6 +417,41 @@ export default function ReceiptTable({
               >
                 Điều chỉnh
               </Button>
+            )}
+
+            {/* HÀNH ĐỘNG VÒNG ĐỜI (phía KHO, đã gọn chống "ma trận"):
+                DRAFT      -> KHÔNG có nút ngoài bảng (mở phiếu -> "Gửi nhà cung cấp"
+                            cạnh "Lưu nháp" trong form tạo/tiếp tục).
+                ORDERED    -> KHÔNG có nút (chờ NCC giao hàng, tránh kho bấm hộ NCC).
+                DELIVERING -> "Kiểm nhận" (mở màn hình kiểm nhận tại kho).
+                CONFIRMED/CANCELLED -> KHÔNG có nút (tránh trùng nút "Xem").
+                Chỉ hiện với phiếu API có trạng thái vòng đời; phiếu local/mock
+                giữ hành vi cũ. */}
+            {onLifecycle && record.lifecycleStatus && Boolean(receiptId) && (() => {
+              const label = lifecycleActionLabel(record.lifecycleStatus);
+              const hint = lifecycleActionHint(record.lifecycleStatus);
+              if (!label) return null;
+              return (
+                <Button
+                  type="link"
+                  size="small"
+                  title={hint ?? undefined}
+                  onClick={() => {
+                    if (receiptId) onLifecycle(receiptId, record.lifecycleStatus!);
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })()}
+            {/* ORDERED: kho chỉ xem, hiển thị gợi ý chờ NCC thay vì nút bấm hộ. */}
+            {record.lifecycleStatus && normalizeInboundStatus(record.lifecycleStatus) === 'ORDERED' && (
+              <span
+                title="Đơn đã gửi NCC — chờ NCC xác nhận và giao hàng, kho không bấm hộ"
+                style={{ fontSize: 12, color: '#8aa1b8', whiteSpace: 'nowrap' }}
+              >
+                Chờ NCC giao hàng
+              </span>
             )}
 
             {/* HỦY: KTT (canCancelAny) hủy mọi trạng thái — DRAFT hủy trực tiếp,
@@ -483,7 +559,7 @@ export default function ReceiptTable({
         columns={columns}
         dataSource={data}
         size="small"
-        scroll={{ x: 1820 }}
+        scroll={{ x: 1900 }}
         pagination={{
           pageSize: 8,
           showSizeChanger: false,

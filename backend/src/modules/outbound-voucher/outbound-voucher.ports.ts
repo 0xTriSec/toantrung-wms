@@ -27,6 +27,7 @@ export type OutboundDocument = GoodsIssueNote & {
   warehouse?: { warehouseCode: string; warehouseName: string } | null;
   project?: { code: string; name: string } | null;
   recipient?: { code: string; name: string } | null;
+  createdBy?: { username: string; fullName: string } | null;
 };
 
 export interface OutboundPolicyPort {

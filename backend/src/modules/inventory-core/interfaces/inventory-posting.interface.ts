@@ -21,6 +21,8 @@ export interface InventoryPostingLine {
   lotId?: string | null;
   /** Positive decimal quantity with up to 3 fractional digits. */
   quantity: string;
+  /** Đơn giá mua (Decimal 18,2). Sổ cái nhập kho ghi nhận để tính thành tiền. */
+  unitPrice?: string;
 }
 
 export interface InventoryPostingInput {

@@ -22,6 +22,8 @@ interface ReceiptFiltersProps {
 
 const statusOptions = [
   { label: 'Nháp', value: 'draft' },
+  { label: 'NCC đã nhận đơn', value: 'ORDERED' },
+  { label: 'Chờ kiểm nhận', value: 'DELIVERING' },
   { label: 'Đã ghi nhận', value: 'recorded' },
   { label: 'Hoàn thành', value: 'completed' },
   { label: 'Đã hủy', value: 'cancelled' },

@@ -131,8 +131,24 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
           const rows = await tx.$queryRaw<LedgerRow[]>(Prisma.sql`
           SELECT t.id,
             to_char((t.transaction_date AT TIME ZONE ${policy.timestampStorage}) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "documentDate",
-            (row_number() OVER (ORDER BY t.transaction_date, t.id))::text AS sequence,
-            COALESCE(r.receipt_number, g.issue_number, mr.return_number, t.id) AS "documentNumber",
+            -- Thứ tự hiển thị: đơn sau phải lên trước. transaction_date chỉ là
+            -- ngày nghiệp vụ (received_date DATE -> 00:00:00) nên cùng ngày mà
+            -- ORDER BY t.id (UUID ngẫu nhiên) sẽ xếp lộn xộn như ảnh BA báo
+            -- (PNK123 mới tạo 12:45 lại nằm dưới PNK2335... tạo hôm qua).
+            -- Sửa: tiebreaker bằng giờ ghi sổ thật của phiếu
+            -- (nhập: confirmed_at -> created_at; xuất: approved_at -> created_at),
+            -- cuối cùng mới tới t.id để ổn định. sequence giữ thứ tự tăng dần
+            -- để thẻ kho/báo cáo tính số dư đúng; journal() reverse lại để
+            -- mới nhất lên đầu trang 1.
+            (row_number() OVER (ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, t.transaction_date), t.id))::text AS sequence,
+            -- BUG 2026-11-23: phiếu nhập cho phép receipt_number NULL (SỐ CT hiện
+            -- id rút gọn ở bảng kê). Trước đây COALESCE về t.id (mã bút toán) nên
+            -- Nhật ký hiện mã lạ (vd bbeb44d0...) không tra được theo SỐ CT của
+            -- phiếu (vd 758624BB = 8 ký tự đầu voucher id, FE dùng
+            -- v.id.slice(0,8).toUpperCase()). Sửa: ưu tiên số chứng từ, thiếu thì
+            -- dùng đúng 8 ký tự đầu id phiếu viết hoa cho KHỚP 1-1 với bảng kê;
+            -- cuối cùng mới dùng t.id để luôn truy vết được về phiếu gốc.
+            COALESCE(NULLIF(r.receipt_number, ''), UPPER(LEFT(r.id, 8)), NULLIF(g.issue_number, ''), UPPER(LEFT(g.id, 8)), NULLIF(mr.return_number, ''), UPPER(LEFT(mr.id, 8)), t.id) AS "documentNumber",
             t.transaction_type AS "operationType", t.quantity::text AS quantity,
             t.material_code AS "materialCode", m.name AS "materialName", m.unit,
             b.batch_code AS "lotCode", t.batch_id AS "lotId", w.warehouse_code AS "warehouseCode",
@@ -153,7 +169,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
           LEFT JOIN suppliers s ON s.id = r.supplier_id
           WHERE t.transaction_date < ((((${through}::date + 1)::timestamp)
             AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE ${policy.timestampStorage}) ${where}
-          ORDER BY t.transaction_date, t.id LIMIT ${MAX_INVENTORY_SNAPSHOT_ROWS + 1}`);
+          ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, t.transaction_date), t.id LIMIT ${MAX_INVENTORY_SNAPSHOT_ROWS + 1}`);
           if (rows.length > MAX_INVENTORY_SNAPSHOT_ROWS)
             throw unavailable(
               'INVENTORY_QUERY_TOO_LARGE',

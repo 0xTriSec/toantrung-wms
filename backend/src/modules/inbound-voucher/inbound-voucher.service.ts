@@ -8,8 +8,14 @@ import {
   CreateInboundVoucherDto,
   ListInboundVouchersDto,
   UpdateInboundVoucherDto,
+  TransitionInboundVoucherDto,
 } from './inbound-voucher.dto';
 import { PrismaInboundRepositoryAdapter } from './prisma-inbound-repository.adapter';
+import {
+  canTransitionInboundStatus,
+  normalizeInboundStatus,
+  type InboundStatus,
+} from './inbound-voucher.status';
 import {
   authorize,
   denied,
@@ -94,6 +100,66 @@ export class InboundVoucherService {
     );
   }
 
+  /**
+   * Chuyển trạng thái vòng đời phiếu nhập (BA 2026-11-22).
+   *
+   *   DRAFT (Kế toán kho tạo đơn mua)
+   *     -> ORDERED  : NCC đã nhận đơn
+   *     -> DELIVERING: NCC giao hàng, kho bắt đầu kiểm tra
+   *
+   * Chuyển sang CONFIRMED (nhập kho thành công) dùng /:id/confirm vì cần ghi tồn.
+   * Endpoint này chỉ đổi trạng thái, KHÔNG đụng tồn kho.
+   * DELIVERING -> ORDERED là đường quay lại khi hàng chưa đủ số lượng /
+   * chất lượng chưa đạt -> phiếu vẫn ở trạng thái nháp để xử lý tiếp.
+   */
+  async transition(
+    actor: AuthUser,
+    id: string,
+    input: TransitionInboundVoucherDto,
+  ) {
+    authorize(actor, 'inbound:manage');
+    const dto = validated(TransitionInboundVoucherDto, input);
+    const target = dto.status as InboundStatus;
+    return write(() =>
+      this.repo().transaction(async (tx) => {
+        const before = await this.repo().lock(tx, id);
+        if (!before) missing('INBOUND_NOT_FOUND');
+        const current = normalizeInboundStatus(before.status);
+        if (current === 'CANCELLED') {
+          fail('INBOUND_ALREADY_POSTED', 'Phiếu đã hủy, không thể chuyển trạng thái');
+        }
+        if (!canTransitionInboundStatus(current, target)) {
+          fail(
+            'INBOUND_INVALID_TRANSITION',
+            `Không thể chuyển phiếu từ "${current}" sang "${target}"`,
+          );
+        }
+        if (before.version !== dto.version) {
+          fail('INBOUND_ALREADY_POSTED', 'Phiếu đã thay đổi, vui lòng tải lại');
+        }
+        // Nguồn hợp lệ: PENDING (legacy) coi như DRAFT.
+        const fromStatuses =
+          current === 'DRAFT'
+            ? ['DRAFT', 'PENDING']
+            : [current];
+        const after = await this.repo().markStatus(
+          tx,
+          id,
+          dto.version,
+          fromStatuses,
+          target,
+        );
+        await this.repo().audit(tx, {
+          action: 'UPDATE',
+          actor: { userId: actor.id },
+          before,
+          after,
+        });
+        return after;
+      }),
+    );
+  }
+
   async confirm(actor: AuthUser, id: string, input: ConfirmInboundVoucherDto) {
     authorize(actor, 'inbound:manage');
     const dto = validated(ConfirmInboundVoucherDto, input);
@@ -102,7 +168,12 @@ export class InboundVoucherService {
         const before = await this.repo().lock(tx, id);
         if (!before) missing('INBOUND_NOT_FOUND');
         if (before.status === 'CONFIRMED') return before;
-        if (before.status !== 'DRAFT' || before.version !== dto.version) {
+        // Nhập kho thành công được phép từ DRAFT (luồng cũ: kế toán kho xác
+        // nhận tại kho) hoặc DELIVERING (vòng đời mới: NCC giao hàng -> kho
+        // kiểm tra đủ SL + chất lượng đạt -> nhập kho thành công).
+        const current = normalizeInboundStatus(before.status);
+        const confirmable = current === 'DRAFT' || current === 'DELIVERING';
+        if (!confirmable || before.version !== dto.version) {
           fail(
             'INBOUND_NOT_DRAFT',
             'Phiếu đã xác nhận hoặc đã thay đổi, vui lòng tải lại',
@@ -129,6 +200,7 @@ export class InboundVoucherService {
               materialId: line.materialId,
               ...(line.lotId ? { lotId: line.lotId } : {}),
               quantity: new Prisma.Decimal(line.quantity).toFixed(3),
+              ...(line.unitPrice ? { unitPrice: new Prisma.Decimal(line.unitPrice).toFixed(2) } : {}),
             })),
           },
         );
@@ -181,11 +253,13 @@ export class InboundVoucherService {
             'Phiếu đã thay đổi, vui lòng tải lại',
           );
         }
-        // KHO không có journal:cancel: chỉ hủy DRAFT do chính mình tạo,
+        // KHO không có journal:cancel: chỉ hủy DRAFT/ORDERED/DELIVERING do chính
+        // mình tạo và chưa ghi sổ (các trạng thái trung gian chưa post tồn),
         // không đụng tới phiếu CONFIRMED của bất kỳ ai.
+        const current = normalizeInboundStatus(before.status);
         if (!canCancelAny) {
           if (before.createdBy !== actor.id) denied();
-          if (before.status !== 'DRAFT') {
+          if (current !== 'DRAFT' && current !== 'ORDERED' && current !== 'DELIVERING') {
             fail(
               'INBOUND_ALREADY_POSTED',
               'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
@@ -198,13 +272,13 @@ export class InboundVoucherService {
               'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
             );
           }
-        } else if (before.status === 'CONFIRMED') {
+        } else if (current === 'CONFIRMED') {
           // KTT hủy phiếu đã ghi sổ: đảo tồn trước, hết tồn để đảo thì
           // reverseConfirmedPostings ném 409 và transaction rollback.
           await this.repo().reverseConfirmedPostings(tx, id, actor.id);
-        } else if (before.status === 'DRAFT') {
-          // DRAFT lẽ ra chưa ghi sổ; nếu đã có bút toán (dữ liệu lệch)
-          // thì chặn để tránh mồ côi sổ cái — phải xác nhận rồi hủy đúng luồng.
+        } else if (current === 'DRAFT' || current === 'ORDERED' || current === 'DELIVERING') {
+          // DRAFT/ORDERED/DELIVERING lẽ ra chưa ghi sổ; nếu đã có bút toán
+          // (dữ liệu lệch) thì chặn để tránh mồ côi sổ cái — phải xác nhận rồi hủy đúng luồng.
           const posted = await this.repo().hasPostings(tx, id);
           if (posted) {
             fail(

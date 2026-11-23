@@ -94,7 +94,7 @@ export class OutboundVoucherService {
               })),
             },
           },
-          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ tạo phiếu xuất.
         try {
@@ -163,7 +163,7 @@ export class OutboundVoucherService {
         );
         const current = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         if (!current) missing('OUTBOUND_NOT_FOUND');
         if (current.status !== 'DRAFT' || current.version !== dto.version)
@@ -208,7 +208,7 @@ export class OutboundVoucherService {
         const afterUpdate = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
-            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
         // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ sửa phiếu xuất.
@@ -255,7 +255,7 @@ export class OutboundVoucherService {
         );
         const current = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         if (!current) missing('OUTBOUND_NOT_FOUND');
         if (!['DRAFT', 'APPROVED'].includes(current.status))
@@ -292,7 +292,7 @@ export class OutboundVoucherService {
         const afterCancel = this.response(
           await tx.goodsIssueNote.findUniqueOrThrow({
             where: { id },
-            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
         // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ hủy phiếu xuất.
@@ -347,6 +347,7 @@ export class OutboundVoucherService {
             warehouse: true,
             project: true,
             recipient: true,
+            createdBy: { select: { username: true, fullName: true } },
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
@@ -373,6 +374,7 @@ export class OutboundVoucherService {
         warehouse: true,
         project: true,
         recipient: true,
+        createdBy: { select: { username: true, fullName: true } },
       },
     });
     if (!document) missing('OUTBOUND_NOT_FOUND');
@@ -390,7 +392,7 @@ export class OutboundVoucherService {
         );
         const document = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         if (!document) missing('OUTBOUND_NOT_FOUND');
         if (document.status === 'CONFIRMED') return this.response(document);
@@ -444,7 +446,7 @@ export class OutboundVoucherService {
           await tx.goodsIssueNote.update({
             where: { id },
             data: { status: 'CONFIRMED', version: { increment: 1 } },
-            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
         // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ xác nhận phiếu xuất.
@@ -557,7 +559,7 @@ export class OutboundVoucherService {
         );
         const doc = await tx.goodsIssueNote.findUnique({
           where: { id },
-          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         if (!doc) missing('OUTBOUND_NOT_FOUND');
         // FULL QUYỀN KTT/GĐ (quyết định vận hành 2026-11-18 theo yêu cầu):
@@ -592,7 +594,7 @@ export class OutboundVoucherService {
               approvalDigest: digest,
               version: { increment: 1 },
             },
-            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
         // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ duyệt phiếu xuất.
@@ -620,6 +622,7 @@ export class OutboundVoucherService {
   }
 
   private response(document: OutboundDocument) {
+    const creator = (document as unknown as { createdBy?: { username?: string; fullName?: string } | null }).createdBy;
     return {
       id: document.id,
       issueNumber: document.issueNumber,
@@ -637,6 +640,7 @@ export class OutboundVoucherService {
       projectName: document.project?.name ?? null,
       status: document.status,
       createdById: document.createdById,
+      createdByName: creator?.fullName ?? creator?.username ?? null,
       approvedById: document.approvedById,
       approvedAt: document.approvedAt,
       cancelReason: document.cancelReason,

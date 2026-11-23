@@ -1,5 +1,8 @@
+import VoucherPrint02VT from "../../components/VoucherPrint02VT";
 import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
+import { Button, Modal, Space } from "antd";
+import { PrinterOutlined } from "@ant-design/icons";
 
 /**
  * Trạng thái phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
@@ -31,6 +34,7 @@ export interface OutboundVoucher {
   /** Số phiếu do BE sinh (`PX{YYYY}{seq}`), `null` nếu phiếu chưa có số. */
   code: string;
   date: string;
+  createdAt?: string | null;
   /** UUID kho (BE). */
   warehouseId: string;
   /** Mã kho để hiển thị. */
@@ -43,6 +47,7 @@ export interface OutboundVoucher {
   description?: string;
   status: OutboundStatus;
   createdBy: string;
+  createdByName?: string | null;
   cancelReason?: string | null;
   /** Khóa lạc quan — bắt buộc gửi lại khi sửa/hủy phiếu. */
   version: number;
@@ -53,6 +58,7 @@ interface OutboundListProps {
   vouchers?: OutboundVoucher[];
   permissions?: string[];
   currentUserId?: string;
+  currentUserName?: string;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -142,6 +148,7 @@ export default function OutboundList({
   vouchers = [],
   permissions = [],
   currentUserId = "",
+  currentUserName = "",
   loading = false,
   error = null,
   onRetry,
@@ -881,391 +888,81 @@ export default function OutboundList({
         )}
       </section>
 
-      {/* MODAL XEM CHI TIẾT PHIẾU — chỉ giao diện, không đụng API */}
-      {selected && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Chi tiết phiếu xuất"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            display: 'grid',
-            placeItems: 'center',
-            background: 'rgb(8 25 45 / 55%)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            zIndex: 1000,
-            padding: 16,
-          }}
-          onClick={() => setSelected(null)}
-        >
-          <div
-            onClick={(event) => event.stopPropagation()}
-            style={{
-              maxWidth: 640,
-              width: '100%',
-              maxHeight: '85vh',
-              overflowY: 'auto',
-              padding: 0,
-              background: '#ffffff',
-              border: '1px solid rgb(255 255 255 / 60%)',
-              borderRadius: 18,
-              boxShadow:
-                '0 28px 72px rgb(6 30 55 / 35%), inset 0 1px 0 #fff',
-              boxSizing: 'border-box',
-              fontFamily:
-                "'Be Vietnam Pro', Inter, 'Segoe UI', system-ui, -apple-system, Arial, sans-serif",
-              WebkitFontSmoothing: 'antialiased',
-              textRendering: 'optimizeLegibility',
-            }}
-          >
-            <div
-              style={{
-                padding: '14px 24px 13px',
-                background:
-                  'linear-gradient(180deg, #ffffff 0%, #f1f6fb 100%)',
-                borderBottom: '1px solid #e2ecf4',
-                borderRadius: '18px 18px 0 0',
-                position: 'relative',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 3,
-                  background:
-                    'linear-gradient(90deg, #0e5aa8 0%, #46b5e8 55%, #9fd7f2 100%)',
-                  opacity: 0.75,
-                  pointerEvents: 'none',
-                }}
-              />
-              <div
-                style={{
-                  fontSize: 17.5,
-                  fontWeight: 800,
-                  color: '#0e3a62',
-                  letterSpacing: 0.1,
-                  lineHeight: 1.4,
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                Chi tiết phiếu {selected.code || '—'}
+      {/* MODAL XEM CHI TIẾT PHIẾU — đồng bộ khung với phiếu nhập (AntD Modal + VoucherPrint02VT) */}
+      <Modal
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ lineHeight: 1.3 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0e3a62' }}>
+                Phiếu xuất kho {selected?.code ? `· ${selected.code}` : ''}
               </div>
-              <div
-                style={{
-                  marginTop: 3,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  color: '#6b879e',
-                  lineHeight: 1.6,
-                }}
-              >
-                Ngày {selected.date ? localDate(selected.date) : '—'}
-                {'   •   '}Kho {selected.warehouse || '—'}
+              <div style={{ fontSize: 12.5, fontWeight: 500, color: '#6b879e', marginTop: 2 }}>
+                Mẫu in 02-VT — ngày giờ lập và người lập tự đổ từ phiếu đã lưu
               </div>
             </div>
-
-            <div style={{ padding: '18px 22px 10px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns:
-                    'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: 12,
-                }}
-              >
-                <div
-                  style={{
-                    background: '#f7fbfe',
-                    border: '1px solid #e0ebf4',
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#47637d',
-                      marginBottom: 6,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    Trạng thái
-                  </div>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      padding: '5px 12px',
-                      borderRadius: 999,
-                      background: STATUS[selected.status].bg,
-                      color: STATUS[selected.status].color,
-                      fontSize: 13,
-                      fontWeight: 800,
-                      whiteSpace: 'nowrap',
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    {STATUS[selected.status].label}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    background: '#f7fbfe',
-                    border: '1px solid #e0ebf4',
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#47637d',
-                      marginBottom: 6,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    Đối tượng nhận
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 14.5,
-                      fontWeight: 750,
-                      color: '#0f2d4a',
-                      lineHeight: 1.65,
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    {selected.receiver || '—'}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    background: '#f7fbfe',
-                    border: '1px solid #e0ebf4',
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#47637d',
-                      marginBottom: 6,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    Công trình
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 14.5,
-                      fontWeight: 700,
-                      color: '#0f2d4a',
-                      lineHeight: 1.65,
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    {selected.projectCode || '—'}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    background: '#f7fbfe',
-                    border: '1px solid #e0ebf4',
-                    borderRadius: 12,
-                    padding: '12px 14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: '#47637d',
-                      marginBottom: 6,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    Kho xuất
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 14.5,
-                      fontWeight: 700,
-                      color: '#0f2d4a',
-                      lineHeight: 1.65,
-                    }}
-                  >
-                    {selected.warehouse || '—'}
-                  </div>
-                </div>
-              </div>
-
-              {selected.description && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    fontSize: 14,
-                    lineHeight: 1.65,
-                    color: '#243d55',
-                    background: '#fff',
-                    border: '1px solid #e0ebf4',
-                    borderRadius: 12,
-                    padding: '11px 14px',
-                    overflowWrap: 'anywhere',
-                  }}
-                >
-                  <span style={{ fontWeight: 800, color: '#0e3a62' }}>
-                    Diễn giải:{' '}
-                  </span>
-                  {selected.description}
-                </div>
+            <Space className="voucher-no-print">
+              {selected && (
+                <span style={{ padding: '5px 12px', borderRadius: 999, background: STATUS[selected.status].bg, color: STATUS[selected.status].color, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                  {STATUS[selected.status].label}
+                </span>
               )}
-
-              {selected.cancelReason && (
-                <div
-                  style={{
-                    marginTop: 10,
-                    fontSize: 14,
-                    lineHeight: 1.65,
-                    color: '#7a2f35',
-                    background: '#fef2f2',
-                    border: '1px solid #f3c2c6',
-                    borderRadius: 12,
-                    padding: '11px 14px',
-                    overflowWrap: 'anywhere',
-                  }}
-                >
-                  <span style={{ fontWeight: 800 }}>Lý do hủy: </span>
-                  {selected.cancelReason}
-                </div>
-              )}
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  margin: '20px 0 10px',
-                }}
-              >
-                <span
-                  style={{
-                    width: 4,
-                    height: 22,
-                    borderRadius: 4,
-                    background:
-                      'linear-gradient(180deg, #0c4ca3, #35a3dd)',
-                    flex: 'none',
-                  }}
-                />
-                <h3
-                  style={{
-                    margin: 0,
-                    fontSize: 16.5,
-                    fontWeight: 800,
-                    color: '#0e3a62',
-                    letterSpacing: 0.1,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  Vật tư ({selected.items.length})
-                </h3>
-              </div>
-
-              <div
-                style={{
-                  border: '1px solid #e0ebf4',
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                  background: '#fff',
-                }}
-              >
-                {selected.items.map((item, index) => (
-                  <div
-                    key={`${item.materialCode}-${index}`}
-                    style={{
-                      padding: '12px 14px',
-                      borderBottom:
-                        index === selected.items.length - 1
-                          ? 'none'
-                          : '1px solid #edf2f7',
-                      background:
-                        index % 2 === 1 ? '#f8fcfe' : '#fff',
-                      fontSize: 14,
-                      lineHeight: 1.65,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontWeight: 750,
-                        color: '#0f2d4a',
-                        overflowWrap: 'anywhere',
-                        letterSpacing: 0.05,
-                      }}
-                    >
-                      {item.materialName || item.materialCode}
-                    </div>
-                    <div
-                      style={{
-                        marginTop: 4,
-                        color: '#5b7a93',
-                        fontSize: 13.5,
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {item.materialCode} &nbsp;·&nbsp; Lô{' '}
-                      {item.batchId || '—'} &nbsp;·&nbsp;{' '}
-                      <strong style={{ color: '#0f2d4a' }}>
-                        {number(item.quantity)} {item.unit}
-                      </strong>
-                    </div>
-                  </div>
-                ))}
-                {selected.items.length === 0 && (
-                  <div
-                    style={{
-                      padding: 16,
-                      textAlign: 'center',
-                      color: '#71849a',
-                      fontSize: 13,
-                    }}
-                  >
-                    Phiếu chưa có vật tư
-                  </div>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  padding: '16px 0 14px',
-                }}
-              >
-                <button
-                  onClick={() => setSelected(null)}
-                  className="outbound-btn outbound-btn-primary"
-                  style={{
-                    ...btn,
-                    padding: '11px 28px',
-                    minWidth: 120,
-                  }}
-                >
-                  Đóng
-                </button>
-              </div>
-            </div>
+              <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
+                In phiếu
+              </Button>
+            </Space>
           </div>
-        </div>
-      )}
+        }
+        open={!!selected}
+        onCancel={() => setSelected(null)}
+        footer={null}
+        width={1040}
+        centered
+        styles={{
+          body: {
+            maxHeight: '78vh',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: 16,
+            background: '#eef3f8',
+          },
+        }}
+      >
+        <style>{`
+          @media print {
+            body * { visibility: hidden; }
+            .voucher-02vt, .voucher-02vt * { visibility: visible; }
+            .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+            .voucher-no-print { display: none !important; }
+          }
+        `}</style>
+        {!selected ? null : (
+          <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'hidden' }}>
+            <VoucherPrint02VT
+              kind="outbound"
+              documentNumber={selected.code}
+              documentDate={selected.date}
+              createdAt={selected.createdAt ?? selected.date}
+              partyName={selected.receiver}
+              warehouse={selected.warehouse}
+              reason={selected.description || (selected.projectCode ? `Xuất cho công trình ${selected.projectCode}` : undefined)}
+              location={selected.projectCode || undefined}
+              creatorName={selected.createdByName || currentUserName || '—'}
+              lines={selected.items.map((item) => ({
+                materialName: item.materialName,
+                materialCode: item.materialCode,
+                unit: item.unit,
+                quantityOrdered: item.quantity,
+                quantityActual: item.quantity,
+              }))}
+            />
+            {selected.cancelReason && (
+              <div className="voucher-no-print" style={{ marginTop: 10, fontSize: 13, color: '#7a2f35', background: '#fef2f2', border: '1px solid #f3c2c6', borderRadius: 8, padding: '8px 12px' }}>
+                <strong>Lý do hủy: </strong>{selected.cancelReason}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

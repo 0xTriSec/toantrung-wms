@@ -138,6 +138,7 @@ export class OutboundVoucherResponseDto {
   @ApiPropertyOptional({ type: String, nullable: true }) projectName?: string | null;
   @ApiProperty() status!: string;
   @ApiProperty() createdById!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) createdByName?: string | null;
   @ApiProperty({ type: String, nullable: true }) approvedById!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt!: Date | null;

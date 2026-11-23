@@ -32,7 +32,7 @@ export default function LoginPage() {
         (user.permissions ?? []).includes('supplier-order:view-own') &&
         !DASHBOARD_PERMISSIONS.some((c) => (user.permissions ?? []).includes(c))
       ) nav(ROUTES.supplierOrders);
-      else if ((user.permissions ?? []).includes('journal:view')) nav(ROUTES.inventoryJournal);
+      else if ((user.permissions ?? []).includes('journal:view')) nav(ROUTES.inventoryJournalIn);
       else if ((user.permissions ?? []).includes('stock:view')) nav(ROUTES.inventory);
       else if ((user.permissions ?? []).includes('stocktake:manage')) nav(ROUTES.stocktake);
       else if ((user.permissions ?? []).includes('catalog:view')) nav(ROUTES.materialCatalog);

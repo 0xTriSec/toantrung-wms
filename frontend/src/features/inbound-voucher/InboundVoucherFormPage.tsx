@@ -44,6 +44,7 @@ import {
   type InboundApiLine,
   type InboundVoucher,
 } from './inboundVoucherApi';
+import { notifyInventoryChanged } from '../inventory/inventoryRealtime';
 
 import type {
   ReceiptFormValues,
@@ -654,6 +655,7 @@ export default function InboundVoucherFormPage() {
             const updated = await updateInboundVoucher(id, { ...apiPayload, version: apiVoucher.version });
             await confirmInboundVoucher(updated.id, updated.version);
             messageApi.success('Xác nhận nhập kho thành công');
+            notifyInventoryChanged('inbound-changed');
             navigate(INBOUND_PATH);
             return;
           }
@@ -664,6 +666,7 @@ export default function InboundVoucherFormPage() {
             const created = await createInboundVoucher(apiPayload);
             await confirmInboundVoucher(created.id, created.version);
             messageApi.success('Xác nhận nhập kho thành công');
+            notifyInventoryChanged('inbound-changed');
             navigate(INBOUND_PATH);
             return;
           }

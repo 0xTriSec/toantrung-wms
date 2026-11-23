@@ -43,6 +43,7 @@ export interface OutboundVoucherApi {
   projectName?: string | null;
   status: OutboundApiStatus;
   createdById: string;
+  createdByName?: string | null;
   approvedById: string | null;
   approvedAt: string | null;
   cancelReason: string | null;

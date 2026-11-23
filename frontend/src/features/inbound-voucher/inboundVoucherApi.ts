@@ -6,6 +6,7 @@ export interface InboundApiLine {
   unit?: string;
   lotId?: string;
   lotCode?: string;
+  unitPrice?: string;
   quantity: string;
 }
 
@@ -22,10 +23,13 @@ export interface InboundVoucher {
   projectId?: string;
   note?: string;
   lines: InboundApiLine[];
-  status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED';
+  status: 'DRAFT' | 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED';
   version: number;
   createdBy: string;
+  createdByName?: string;
+  createdAt?: string;
   confirmedBy?: string;
+  confirmedByName?: string;
   confirmedAt?: string;
   cancelReason?: string;
 }
@@ -72,6 +76,19 @@ export async function updateInboundVoucher(
 
 export async function confirmInboundVoucher(id: string, version: number): Promise<InboundVoucher> {
   const res = await api.post(`/inbound-vouchers/${id}/confirm`, { version });
+  return res.data as InboundVoucher;
+}
+
+/**
+ * Chuyển trạng thái vòng đời (NCC nhận đơn / NCC giao hàng).
+ * KHÔNG ghi tồn; chuyển sang CONFIRMED dùng confirmInboundVoucher.
+ */
+export async function transitionInboundVoucher(
+  id: string,
+  version: number,
+  status: 'DRAFT' | 'ORDERED' | 'DELIVERING',
+): Promise<InboundVoucher> {
+  const res = await api.post(`/inbound-vouchers/${id}/transition`, { version, status });
   return res.data as InboundVoucher;
 }
 

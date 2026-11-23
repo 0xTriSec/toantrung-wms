@@ -21,7 +21,16 @@ export interface ReceiptGeneralInfoValues {
  conditionNote?: string;
 }
 
-export default function ReceiptGeneralInfo() {
+export default function ReceiptGeneralInfo({
+  mode = 'full',
+}: {
+  /**
+   * - full: hiển thị đầy đủ (màn kiểm nhận / phiếu cũ).
+   * - purchase: màn ĐƠN MUA (BA 2026-11-22) — ẩn Tình trạng / Ghi chú tình trạng
+   *   vì phiếu lúc tạo là hoạt động đặt mua, không phải xác nhận đã nhận hàng.
+   */
+  mode?: 'full' | 'purchase';
+}) {
   const receiptType = Form.useWatch('receiptType');
   const form = Form.useFormInstance();
   const documentNumber = Form.useWatch('documentNumber');
@@ -100,7 +109,7 @@ export default function ReceiptGeneralInfo() {
   const suggestedNext = pickDocumentNumberSuggestion(docSuggestions, documentNumber);
   const documentNumberOptions = docSuggestions.map((s) => ({
     value: s.next,
-    label: `${s.next} — tiếp sau ${s.prefix}`,
+    label: s.next,
   }));
 
   const { supplierOptions, inboundPartyOptions, warehouseOptions } = useMemo(() => {
@@ -273,45 +282,49 @@ export default function ReceiptGeneralInfo() {
         </Form.Item>
       </Col>
 
-      <Col xs={24} md={12}>
-      <Form.Item
-        label="Tình trạng"
-        name="condition"
-        rules={[{ validator: (_, value) => receiptType !== 'recovered' ||
-          ['usable', 'repair', 'discard'].includes(value)
-          ? Promise.resolve()
-          : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
-      >
-        <Select
-          placeholder="Bình thường / Có hư hỏng…"
-          allowClear
-          options={receiptType === 'recovered' ? [
-            { value: 'usable', label: 'Dùng được' },
-            { value: 'repair', label: 'Cần sửa' },
-            { value: 'discard', label: 'Loại bỏ' },
-          ] : [
-            { value: 'good', label: 'Bình thường' },
-            { value: 'damaged', label: 'Có hư hỏng' },
-            { value: 'other', label: 'Khác' },
-          ]}
-        />
-      </Form.Item>
-    </Col>
+      {mode === 'purchase' ? null : (
+        <>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label="Tình trạng"
+              name="condition"
+              rules={[{ validator: (_, value) => receiptType !== 'recovered' ||
+                ['usable', 'repair', 'discard'].includes(value)
+                ? Promise.resolve()
+                : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
+            >
+              <Select
+                placeholder="Bình thường / Có hư hỏng…"
+                allowClear
+                options={receiptType === 'recovered' ? [
+                  { value: 'usable', label: 'Dùng được' },
+                  { value: 'repair', label: 'Cần sửa' },
+                  { value: 'discard', label: 'Loại bỏ' },
+                ] : [
+                  { value: 'good', label: 'Bình thường' },
+                  { value: 'damaged', label: 'Có hư hỏng' },
+                  { value: 'other', label: 'Khác' },
+                ]}
+              />
+            </Form.Item>
+          </Col>
 
-    <Col xs={24} md={12}>
-      <Form.Item
-        label="Ghi chú tình trạng"
-        name="conditionNote"
-      >
-        <Input.TextArea
-          rows={2}
-          placeholder="Ghi chú thêm về tình trạng (nếu có)"
-          maxLength={500}
-          showCount
-          autoSize={{ minRows: 2, maxRows: 3 }}
-        />
-      </Form.Item>
-    </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label="Ghi chú tình trạng"
+              name="conditionNote"
+            >
+              <Input.TextArea
+                rows={2}
+                placeholder="Ghi chú thêm về tình trạng (nếu có)"
+                maxLength={500}
+                showCount
+                autoSize={{ minRows: 2, maxRows: 3 }}
+              />
+            </Form.Item>
+          </Col>
+        </>
+      )}
     </Row>
   );
 }

@@ -32,6 +32,7 @@ import {
   InboundVoucherListResponseDto,
   InboundVoucherResponseDto,
   ListInboundVouchersDto,
+  TransitionInboundVoucherDto,
   UpdateInboundVoucherDto,
 } from './inbound-voucher.dto';
 import { InboundVoucherService } from './inbound-voucher.service';
@@ -87,6 +88,22 @@ export class InboundVoucherController {
     @Body() dto: UpdateInboundVoucherDto,
   ) {
     return this.service.update(actor, id, dto);
+  }
+
+  @Post(':id/transition')
+  @RequirePermissions('inbound:manage')
+  @HttpCode(200)
+  @ApiOkResponse({ type: InboundVoucherResponseDto })
+  @ApiOperation({
+    summary:
+      'Chuyển trạng thái vòng đời phiếu nhập (NCC nhận đơn / NCC giao hàng); không ghi tồn',
+  })
+  transition(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: TransitionInboundVoucherDto,
+  ) {
+    return this.service.transition(actor, id, dto);
   }
 
   @Post(':id/confirm')

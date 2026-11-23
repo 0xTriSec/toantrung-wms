@@ -5,6 +5,7 @@ import SupplierPortalPage from './SupplierPortalPage';
 import { RequirePermission } from '../auth/guards';
 import { ROUTES } from '../../routes/paths';
 import {
+  deliverSupplierOrder,
   fetchSupplierOrder,
   fetchSupplierOrders,
   fetchSupplierSummary,
@@ -38,12 +39,15 @@ vi.mock('../auth/AuthContext', () => ({
 }));
 
 const mockGet = api.get as unknown as ReturnType<typeof vi.fn>;
+const mockPost = api.post as unknown as ReturnType<typeof vi.fn>;
 const G = globalThis as any;
 
 const summaryPayload = {
-  total: 3,
-  confirmed: 2,
+  total: 4,
+  confirmed: 1,
   cancelled: 1,
+  ordered: 1,
+  delivering: 1,
   recent: [
     {
       id: '11111111-1111-4111-8111-111111111111',
@@ -51,17 +55,34 @@ const summaryPayload = {
       receivedDate: '2026-11-10',
       supplierCode: 'KH0012',
       supplierName: 'NCC ABC',
-      status: 'CONFIRMED',
+      status: 'ORDERED',
+      version: 1,
       lines: [{ materialCode: 'VT01', materialName: 'Vật tư 1', unit: 'Cái', quantity: '10.000' }],
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      receiptNumber: 'PN-002',
+      receivedDate: '2026-11-11',
+      supplierCode: 'KH0012',
+      supplierName: 'NCC ABC',
+      status: 'CONFIRMED',
+      version: 2,
+      lines: [{ materialCode: 'VT02', materialName: 'Vật tư 2', unit: 'Cái', quantity: '5.000' }],
     },
   ],
 };
 
 const pagePayload = {
   items: summaryPayload.recent,
-  total: 3,
+  total: 4,
   page: 1,
   pageSize: 20,
+};
+
+const deliveredPayload = {
+  ...summaryPayload.recent[0],
+  status: 'DELIVERING',
+  version: 2,
 };
 
 function mockPortalOk() {
@@ -123,6 +144,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     await waitFor(() => expect(screen.getByText('Tổng đơn')).toBeInTheDocument());
     expect(screen.getByText(/NCC ABC/)).toBeInTheDocument();
     expect(screen.getByText('PN-001')).toBeInTheDocument();
+    expect((await screen.findAllByText('Chờ giao hàng')).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: 'Hồ sơ' }));
     expect(await screen.findByText('Mã NCC (partnerId)')).toBeInTheDocument();
     expect(screen.getByText('KH0012')).toBeInTheDocument();
@@ -148,6 +170,33 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     await waitFor(() =>
       expect(mockGet.mock.calls.some((c) => String(c[0]).startsWith('/supplier-portal/orders/'))).toBe(true),
     );
+  });
+
+  it('NCC bấm "Xác nhận & giao hàng" gọi POST deliver kèm version', async () => {
+    mockPost.mockResolvedValue({ data: deliveredPayload });
+    render(
+      <MemoryRouter initialEntries={[ROUTES.supplierOrders]}>
+        <SupplierPortalPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'Danh sách đơn nhập' }));
+    const deliverBtn = await screen.findByRole('button', { name: 'Xác nhận & giao hàng' });
+    fireEvent.click(deliverBtn);
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith(
+      '/supplier-portal/orders/11111111-1111-4111-8111-111111111111/deliver',
+      { version: 1 },
+    ));
+    expect(await screen.findByText('Đang kiểm nhận')).toBeInTheDocument();
+  });
+
+  it('deliverSupplierOrder gọi đúng tuyến cổng mới', async () => {
+    mockPost.mockResolvedValue({ data: deliveredPayload });
+    const res = await deliverSupplierOrder('11111111-1111-4111-8111-111111111111', 1);
+    expect(mockPost).toHaveBeenCalledWith(
+      '/supplier-portal/orders/11111111-1111-4111-8111-111111111111/deliver',
+      { version: 1 },
+    );
+    expect(res.status).toBe('DELIVERING');
   });
 
   it('403 hiển thị thông điệp quyền, không dữ liệu mẫu', async () => {
