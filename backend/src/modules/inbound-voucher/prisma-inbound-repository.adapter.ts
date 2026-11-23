@@ -7,6 +7,7 @@ import type {
   InboundVoucherResponseDto,
 } from './inbound-voucher.dto';
 import type { Actor, Transaction } from './inbound-voucher.ports';
+import { normalizeInboundStatus } from './inbound-voucher.status';
 import { InboundCatalogAdapter } from './prisma-catalog.adapter';
 
 type ReceiptWithDetails = Prisma.GoodsReceiptNoteGetPayload<{
@@ -14,6 +15,8 @@ type ReceiptWithDetails = Prisma.GoodsReceiptNoteGetPayload<{
     warehouse: true;
     supplier: true;
     details: { include: { material: true; batch: true } };
+    createdBy: { select: { username: true; fullName: true } };
+    confirmedBy: { select: { username: true; fullName: true } };
   };
 }>;
 
@@ -42,35 +45,44 @@ export class PrismaInboundRepositoryAdapter {
   }
 
   private toResponse(row: ReceiptWithDetails): InboundVoucherResponseDto {
+    const created = row.createdAt instanceof Date
+      ? row.createdAt.toISOString()
+      : String((row as unknown as { createdAt: string }).createdAt);
     const receivedDate =
       row.receivedDate instanceof Date
         ? row.receivedDate.toISOString().slice(0, 10)
         : String((row as unknown as { receivedDate: string }).receivedDate);
     const warehouse = (row as unknown as { warehouse?: { warehouseCode?: string; warehouseName?: string } }).warehouse;
     const supplier = (row as unknown as { supplier?: { code?: string; name?: string } }).supplier;
+    const creator = (row as unknown as { createdBy?: { username?: string; fullName?: string } | null }).createdBy;
+    const confirmer = (row as unknown as { confirmedBy?: { username?: string; fullName?: string } | null }).confirmedBy;
     const result: InboundVoucherResponseDto = {
       id: row.id,
       warehouseId: warehouse?.warehouseCode ?? row.warehouseId,
       receivedDate,
       supplierId: supplier?.code ?? row.supplierId,
-      status: (row.status === 'CONFIRMED' ? 'CONFIRMED' : row.status === 'CANCELLED' ? 'CANCELLED' : 'DRAFT') as
-        | 'DRAFT'
-        | 'CONFIRMED'
-        | 'CANCELLED',
+      status: normalizeInboundStatus(row.status),
       version: (row as unknown as { version: number }).version ?? 1,
       createdBy: row.createdById,
+      ...(creator?.fullName || creator?.username ? { createdByName: creator?.fullName || creator?.username } : {}),
+      ...(created ? { createdAt: created } : {}),
       lines: row.details
         .slice()
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((line) => {
           const material = (line as unknown as { material?: { name?: string; unit?: string } }).material;
           const batch = (line as unknown as { batch?: { batchCode?: string | null } }).batch;
+          const unitPrice =
+            (line as unknown as { unitPrice?: unknown }).unitPrice instanceof Prisma.Decimal
+              ? ((line as unknown as { unitPrice: Prisma.Decimal }).unitPrice.toFixed(2))
+              : undefined;
           return {
             materialId: line.materialCode,
             ...(material?.name ? { materialName: material.name } : {}),
             ...(material?.unit ? { unit: material.unit } : {}),
             ...(line.batchId ? { lotId: line.batchId } : {}),
             ...(batch?.batchCode ? { lotCode: batch.batchCode } : {}),
+            ...(unitPrice !== undefined ? { unitPrice } : {}),
             quantity: line.quantity.toFixed(3),
           };
         }),
@@ -89,6 +101,7 @@ export class PrismaInboundRepositoryAdapter {
     const confirmedById = (row as unknown as { confirmedById: string | null })
       .confirmedById;
     if (confirmedById) result.confirmedBy = confirmedById;
+    if (confirmer?.fullName || confirmer?.username) result.confirmedByName = confirmer?.fullName || confirmer?.username;
     const confirmedAt = (row as unknown as { confirmedAt: Date | null })
       .confirmedAt;
     if (confirmedAt instanceof Date)
@@ -136,10 +149,17 @@ export class PrismaInboundRepositoryAdapter {
         line.quantity,
         header.supplierId,
       );
+      // Đơn mua (BA 2026-11-22): lưu đơn giá để tính thành tiền + tổng tiền.
+      const unitPrice = line.unitPrice?.trim()
+        ? new Prisma.Decimal(line.unitPrice.trim())
+        : new Prisma.Decimal(0);
+      const lineTotal = unitPrice.mul(new Prisma.Decimal(line.quantity));
       details.push({
         materialCode: resolved.materialCode,
         batchId: resolved.batchId,
         quantity: new Prisma.Decimal(line.quantity),
+        unitPrice,
+        lineTotal,
       });
     }
     const created = await client.goodsReceiptNote.create({
@@ -161,6 +181,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     return this.toResponse(created as unknown as ReceiptWithDetails);
@@ -173,6 +195,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     if (!row) return null;
@@ -194,6 +218,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: (query.page - 1) * query.pageSize,
@@ -223,6 +249,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     if (!row) return null;
@@ -259,10 +287,17 @@ export class PrismaInboundRepositoryAdapter {
         line.quantity,
         header.supplierId,
       );
+      // Đơn mua (BA 2026-11-22): giữ đơn giá khi sửa DRAFT.
+      const unitPrice = line.unitPrice?.trim()
+        ? new Prisma.Decimal(line.unitPrice.trim())
+        : new Prisma.Decimal(0);
+      const lineTotal = unitPrice.mul(new Prisma.Decimal(line.quantity));
       details.push({
         materialCode: resolved.materialCode,
         batchId: resolved.batchId,
         quantity: new Prisma.Decimal(line.quantity),
+        unitPrice,
+        lineTotal,
       });
     }
     const updated = await client.goodsReceiptNote.updateMany({
@@ -297,6 +332,47 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
+      },
+    });
+    return this.toResponse(row as unknown as ReceiptWithDetails);
+  }
+
+  /**
+   * Chuyển trạng thái vòng đời (DRAFT -> ORDERED -> DELIVERING -> CONFIRMED).
+   * Chỉ đổi trạng thái, KHÔNG ghi tồn: việc ghi tồn do service gọi postInbound
+   * khi chuyển sang CONFIRMED. fromStatuses là tập trạng thái nguồn hợp lệ
+   * (service đã kiểm tra luật chuyển trạng thái trước khi gọi).
+   */
+  async markStatus(
+    tx: Transaction,
+    id: string,
+    version: number,
+    fromStatuses: string[],
+    toStatus: string,
+  ): Promise<InboundVoucherResponseDto> {
+    const client = this.client(tx);
+    const updated = await client.goodsReceiptNote.updateMany({
+      where: { id, status: { in: fromStatuses }, version },
+      data: {
+        status: toStatus,
+        version: version + 1,
+      } as unknown as Prisma.GoodsReceiptNoteUncheckedUpdateInput,
+    });
+    if (!updated.count) {
+      throw new ConflictException(
+        'Phiếu đã thay đổi trạng thái, vui lòng tải lại',
+      );
+    }
+    const row = await client.goodsReceiptNote.findUniqueOrThrow({
+      where: { id },
+      include: {
+        warehouse: true,
+        supplier: true,
+        details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     return this.toResponse(row as unknown as ReceiptWithDetails);
@@ -310,8 +386,14 @@ export class PrismaInboundRepositoryAdapter {
   ): Promise<InboundVoucherResponseDto> {
     const client = this.client(tx);
     const updated = await client.goodsReceiptNote.updateMany({
-      // DB thật còn tồn PENDING (default migration) — coi như DRAFT.
-      where: { id, status: { in: ['DRAFT', 'PENDING'] }, version },
+      // Nhập kho thành công chỉ xảy ra từ DRAFT (luồng cũ) hoặc DELIVERING
+      // (vòng đời mới: NCC giao hàng -> kho kiểm tra -> nhập kho thành công).
+      // PENDING là giá trị legacy của migration cũ - coi như DRAFT.
+      where: {
+        id,
+        status: { in: ['DRAFT', 'PENDING', 'DELIVERING'] },
+        version,
+      },
       data: {
         status: 'CONFIRMED',
         version: version + 1,
@@ -330,6 +412,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     return this.toResponse(row as unknown as ReceiptWithDetails);
@@ -346,8 +430,17 @@ export class PrismaInboundRepositoryAdapter {
     // service đã kiểm tra; tồn kho được đảo bằng bút toán REVERSE_IN
     // trước khi gọi hàm này nên ở đây chỉ đổi trạng thái).
     const updated = await client.goodsReceiptNote.updateMany({
-      // DB thật còn tồn PENDING (default migration) — coi như DRAFT.
-      where: { id, status: { in: ['DRAFT', 'PENDING', 'CONFIRMED'] }, version },
+      // Hủy được ở mọi trạng thái chưa ghi sổ (DRAFT/ORDERED/DELIVERING) và
+      // CONFIRMED (CONFIRMED chỉ KTT journal:cancel, service đã kiểm tra;
+      // tồn kho được đảo bằng bút toán REVERSE_IN trước khi gọi hàm này).
+      // PENDING là giá trị legacy của migration cũ - coi như DRAFT.
+      where: {
+        id,
+        status: {
+          in: ['DRAFT', 'PENDING', 'ORDERED', 'DELIVERING', 'CONFIRMED'],
+        },
+        version,
+      },
       data: {
         status: 'CANCELLED',
         version: version + 1,
@@ -365,6 +458,8 @@ export class PrismaInboundRepositoryAdapter {
         warehouse: true,
         supplier: true,
         details: { include: { material: true, batch: true } },
+        createdBy: { select: { username: true, fullName: true } },
+        confirmedBy: { select: { username: true, fullName: true } },
       },
     });
     return this.toResponse(row as unknown as ReceiptWithDetails);

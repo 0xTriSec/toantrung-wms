@@ -85,6 +85,7 @@ export class InventoryQueryService {
       if (normalizedQ) {
         const haystack = [
           m.documentNumber,
+          m.sourceId,
           m.materialCode,
           m.materialName,
           m.lotCode,

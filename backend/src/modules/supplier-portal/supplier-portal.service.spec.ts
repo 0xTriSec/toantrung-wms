@@ -14,10 +14,11 @@ function user(partnerId: string | null, role = 'SUPPLIER'): AuthUser {
 }
 
 /**
- * GĐ3 test đỏ: phạm vi cổng NCC chỉ từ @CurrentUser().partnerId.
+ * Cổng NCC: kho gửi đơn (DRAFT -> ORDERED), NCC tự xác nhận + giao hàng
+ * (ORDERED -> DELIVERING), kho kiểm nhận tại kho (DELIVERING -> CONFIRMED).
  * - Không partnerId -> danh sách rỗng (không 500, không lộ).
- * - Vai trò khác -> 403 ở list/summary, 404 ở chi tiết.
- * - Đơn DRAFT không bao giờ xuất hiện (service lọc CONFIRMED/CANCELLED).
+ * - Vai trò khác -> 403 ở list/summary, 404 ở chi tiết/deliver.
+ * - Đơn DRAFT không bao giờ xuất hiện (ẩn nháp nội bộ, chỉ ORDERED trở đi).
  */
 describe('SupplierPortalService (GĐ3 read-only scope)', () => {
   const prisma: any = {

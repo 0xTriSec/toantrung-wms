@@ -36,12 +36,14 @@ import SupplierPortalPage from '../features/supplier-portal/SupplierPortalPage';
 import MainLayout from '../layouts/MainLayout';
 import { ROUTES } from './paths';
 import InboundVoucherListPage from '../features/inbound-voucher/InboundVoucherListPage';
-import InboundVoucherFormPage from '../features/inbound-voucher/InboundVoucherFormPage';
+import PurchaseOrderFormPage from '../features/inbound-voucher/PurchaseOrderFormPage';
+import GoodsReceivingCheckPage from '../features/inbound-voucher/GoodsReceivingCheckPage';
 import InboundVoucherDetailPage from '../features/inbound-voucher/InboundVoucherDetailPage';
 import InboundLayout from '../features/inbound-voucher/InboundLayout';
 
 const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
 const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
+const RecipientManagement = lazy(() => import('../features/material-catalog/RecipientManagement'));
 const StockReport = lazy(() => import('../features/stock-report/StockReportPage'));
 
 function ModuleLoading() {
@@ -78,7 +80,7 @@ export function resolveHomeRoute(permissions: string[], mustChangePassword: bool
   if (permissions.includes('supplier-order:view-own') && !DASHBOARD_PERMISSIONS.some((c) => permissions.includes(c))) {
     return ROUTES.supplierOrders;
   }
-  if (permissions.includes('journal:view')) return ROUTES.inventoryJournal;
+  if (permissions.includes('journal:view')) return ROUTES.inventoryJournalIn;
   if (permissions.includes('stock:view')) return ROUTES.inventory;
   if (permissions.includes('stocktake:manage')) return ROUTES.stocktake;
   if (permissions.includes('catalog:view')) return ROUTES.materialCatalog;
@@ -131,18 +133,22 @@ export function AppRoutes() {
       <Route element={<RequireAuth><MainLayout /></RequireAuth>}>
         <Route element={<InboundLayout />}>
           <Route path={ROUTES.inbound} element={<RequirePermission code="journal:view"><InboundVoucherListPage /></RequirePermission>} />
-          <Route path={ROUTES.inboundCreate} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
+          <Route path={ROUTES.inboundCreate} element={<RequirePermission code="inbound:manage"><PurchaseOrderFormPage /></RequirePermission>} />
+          <Route path={`${ROUTES.inbound}/:id/receiving`} element={<RequirePermission code="inbound:manage"><GoodsReceivingCheckPage /></RequirePermission>} />
           <Route path={`${ROUTES.inbound}/:id`} element={<RequirePermission code="journal:view"><InboundVoucherDetailPage /></RequirePermission>} />
-          <Route path={`${ROUTES.inbound}/:id/edit`} element={<RequirePermission code="inbound:manage"><InboundVoucherFormPage /></RequirePermission>} />
+          <Route path={`${ROUTES.inbound}/:id/edit`} element={<RequirePermission code="inbound:manage"><PurchaseOrderFormPage /></RequirePermission>} />
         </Route>
         <Route path={ROUTES.dashboard} element={<RequireAnyPermissions codes={DASHBOARD_PERMISSIONS}><DashboardPage /></RequireAnyPermissions>} />
         <Route path={ROUTES.outbound} element={<RequirePermission code="outbound:view"><LazyModule><OutboundRoute /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryTools} element={<RequirePermission code="stock:view"><InventoryPage view="tools" /></RequirePermission>} />
         <Route path={ROUTES.inventoryLots} element={<RequirePermission code="stock:view"><InventoryPage view="lots" /></RequirePermission>} />
         <Route path={ROUTES.inventoryFinished} element={<Navigate to={`${ROUTES.inventory}?warehouse=KHOTP`} replace />} />
-        <Route path={ROUTES.inventoryRecovered} element={<Navigate to={`${ROUTES.inventory}?warehouse=THUHOI`} replace />} />
-        <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />
+        <Route path={ROUTES.inventoryRecovered} element={<RequirePermission code="stock:view"><InventoryPage view="recovered" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryJournal} element={<Navigate to={ROUTES.inventoryJournalIn} replace />} />
+        <Route path={ROUTES.inventoryJournalIn} element={<RequirePermission code="journal:view"><InventoryJournalPage lockedDirection="in" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryJournalOut} element={<RequirePermission code="journal:view"><InventoryJournalPage lockedDirection="out" /></RequirePermission>} />
         <Route path={ROUTES.inventoryStockCard} element={<RequirePermission code="stock:view"><StockCardPage /></RequirePermission>} />
         <Route path={ROUTES.inventoryMaterialDetail} element={<RequirePermission code="stock:view"><MaterialDetailPage /></RequirePermission>} />
         <Route path={ROUTES.supplierOrders} element={<RequirePermission code="supplier-order:view-own"><SupplierPortalPage /></RequirePermission>} />
@@ -160,6 +166,7 @@ export function AppRoutes() {
           <Route path="materials/:code" element={<CatalogMaterialDetailPage />} />
           <Route path="projects" element={<LazyModule><ProjectManagement /></LazyModule>} />
           <Route path="suppliers" element={<CatalogEntityPage key="suppliers" kind="suppliers" />} />
+          <Route path="recipients" element={<LazyModule><RecipientManagement /></LazyModule>} />
         </Route>
       </Route>
 

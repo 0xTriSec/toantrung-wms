@@ -22,7 +22,7 @@ export default function CatalogLayout() {
         },
       }}
     >
-      <div className="mc">
+      <div className="mc mc-recipient">
         <Outlet />
       </div>
     </ConfigProvider>

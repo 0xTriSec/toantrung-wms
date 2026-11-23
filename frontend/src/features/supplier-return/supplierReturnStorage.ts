@@ -2,6 +2,7 @@ import {
   getSavedReceipts,
   updateReceipt,
 } from './supplierReturnReceiptAdapter';
+import { newLocalId } from '../../utils/newLocalId';
 import type {
   CreateRedeliveryInput,
   CreateSupplierReturnInput,
@@ -223,7 +224,7 @@ export function createSupplierReturn(
   const now = new Date().toISOString();
 
   const newReturn: SupplierReturn = {
-    id: crypto.randomUUID(),
+    id: newLocalId(),
     returnCode: generateReturnCode(),
 
     receiptId: input.receiptId,
@@ -307,7 +308,7 @@ export function addSupplierRedelivery(
   const now = new Date().toISOString();
 
   const newDelivery = {
-    id: crypto.randomUUID(),
+    id: newLocalId(),
     deliveredAt: now,
     quantity: input.quantity,
     qualityResult: input.qualityResult,

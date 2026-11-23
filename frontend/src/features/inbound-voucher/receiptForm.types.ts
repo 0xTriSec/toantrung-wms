@@ -44,6 +44,9 @@ export interface ReceiptFormValues {
 export interface SavedReceipt {
   confirmedBy?: string;
   confirmedAt?: string;
+  confirmedByName?: string;
+  createdById?: string;
+  createdByName?: string;
   appliedReturnIds?: string[];
   id: string;
   documentNumber: string;

@@ -20,6 +20,8 @@ function renderPage(page: ReactNode, path: string = ROUTES.inventory, routePath:
 describe('inventory pages', () => {
   const inventoryViews: Array<[InventoryView, string]> = [
     ['materials', 'Tồn kho theo mã vật tư'],
+    ['tools', 'Tồn theo công cụ dụng cụ'],
+    ['recovered', 'Tồn theo vật tư thu hồi'],
     ['lots', 'Tồn kho theo mã lô'],
   ];
 
@@ -217,7 +219,11 @@ describe('inventory pages', () => {
     expect(container.textContent).toContain('209-26/HĐ/MS–SSU');
     expect(container.textContent).toContain('209-26/HĐ/MS');
     expect(container.textContent).toContain('Mã BP');
-    expect(container.textContent).toContain('2.500.000 ₫');
+    // Đồng bộ 02-VT (BA 2026-11-23 20h): chi tiết nhật ký render chung
+    // VoucherPrint02VT nên tiền hiện dạng mẫu in, không kèm ký hiệu ₫.
+    expect(container.textContent).toContain('PHIẾU XUẤT KHO');
+    expect(container.textContent).toContain('2.500.000');
+    expect(container.textContent).toContain('Hai triệu năm trăm nghìn đồng');
     await act(async () => root.unmount());
   });
 

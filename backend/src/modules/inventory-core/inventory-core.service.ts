@@ -17,6 +17,8 @@ type ResolvedLine = {
   batchKey: string;
   projectId: string | null;
   quantity: Prisma.Decimal;
+  unitPrice: Prisma.Decimal;
+  totalAmount: Prisma.Decimal;
 };
 
 const ZERO = new Prisma.Decimal(0);
@@ -161,8 +163,9 @@ export class InventoryCoreService implements InventoryPostingPort {
         batchId: line.batchId,
         projectId: line.projectId,
         quantity: line.quantity,
-        unitPrice: ZERO,
-        totalAmount: ZERO,
+        // BA 2026-11-22: sổ cái nhập kho ghi đơn giá + thành tiền theo đơn mua.
+        unitPrice: line.unitPrice,
+        totalAmount: line.totalAmount,
         transactionDate,
         performedById: actor.id,
       })),
@@ -218,6 +221,14 @@ export class InventoryCoreService implements InventoryPostingPort {
       throw badRequest('INVALID_QUANTITY', 'Số lượng phải lớn hơn 0 và nằm trong giới hạn lưu trữ');
     }
     return value;
+  }
+
+  private money(raw: string | undefined): Prisma.Decimal {
+    if (raw === undefined || raw === null || raw === '') return ZERO;
+    if (typeof raw !== 'string' || !/^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/.test(raw)) {
+      throw badRequest('INVALID_UNIT_PRICE', 'Đơn giá phải là số thập phân không âm, tối đa 16 chữ số nguyên và 2 chữ số lẻ');
+    }
+    return new Prisma.Decimal(raw);
   }
 
   private async resolveWarehouse(client: Prisma.TransactionClient, idOrCode: string) {
@@ -286,13 +297,17 @@ export class InventoryCoreService implements InventoryPostingPort {
       }
       const material = await this.resolveMaterial(client, line.materialId);
       const batch = await this.resolveBatch(client, line.lotId, material.code);
+      const quantity = this.quantity(line.quantity);
+      const unitPrice = this.money(line.unitPrice);
       result.push({
         sourceLineKey,
         materialCode: material.code,
         batchId: batch?.id ?? null,
         batchKey: batch?.id ?? '',
         projectId,
-        quantity: this.quantity(line.quantity),
+        quantity,
+        unitPrice,
+        totalAmount: quantity.mul(unitPrice),
       });
     }
     return result;
@@ -307,6 +322,8 @@ export class InventoryCoreService implements InventoryPostingPort {
       batchId: string | null;
       projectId: string | null;
       quantity: Prisma.Decimal;
+      unitPrice: Prisma.Decimal | null;
+      totalAmount: Prisma.Decimal | null;
       transactionDate: Date;
       performedById: string;
     }>,
@@ -317,15 +334,21 @@ export class InventoryCoreService implements InventoryPostingPort {
     const priorByKey = new Map(existing.map((row) => [row.sourceLineKey, row]));
     return lines.every((line) => {
       const prior = priorByKey.get(line.sourceLineKey);
-      return !!prior
-        && prior.transactionType === header.direction
+      if (!prior) return false;
+      const priorUnit = prior.unitPrice ?? ZERO;
+      const priorTotal = prior.totalAmount ?? ZERO;
+      return (
+        prior.transactionType === header.direction
         && prior.warehouseId === header.warehouseId
         && prior.materialCode === line.materialCode
         && prior.batchId === line.batchId
         && prior.projectId === line.projectId
         && prior.quantity.equals(line.quantity)
+        && priorUnit.equals(line.unitPrice)
+        && priorTotal.equals(line.totalAmount)
         && prior.transactionDate.getTime() === header.transactionDate.getTime()
-        && prior.performedById === header.performedById;
+        && prior.performedById === header.performedById
+      );
     });
   }
 

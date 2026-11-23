@@ -51,10 +51,12 @@ import {
   fetchInboundVouchers,
   fetchInboundVoucher,
   cancelInboundVoucher,
+  transitionInboundVoucher,
   type InboundVoucher,
 } from './inboundVoucherApi';
 
 import { mapSavedReceiptsToRows } from './receiptMapper';
+import { notifyInventoryChanged, subscribeInventoryChanged } from '../inventory/inventoryRealtime';
 
 
 import type { GoodsReceipt } from './receipt.types';
@@ -215,6 +217,8 @@ export default function InboundVoucherListPage() {
           hasLot: Boolean(line.lotCode || line.lotId),
           confirmedBy: v.confirmedBy,
         }),
+        // Trạng thái vòng đời thô để hiển thị nhãn đúng quy trình NCC.
+        lifecycleStatus: v.status,
       })),
     );
   };
@@ -235,12 +239,16 @@ export default function InboundVoucherListPage() {
       quantity: Number(line.quantity),
       lotCode: line.lotCode || line.lotId,
       unit: line.unit ?? '',
+      unitPrice: line.unitPrice !== undefined ? Number(line.unitPrice) : undefined,
       projectCode: v.projectId,
     })),
     status: v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft',
     lotCode: (v.lines[0]?.lotCode ?? v.lines[0]?.lotId) ?? null,
-    createdAt: `${v.receivedDate}T00:00:00.000Z`,
+    createdAt: v.createdAt ?? `${v.receivedDate}T00:00:00.000Z`,
+    createdById: v.createdBy,
+    createdByName: v.createdByName,
     confirmedBy: v.confirmedBy,
+    confirmedByName: v.confirmedByName,
     confirmedAt: v.confirmedAt,
   });
 
@@ -260,8 +268,8 @@ export default function InboundVoucherListPage() {
     return 'Mất kết nối máy chủ — đang hiển thị dữ liệu mẫu.';
   };
 
-  const refreshReceipts = async () => {
-    setLoading(true);
+  const refreshReceipts = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetchInboundVouchers(1, 100);
       setApiVouchers(res.items);
@@ -301,12 +309,34 @@ export default function InboundVoucherListPage() {
         }
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     void refreshReceipts();
+  }, []);
+
+  // Realtime nhẹ kế toán <-> NCC: dùng chung kênh wms-inbound-lifecycle
+  // (BroadcastChannel cross-tab tức thì + window event cùng-tab + poll 5s +
+  // tab focus lại). Silent để không nháy loading; lỗi nền giữ bảng cũ.
+  useEffect(() => {
+    const unsubscribe = subscribeInventoryChanged(() => {
+      void refreshReceipts(true);
+    });
+    const timer = setInterval(() => void refreshReceipts(true), 5000);
+    const onFocus = () => void refreshReceipts(true);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshReceipts(true);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubscribe();
+    };
   }, []);
 
   // ==========================================
@@ -411,7 +441,8 @@ export default function InboundVoucherListPage() {
 
       const matchesStatus =
         !filters.status ||
-        receipt.status === filters.status;
+        receipt.status === filters.status ||
+        receipt.lifecycleStatus === filters.status;
 
       const matchesMaterialGroup =
         !filters.materialGroup ||
@@ -451,11 +482,51 @@ export default function InboundVoucherListPage() {
 
   // ==========================================
   // 10. MỞ MODAL HỦY (LOCAL + API THẬT)
-  // KTT (journal:cancel) hủy mọi trạng thái: DRAFT hủy trực tiếp, CONFIRMED
-  // đã ghi sổ vẫn hủy được (backend tự đảo tồn bằng REVERSE_IN + ghi
-  // INBOUND_CANCEL nên nhật ký/thẻ kho/báo cáo đều hiện vết).
-  // KHO chỉ mở modal hủy cho DRAFT do mình tạo.
+  // Vòng đời mới (BA 2026-11-22): DRAFT/ORDERED/DELIVERING chưa ghi tồn nên
+  // KHO được tự hủy phiếu do mình tạo; CONFIRMED đã ghi sổ vẫn hủy được với
+  // KTT (backend tự đảo tồn bằng REVERSE_IN + ghi INBOUND_CANCEL).
   // ==========================================
+
+  // Lịch sử chuyển trạng thái vòng đời (phía KHO): DRAFT -> ORDERED (Gửi NCC) ->
+  // DELIVERING (do NCC bấm "Xác nhận & giao hàng" trên cổng NCC) -> CONFIRMED
+  // (kho kiểm nhận tại kho, mở màn hình receiving). Chỉ đổi trạng thái, KHÔNG
+  // ghi tồn; CONFIRMED mới postInbound tăng tồn. Kho KHÔNG bấm hộ NCC.
+  const handleLifecycle = async (receiptId: string, lifecycleStatus: string) => {
+    const api = apiVouchers.find((v) => v.id === receiptId);
+    if (!api) {
+      messageApi.warning('Phiếu local chưa đồng bộ máy chủ, không chuyển trạng thái vòng đời');
+      return;
+    }
+    const current = (lifecycleStatus || api.status || '').toUpperCase();
+    if (current === 'DELIVERING') {
+      navigate(`${INBOUND_PATH}/${receiptId}/receiving`);
+      return;
+    }
+    if (current === 'ORDERED') {
+      messageApi.info('Đơn đã gửi NCC — chờ NCC xác nhận và bấm "Giao hàng" trên cổng NCC, kho không bấm hộ');
+      return;
+    }
+    const target = current === 'DRAFT' ? 'ORDERED' : null;
+    if (!target) {
+      messageApi.warning('Phiếu đã kết thúc vòng đời, không chuyển tiếp được');
+      return;
+    }
+    if (!permissions.canCreate && !permissions.canConfirm) {
+      messageApi.warning('Bạn không có quyền chuyển trạng thái phiếu');
+      return;
+    }
+    try {
+      await transitionInboundVoucher(api.id, api.version, target as 'ORDERED');
+      messageApi.success('Đã gửi đơn cho NCC — NCC xác nhận nhận đơn');
+      notifyInventoryChanged('supplier-order-changed');
+      await refreshReceipts();
+    } catch (err) {
+      const resp = (err as { response?: { status?: number; data?: { message?: unknown; code?: string } } })?.response;
+      const rawMsg = resp?.data?.message;
+      const msg = Array.isArray(rawMsg) ? rawMsg.join('; ') : (rawMsg as string | undefined);
+      messageApi.error(msg || 'Không chuyển được trạng thái phiếu');
+    }
+  };
 
   const handleOpenCancel = (receiptId: string) => {
     const api = apiVouchers.find((v) => v.id === receiptId);
@@ -464,10 +535,11 @@ export default function InboundVoucherListPage() {
         messageApi.warning('Phiếu đã hủy');
         return;
       }
-      // KTT mở hủy cho cả DRAFT lẫn CONFIRMED; KHO chỉ DRAFT do mình tạo
-      // và chưa ghi sổ. Backend vẫn kiểm tra cuối cùng.
+      // Vòng đời mới (BA 2026-11-22): DRAFT/ORDERED/DELIVERING chưa ghi tồn nên
+      // KHO được tự hủy phiếu do mình tạo; CONFIRMED đã ghi sổ chỉ KTT hủy
+      // (backend tự đảo tồn bằng REVERSE_IN). Backend kiểm tra cuối cùng.
       if (!canCancelAny) {
-        if (api.status !== 'DRAFT') {
+        if (api.status !== 'DRAFT' && api.status !== 'ORDERED' && api.status !== 'DELIVERING') {
           messageApi.warning(
             'Phiếu đã ghi sổ, không thể hủy trực tiếp. Hãy liên hệ Kế toán tổng hợp.',
           );
@@ -563,6 +635,7 @@ export default function InboundVoucherListPage() {
 
       await refreshReceipts();
 
+      notifyInventoryChanged('inbound-changed');
       setCancelReceiptId(null);
       setCancelReason('');
 
@@ -728,7 +801,7 @@ export default function InboundVoucherListPage() {
 
         {loadError && (
           <Alert type="error" showIcon message="Không đọc được dữ liệu phiếu nhập."
-            action={<Button onClick={refreshReceipts}>Thử lại</Button>} />
+            action={<Button onClick={() => void refreshReceipts()}>Thử lại</Button>} />
         )}
         {fallbackReason && !loadError && (
           <Alert type="warning" showIcon message="Dữ liệu mẫu" description={fallbackReason} style={{ margin: '12px 14px 0' }} />
@@ -738,6 +811,7 @@ export default function InboundVoucherListPage() {
             canResumeDraft={permissions.canCreate}
             data={filteredReceipts}
             onView={setSelectedReceiptId}
+            onLifecycle={handleLifecycle}
             onEdit={(receiptId) => {
               const localStatus = getReceiptById(receiptId)?.status;
               const apiStatus = apiVouchers.find((v) => v.id === receiptId)?.status;

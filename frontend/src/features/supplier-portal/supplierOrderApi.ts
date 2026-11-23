@@ -1,12 +1,13 @@
 import { api } from '../../services/api';
 
-export type SupplierPortalStatus = 'CONFIRMED' | 'CANCELLED';
+export type SupplierPortalStatus = 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED';
 
 export interface SupplierOrderLine {
   materialCode: string;
   materialName?: string;
   unit?: string;
   lotCode?: string;
+  unitPrice?: string;
   quantity: string;
 }
 
@@ -14,9 +15,14 @@ export interface SupplierOrder {
   id: string;
   receiptNumber?: string;
   receivedDate: string;
+  createdAt?: string;
   supplierCode?: string;
   supplierName?: string;
+  warehouseCode?: string;
+  warehouseName?: string;
+  note?: string;
   status: SupplierPortalStatus;
+  version: number;
   lines: SupplierOrderLine[];
 }
 
@@ -31,6 +37,8 @@ export interface SupplierPortalSummary {
   total: number;
   confirmed: number;
   cancelled: number;
+  ordered?: number;
+  delivering?: number;
   recent: SupplierOrder[];
 }
 
@@ -72,6 +80,15 @@ export async function fetchSupplierOrder(id: string): Promise<SupplierOrder> {
 export async function fetchSupplierSummary(): Promise<SupplierPortalSummary> {
   const res = await api.get('/supplier-portal/summary');
   return res.data as SupplierPortalSummary;
+}
+
+/**
+ * NCC tự bấm "Xác nhận & giao hàng": ORDERED -> DELIVERING.
+ * Kho không bấm hộ; chỉ đổi trạng thái, KHÔNG ghi tồn.
+ */
+export async function deliverSupplierOrder(id: string, version: number): Promise<SupplierOrder> {
+  const res = await api.post(`/supplier-portal/orders/${id}/deliver`, { version });
+  return res.data as SupplierOrder;
 }
 
 export function supplierOrderStatusCode(error: unknown): number | null {

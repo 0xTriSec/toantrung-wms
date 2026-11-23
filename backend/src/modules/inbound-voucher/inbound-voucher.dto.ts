@@ -30,6 +30,12 @@ export class InboundLineDto {
   @ApiProperty({ example: '100', description: 'Positive decimal string; 15 integer and 3 fractional digits maximum (Decimal 18,3)' })
   @IsString() @Matches(/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,3})?$/)
   quantity!: string;
+
+  @ApiPropertyOptional({ example: '12500.50', description: 'Đơn giá mua (Decimal 18,2); dùng để tính thành tiền = số lượng x đơn giá' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString() @Matches(/^(?:0|[1-9]\d{0,15})(?:\.\d{1,2})?$/)
+  @MaxLength(20)
+  unitPrice?: string;
 }
 
 export class CreateInboundVoucherDto {
@@ -76,6 +82,27 @@ export class ConfirmInboundVoucherDto {
   @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER)
   version!: number;
 }
+
+/**
+ * Chuyển trạng thái vòng đời phiếu nhập (BA 2026-11-22):
+ * DRAFT -> ORDERED (NCC nhận đơn) -> DELIVERING (NCC giao hàng / kho kiểm tra)
+ * -> CONFIRMED (nhập kho thành công, tự ghi tồn).
+ * Endpoint này KHÔNG ghi tồn; chuyển sang CONFIRMED dùng POST /:id/confirm.
+ */
+export class TransitionInboundVoucherDto {
+  @ApiProperty({ example: 1, minimum: 1 })
+  @IsInt() @Min(1) @Max(Number.MAX_SAFE_INTEGER)
+  version!: number;
+
+  @ApiProperty({
+    example: 'ORDERED',
+    enum: ['DRAFT', 'ORDERED', 'DELIVERING'],
+    description:
+      'Trạng thái đích. CONFIRMED dùng endpoint /:id/confirm (ghi tồn). DRAFT là đường quay về nháp khi thiếu SL / QC chưa đạt.',
+  })
+  @IsString() @Matches(/^(DRAFT|ORDERED|DELIVERING)$/)
+  status!: 'DRAFT' | 'ORDERED' | 'DELIVERING';
+}
 /**
  * Hủy phiếu nhập ở mọi trạng thái (DESIGN DECISION 2026-11-18).
  * DRAFT hủy trực tiếp; CONFIRMED đã ghi sổ chỉ KTT (journal:cancel) được hủy —
@@ -111,10 +138,22 @@ export class InboundVoucherResponseDto extends CreateInboundVoucherDto {
   supplierCode?: string;
   @ApiPropertyOptional({ description: 'Tên NCC hiển thị' })
   supplierName?: string;
-  @ApiProperty({ enum: ['DRAFT', 'CONFIRMED', 'CANCELLED'] }) status!: 'DRAFT' | 'CONFIRMED' | 'CANCELLED';
+  @ApiProperty({
+    enum: ['DRAFT', 'ORDERED', 'DELIVERING', 'CONFIRMED', 'CANCELLED'],
+    description:
+      'Vòng đời phiếu nhập: DRAFT (nháp) -> ORDERED (NCC nhận đơn) -> ' +
+      'DELIVERING (NCC giao hàng / kho kiểm tra) -> CONFIRMED (nhập kho thành công) | CANCELLED',
+  })
+  status!: 'DRAFT' | 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED';
   @ApiProperty() version!: number;
   @ApiProperty() createdBy!: string;
+  @ApiPropertyOptional({ description: 'Tên tài khoản lập phiếu (fullName/username)' })
+  createdByName?: string;
+  @ApiPropertyOptional({ format: 'date-time', description: 'Ngày giờ lập phiếu (createdAt)' })
+  createdAt?: string;
   @ApiPropertyOptional() confirmedBy?: string;
+  @ApiPropertyOptional({ description: 'Tên người xác nhận (fullName/username)' })
+  confirmedByName?: string;
   @ApiPropertyOptional({ format: 'date-time' }) confirmedAt?: string;
   @ApiPropertyOptional() cancelReason?: string;
 }

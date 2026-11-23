@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import VoucherPrint02VT from '../../components/VoucherPrint02VT';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Button, Card, Col, Descriptions, Input, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Input, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, message } from 'antd';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../../routes/paths';
 import {
   describeSupplierOrderError,
+  deliverSupplierOrder,
   fetchSupplierOrder,
   fetchSupplierOrders,
   fetchSupplierSummary,
@@ -14,6 +16,7 @@ import {
   type SupplierPortalSummary,
 } from './supplierOrderApi';
 import './supplier-portal.css';
+import { notifyInventoryChanged, subscribeInventoryChanged } from '../inventory/inventoryRealtime';
 
 function formatDate(iso: string): string {
   if (!iso) return '—';
@@ -26,15 +29,11 @@ function formatDate(iso: string): string {
   return `${dd}/${mm}/${d.getFullYear()}`;
 }
 
-function formatQty(qty: string): string {
-  const n = Number(qty);
-  if (!Number.isFinite(n)) return qty;
-  return n.toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
-}
-
 function StatusTag({ status }: { status: SupplierPortalStatus }) {
+  if (status === 'ORDERED') return <Tag color="blue">Chờ giao hàng</Tag>;
+  if (status === 'DELIVERING') return <Tag color="orange">Đang kiểm nhận</Tag>;
   return status === 'CONFIRMED' ? (
-    <Tag color="green">Đã tiếp nhận</Tag>
+    <Tag color="green">Nhập kho thành công</Tag>
   ) : (
     <Tag color="red">Đã hủy</Tag>
   );
@@ -85,6 +84,7 @@ type Filters = {
 export default function SupplierPortalPage() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
+  const [messageApi, contextHolder] = message.useMessage();
   const [tab, setTab] = useState('overview');
 
   const [summary, setSummary] = useState<SupplierPortalSummary | null>(null);
@@ -105,23 +105,26 @@ export default function SupplierPortalPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<unknown>(null);
 
-  const loadSummary = useCallback(async () => {
-    setSummaryLoading(true);
+  const loadSummary = useCallback(async (silent = false) => {
+    if (!silent) setSummaryLoading(true);
     try {
       const res = await fetchSupplierSummary();
       setSummary(res);
       setSummaryError(null);
     } catch (err) {
-      setSummary(null);
-      setSummaryError(err);
+      // Realtime nền (silent) lỗi thì giữ dữ liệu cũ, không xóa trắng.
+      if (!silent) {
+        setSummary(null);
+        setSummaryError(err);
+      }
     } finally {
-      setSummaryLoading(false);
+      if (!silent) setSummaryLoading(false);
     }
   }, []);
 
   const loadOrders = useCallback(
-    async (p: number, f: Filters) => {
-      setOrdersLoading(true);
+    async (p: number, f: Filters, silent = false) => {
+      if (!silent) setOrdersLoading(true);
       try {
         const res = await fetchSupplierOrders(p, pageSize, f);
         setItems(res.items);
@@ -129,10 +132,13 @@ export default function SupplierPortalPage() {
         setPage(res.page);
         setOrdersError(null);
       } catch (err) {
-        setItems([]);
-        setOrdersError(err);
+        // Realtime nền lỗi thì giữ bảng cũ, không xóa trắng.
+        if (!silent) {
+          setItems([]);
+          setOrdersError(err);
+        }
       } finally {
-        setOrdersLoading(false);
+        if (!silent) setOrdersLoading(false);
       }
     },
     [pageSize],
@@ -141,6 +147,63 @@ export default function SupplierPortalPage() {
   useEffect(() => {
     void loadSummary();
   }, [loadSummary]);
+
+  // Realtime nhẹ 2 chiều NCC <-> kế toán: dùng chung kênh wms-inbound-lifecycle
+  // (BroadcastChannel cross-tab tức thì + window event cùng-tab + poll 5s +
+  // tab focus lại). Silent để không nháy loading, lỗi nền giữ dữ liệu cũ.
+  // Backend là nguồn thật duy nhất.
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const detailIdRef = useRef(detailId);
+  detailIdRef.current = detailId;
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const [s, o] = await Promise.all([
+          fetchSupplierSummary(),
+          fetchSupplierOrders(pageRef.current, pageSize, filtersRef.current),
+        ]);
+        setSummary(s);
+        setSummaryError(null);
+        setItems(o.items);
+        setTotal(o.total);
+        setPage(o.page);
+        setOrdersError(null);
+        if (detailIdRef.current) {
+          try {
+            const d = await fetchSupplierOrder(detailIdRef.current);
+            setDetail(d);
+          } catch {
+            // giữ chi tiết cũ khi poll lỗi
+          }
+        }
+      } catch {
+        // giữ dữ liệu cũ, không báo ồn
+      }
+    };
+    const unsubscribe = subscribeInventoryChanged(() => void poll());
+    const timer = setInterval(() => void poll(), 5000);
+    const onFocus = () => {
+      void loadSummary(true);
+      void loadOrders(pageRef.current, filtersRef.current, true);
+      if (detailIdRef.current) {
+        void fetchSupplierOrder(detailIdRef.current).then(setDetail).catch(() => {});
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubscribe();
+    };
+  }, [loadOrders, loadSummary, pageSize]);
 
   useEffect(() => {
     void loadOrders(1, filters);
@@ -167,6 +230,33 @@ export default function SupplierPortalPage() {
     setDetail(null);
     setDetailError(null);
   }, []);
+
+  const [deliveringId, setDeliveringId] = useState<string | null>(null);
+
+  const notifyLifecycleChanged = useCallback(() => {
+    notifyInventoryChanged('supplier-order-changed');
+  }, []);
+
+  const handleDeliver = useCallback(async (order: SupplierOrder) => {
+    if (order.status !== 'ORDERED') {
+      messageApi.warning('Đơn không ở trạng thái chờ giao hàng');
+      return;
+    }
+    setDeliveringId(order.id);
+    try {
+      const updated = await deliverSupplierOrder(order.id, order.version);
+      messageApi.success('Đã xác nhận & giao hàng — kho sẽ xuống kiểm nhận tại kho');
+      setItems((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setDetail((prev) => (prev && prev.id === updated.id ? updated : prev));
+      notifyLifecycleChanged();
+      await Promise.all([loadOrders(page, filters), loadSummary()]);
+    } catch (err) {
+      const msg = describeSupplierOrderError(err);
+      messageApi.error(msg || 'Không giao được hàng');
+    } finally {
+      setDeliveringId(null);
+    }
+  }, [filters, loadOrders, loadSummary, messageApi, notifyLifecycleChanged, page]);
 
   const applyFilters = useCallback(() => {
     setFilters({ ...draftFilters });
@@ -222,17 +312,30 @@ export default function SupplierPortalPage() {
       {
         title: 'Thao tác',
         render: (_: unknown, row: SupplierOrder) => (
-          <Button type="link" onClick={() => void openDetail(row.id)}>
-            Xem chi tiết
-          </Button>
+          <Space size={0}>
+            <Button type="link" onClick={() => void openDetail(row.id)}>
+              Xem chi tiết
+            </Button>
+            {row.status === 'ORDERED' && (
+              <Button
+                type="link"
+                loading={deliveringId === row.id}
+                onClick={() => void handleDeliver(row)}
+                title="Xác nhận đã chuẩn bị hàng và giao cho kho kiểm nhận"
+              >
+                Xác nhận & giao hàng
+              </Button>
+            )}
+          </Space>
         ),
       },
     ],
-    [openDetail],
+    [deliveringId, handleDeliver, openDetail],
   );
 
   return (
     <section className="supplier-portal-page">
+      {contextHolder}
       <Card className="sp-head-glass" style={{ marginBottom: 14 }}>
         <Row justify="space-between" align="middle" gutter={[12, 12]}>
           <Col>
@@ -268,17 +371,27 @@ export default function SupplierPortalPage() {
             ) : (
               <>
                 <Row gutter={[12, 12]} style={{ marginBottom: 14 }}>
-                  <Col xs={24} sm={8}>
+                  <Col xs={24} sm={12} lg={5}>
                     <Card loading={summaryLoading} className="sp-kpi-card">
                       <Statistic title="Tổng đơn" value={summary?.total ?? 0} />
                     </Card>
                   </Col>
-                  <Col xs={24} sm={8}>
+                  <Col xs={24} sm={12} lg={5}>
+                    <Card loading={summaryLoading} className="sp-kpi-card">
+                      <Statistic title="Chờ giao hàng" value={summary?.ordered ?? 0} />
+                    </Card>
+                  </Col>
+                  <Col xs={24} sm={12} lg={5}>
+                    <Card loading={summaryLoading} className="sp-kpi-card">
+                      <Statistic title="Đang kiểm nhận" value={summary?.delivering ?? 0} />
+                    </Card>
+                  </Col>
+                  <Col xs={24} sm={12} lg={5}>
                     <Card loading={summaryLoading} className="sp-kpi-card sp-kpi-card--confirmed">
                       <Statistic title="Đã tiếp nhận" value={summary?.confirmed ?? 0} />
                     </Card>
                   </Col>
-                  <Col xs={24} sm={8}>
+                  <Col xs={24} sm={12} lg={4}>
                     <Card loading={summaryLoading} className="sp-kpi-card sp-kpi-card--cancelled">
                       <Statistic title="Đã hủy" value={summary?.cancelled ?? 0} />
                     </Card>
@@ -316,6 +429,8 @@ export default function SupplierPortalPage() {
                         value={draftFilters.status}
                         onChange={(v) => setDraftFilters((f) => ({ ...f, status: v }))}
                         options={[
+                          { value: 'ORDERED', label: 'Chờ giao hàng' },
+                          { value: 'DELIVERING', label: 'Đang kiểm nhận' },
                           { value: 'CONFIRMED', label: 'Đã tiếp nhận' },
                           { value: 'CANCELLED', label: 'Đã hủy' },
                         ]}
@@ -390,7 +505,7 @@ export default function SupplierPortalPage() {
                   <Descriptions.Item label="Mã NCC (partnerId)">{user?.partnerId ?? '—'}</Descriptions.Item>
                   <Descriptions.Item label="Tên đăng nhập">{user?.username ? `@${user.username}` : '—'}</Descriptions.Item>
                   <Descriptions.Item label="Tên hiển thị">{user?.fullName ?? '—'}</Descriptions.Item>
-                  <Descriptions.Item label="Vai trò">Nhà cung cấp (supplier-order:view-own, chỉ đọc)</Descriptions.Item>
+                  <Descriptions.Item label="Vai trò">Nhà cung cấp (được xem đơn của mình, tự bấm “Xác nhận & giao hàng” khi ở trạng thái chờ giao)</Descriptions.Item>
                 </Descriptions>
                 <Space style={{ marginTop: 16 }}>
                   <Link to={ROUTES.changePassword}>
@@ -400,8 +515,9 @@ export default function SupplierPortalPage() {
                 </Space>
                 <div style={{ marginTop: 12 }}>
                   <Typography.Text type="secondary" className="sp-empty">
-                    Cổng chỉ cho phép xem đơn đã xác nhận của chính bạn. Mọi thao tác tạo / sửa / xóa
-                    đều không tồn tại ở cổng này.
+                    Cổng hiển thị đơn của chính bạn từ lúc kho gửi (chờ giao hàng) đến khi hoàn tất.
+                    NCC tự bấm “Xác nhận & giao hàng” ở trạng thái chờ giao; kho xuống kiểm nhận tại kho.
+                    Mọi thao tác tạo / sửa / xóa đều không tồn tại ở cổng này.
                   </Typography.Text>
                 </div>
               </Card>
@@ -412,47 +528,77 @@ export default function SupplierPortalPage() {
 
       <Modal
         open={detailId !== null}
-        title="Chi tiết đơn nhập"
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ lineHeight: 1.3 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0e3a62' }}>
+                Chi tiết đơn nhập {detail?.receiptNumber ? `· ${detail.receiptNumber}` : ''}
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 500, color: '#6b879e', marginTop: 2 }}>
+                Mẫu 02-VT đồng bộ với phiếu kế toán
+              </div>
+            </div>
+            <Space className="voucher-no-print">
+              {detail && <StatusTag status={detail.status} />}
+            </Space>
+          </div>
+        }
         wrapClassName="sp-modal-wrap"
         onCancel={closeDetail}
-        footer={<Button className="sp-btn sp-btn-ghost" onClick={closeDetail}>Đóng</Button>}
-        width={720}
+        footer={
+          <Space>
+            {detail && detail.status === 'ORDERED' && (
+              <Button
+                type="primary"
+                className="sp-btn sp-btn-primary"
+                loading={deliveringId === detail.id}
+                onClick={() => void handleDeliver(detail)}
+              >
+                Xác nhận & giao hàng
+              </Button>
+            )}
+            <Button className="sp-btn sp-btn-ghost" onClick={closeDetail}>Đóng</Button>
+          </Space>
+        }
+        width={1040}
+        centered
+        styles={{
+          body: { maxHeight: '78vh', overflowY: 'auto', overflowX: 'hidden', padding: 16, background: '#eef3f8' },
+        }}
       >
+        <style>{`
+          @media print {
+            body * { visibility: hidden; }
+            .voucher-02vt, .voucher-02vt * { visibility: visible; }
+            .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+            .voucher-no-print { display: none !important; }
+          }
+        `}</style>
         {detailLoading ? (
           <Typography.Text>Đang tải chi tiết...</Typography.Text>
         ) : detailError ? (
           <ErrorBanner error={detailError} onRetry={() => detailId && void openDetail(detailId)} />
         ) : detail ? (
-          <>
-            <Descriptions column={2} bordered size="small" style={{ marginBottom: 12 }}>
-              <Descriptions.Item label="Số chứng từ">
-                {detail.receiptNumber ?? detail.id.slice(0, 8).toUpperCase()}
-              </Descriptions.Item>
-              <Descriptions.Item label="Ngày nhập">{formatDate(detail.receivedDate)}</Descriptions.Item>
-              <Descriptions.Item label="Nhà cung cấp">
-                {detail.supplierName ?? supplierName}
-                {detail.supplierCode ? ` (${detail.supplierCode})` : ''}
-              </Descriptions.Item>
-              <Descriptions.Item label="Trạng thái">
-                <StatusTag status={detail.status} />
-              </Descriptions.Item>
-            </Descriptions>
-            <Table
-              rowKey="materialCode"
-              className="sp-table"
-              dataSource={detail.lines}
-              pagination={false}
-              size="small"
-              locale={{ emptyText: 'Đơn không có dòng vật tư' }}
-              columns={[
-                { title: 'Mã vật tư', dataIndex: 'materialCode' },
-                { title: 'Tên vật tư', dataIndex: 'materialName', render: (v: string) => v ?? '—' },
-                { title: 'Đơn vị', dataIndex: 'unit', render: (v: string) => v ?? '—' },
-                { title: 'Mã lô', dataIndex: 'lotCode', render: (v: string) => v ?? '—' },
-                { title: 'Số lượng', dataIndex: 'quantity', align: 'right', render: (v: string) => formatQty(v) },
-              ]}
+          <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'hidden' }}>
+            <VoucherPrint02VT
+              kind="inbound"
+              documentNumber={detail.receiptNumber ?? detail.id.slice(0, 8).toUpperCase()}
+              documentDate={detail.receivedDate}
+              createdAt={detail.createdAt ?? detail.receivedDate}
+              partyName={detail.supplierName ? `${detail.supplierCode ?? ''} · ${detail.supplierName}`.replace(/^ · /, '') : supplierName}
+              warehouse={detail.warehouseCode ?? detail.warehouseName ?? undefined}
+              reason={detail.note || undefined}
+              location={detail.warehouseName ?? undefined}
+              lines={(detail.lines ?? []).map((l) => ({
+                materialName: l.materialName,
+                materialCode: l.materialCode,
+                unit: l.unit,
+                quantityOrdered: Number(l.quantity),
+                quantityActual: Number(l.quantity),
+                unitPrice: l.unitPrice !== undefined ? Number(l.unitPrice) : undefined,
+              }))}
             />
-          </>
+          </div>
         ) : null}
       </Modal>
     </section>

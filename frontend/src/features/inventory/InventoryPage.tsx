@@ -10,10 +10,11 @@ import {
 import { fetchStockReports, type StockReportApiRow } from '../stock-report/stockReportApi';
 import { fetchMaterials } from '../material-catalog/catalogApi';
 import { fetchStocktakes } from '../stocktake/stocktakeApi';
+import { subscribeInventoryChanged } from './inventoryRealtime';
 import { useAuth } from '../auth/AuthContext';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox, SourceBanner } from './components';
 
-export type InventoryView = 'materials' | 'lots';
+export type InventoryView = 'materials' | 'tools' | 'recovered' | 'lots';
 
 interface InventoryRecord {
   searchText: string;
@@ -35,6 +36,8 @@ const viewMeta: Record<InventoryView, {
   sourceDescription: string;
   placeholder: string;
   headers: string[];
+  /** Lọc API /stock-reports theo loại tồn. undefined = tất cả (giữ đúng như cũ). */
+  stockType?: StockReportApiRow['stockType'];
 }> = {
   materials: {
     title: 'Tồn kho theo mã vật tư',
@@ -44,6 +47,26 @@ const viewMeta: Record<InventoryView, {
     sourceDescription: 'Dữ liệu mẫu đã đối chiếu Báo cáo kiểm kho 24/09/2026 · Không gồm đơn giá và thành tiền',
     placeholder: 'Tìm mã hoặc tên vật tư...',
     headers: ['STT', 'Mã vật tư', 'Tên vật tư', 'Nhóm', 'ĐVT', 'Tồn đầu', 'SL nhập', 'SL xuất', 'Tồn cuối', 'Thực kiểm', 'Chênh lệch', 'Kho', 'Ghi chú'],
+  },
+  tools: {
+    title: 'Tồn theo công cụ dụng cụ',
+    description: `Số liệu công cụ dụng cụ (CCDC) nhập – xuất – tồn đến ngày ${inventoryAsOf}`,
+    sourceCode: 'CCDC',
+    sourceName: 'Công cụ dụng cụ',
+    sourceDescription: 'Lọc trực tiếp theo loại tồn TOOL từ sổ cái đã ghi sổ',
+    placeholder: 'Tìm mã hoặc tên công cụ dụng cụ...',
+    headers: ['STT', 'Mã vật tư', 'Tên vật tư', 'Nhóm', 'ĐVT', 'Tồn đầu', 'SL nhập', 'SL xuất', 'Tồn cuối', 'Thực kiểm', 'Chênh lệch', 'Kho', 'Ghi chú'],
+    stockType: 'TOOL',
+  },
+  recovered: {
+    title: 'Tồn theo vật tư thu hồi',
+    description: `Số liệu vật tư thu hồi nhập – xuất – tồn đến ngày ${inventoryAsOf}`,
+    sourceCode: 'TH',
+    sourceName: 'Kho thu hồi',
+    sourceDescription: 'Lọc trực tiếp theo loại tồn RECOVERED từ sổ cái đã ghi sổ',
+    placeholder: 'Tìm mã hoặc tên vật tư thu hồi...',
+    headers: ['STT', 'Mã vật tư', 'Tên vật tư', 'Nhóm', 'ĐVT', 'Tồn đầu', 'SL nhập', 'SL xuất', 'Tồn cuối', 'Thực kiểm', 'Chênh lệch', 'Kho', 'Ghi chú'],
+    stockType: 'RECOVERED',
   },
   lots: {
     title: 'Tồn kho theo mã lô',
@@ -139,6 +162,16 @@ function getSampleRecords(view: InventoryView): InventoryRecord[] {
   if (view === 'materials') {
     return getAllInventoryMaterials()
       .map((item, index) => materialRecord(item, index));
+  }
+  if (view === 'recovered') {
+    // Fallback mẫu: chỉ giữ dòng kho thu hồi để đúng phân loại BA khi mất mạng.
+    return getAllInventoryMaterials()
+      .filter((item) => item.warehouse === 'THUHOI')
+      .map((item, index) => materialRecord(item, index));
+  }
+  if (view === 'tools') {
+    // Dữ liệu mẫu chưa có CCDC riêng: giữ trống thay vì hiện sai loại tồn.
+    return [];
   }
   return [];
 }
@@ -278,8 +311,12 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   const [apiLoading, setApiLoading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const STOCK_VIEWS: InventoryView[] = ['materials', 'tools', 'recovered'];
+  const isStockView = STOCK_VIEWS.includes(view);
+  const activeStockType = viewMeta[view].stockType;
+
   useEffect(() => {
-    if (!canViewStock || view !== 'materials') return;
+    if (!canViewStock || !isStockView) return;
     let cancelled = false;
     setApiLoading(true);
     setApiError('');
@@ -287,7 +324,8 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
     void (async () => {
       try {
         const [report, materials, stocktakes] = await Promise.all([
-          fetchStockReports(),
+          // API thực: lọc đúng loại tồn ở server, tồn tính từ sổ cái đã ghi sổ.
+          fetchStockReports(activeStockType ? { stockType: activeStockType } : {}),
           fetchMaterials().catch(() => []),
           fetchStocktakes(1, 20).catch(() => null),
         ]);
@@ -330,7 +368,26 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
     return () => {
       cancelled = true;
     };
-  }, [canViewStock, view, reloadKey]);
+  }, [canViewStock, view, isStockView, activeStockType, reloadKey]);
+
+  // Realtime: phiếu nhập/xuất vừa CONFIRMED ở tab khác -> tồn tự tươi, không cần F5.
+  useEffect(() => {
+    if (!canViewStock || (!isStockView && view !== 'lots')) return;
+    const bump = () => setReloadKey((k) => k + 1);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') bump();
+    };
+    const unsubscribe = subscribeInventoryChanged(bump);
+    const timer = setInterval(bump, 10000);
+    window.addEventListener('focus', bump);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', bump);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubscribe();
+    };
+  }, [canViewStock, view, isStockView]);
 
   // Lô: chỉ cần báo cáo tồn, không cần danh mục/kiểm kê.
   useEffect(() => {
@@ -378,12 +435,12 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   const displayAsOf = useMemo(() => formatAsOf(apiAsOf || inventoryAsOf), [apiAsOf]);
   const meta = viewMeta[view];
   const metaWithDate = useMemo(() => (
-    view === 'materials'
+    isStockView
       ? { ...meta, description: `Số liệu nhập – xuất – tồn và thực kiểm đến ngày ${displayAsOf}` }
       : meta
-  ), [meta, view, displayAsOf]);
+  ), [meta, isStockView, displayAsOf]);
   const source = useMemo(() => {
-    if (view !== 'materials') {
+    if (!isStockView) {
       return { code: meta.sourceCode, name: meta.sourceName, description: meta.sourceDescription };
     }
     if (useApi && apiRows !== null) {
@@ -400,10 +457,10 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   }, [view, meta, useApi, apiRows, warehouse, displayAsOf]);
 
   const liveMaterialRecords = useMemo(() => {
-    if (!useApi || apiRows === null || view !== 'materials') return null;
+    if (!useApi || apiRows === null || !isStockView) return null;
     return toLiveMaterials(apiRows, categoryByCode, countedByKey)
       .map((item, index) => materialRecord(item, index));
-  }, [useApi, apiRows, view, categoryByCode, countedByKey]);
+  }, [useApi, apiRows, isStockView, categoryByCode, countedByKey]);
 
   const liveLotRecords = useMemo(() => {
     if (!useApi || apiRows === null || view !== 'lots') return null;
@@ -414,12 +471,12 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
 
   const baseRecords = useMemo(() => {
     if (isBusinessError) return [];
-    if (view === 'materials' && liveMaterialRecords !== null) return liveMaterialRecords;
+    if (isStockView && liveMaterialRecords !== null) return liveMaterialRecords;
     if (view === 'lots' && liveLotRecords !== null) return liveLotRecords;
     // Chưa có API (đang tải / fallback 401-403-503 / không quyền): giữ số mẫu để không trắng màn hình.
-    if (view === 'lots') return [];
+    if (view === 'lots' || view === 'tools') return [];
     return sampleRecords;
-  }, [isBusinessError, view, liveMaterialRecords, liveLotRecords, sampleRecords]);
+  }, [isBusinessError, isStockView, view, liveMaterialRecords, liveLotRecords, sampleRecords]);
 
   const changeWarehouse = (value: string) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -439,7 +496,8 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
   const rows = records.map((record) => {
     if (!record.materialCode) return record.cells;
     const cells = [...record.cells];
-    const codeIndex = view === 'materials' ? 1 : 0;
+    // Cả 4 view tồn đều để mã vật tư ở cột 2 (sau STT, hoặc sau mã lô ở view lô).
+    const codeIndex = 1;
     cells[codeIndex] = (
       <button
         type="button"
@@ -456,9 +514,13 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
     ? apiError
     : view === 'lots'
       ? (useApi ? 'Chưa có lô nào trong hệ thống.' : 'Chưa quản lý lô.')
-      : apiLoading && !isFallback
-        ? 'Đang tải tồn kho trực tiếp...'
-        : 'Không có dữ liệu phù hợp.';
+      : view === 'tools'
+        ? (useApi ? 'Chưa có công cụ dụng cụ nào trong hệ thống.' : 'Chưa có công cụ dụng cụ trong dữ liệu mẫu.')
+        : view === 'recovered'
+          ? (useApi ? 'Chưa có vật tư thu hồi nào trong hệ thống.' : 'Không có dữ liệu phù hợp.')
+          : apiLoading && !isFallback
+            ? 'Đang tải tồn kho trực tiếp...'
+            : 'Không có dữ liệu phù hợp.';
 
   return (
     <div className="inventory-page">
@@ -481,7 +543,7 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
           </span>
         )}
       />
-      {view === 'materials' && (
+      {isStockView && (
         <>
           {isFallback && (
             <div role="alert" style={{ marginBottom: 12, padding: 12, background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, color: '#92400e', fontSize: 13 }}>
@@ -497,7 +559,7 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
           <SourceBanner code={source.code} name={source.name} description={source.description} />
         </>
       )}
-      {view === 'lots' && isBusinessError && (
+      {!isStockView && (isBusinessError || isFallback) && (
         <div role="alert" style={{ marginBottom: 12, padding: 12, background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8, color: '#991b1b', fontSize: 13 }}>
           {`${apiError} `}
           <button type="button" className="btn btn-secondary" onClick={onRetry}>Thử lại</button>

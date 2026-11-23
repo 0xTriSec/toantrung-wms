@@ -12,9 +12,10 @@ import {
 } from 'class-validator';
 
 /**
- * GĐ3 cổng NCC (read-only, đúng phạm vi BA đã chốt).
+ * Cổng NCC: kho gửi đơn, NCC tự xác nhận + giao hàng.
  * - Danh tính chỉ từ @CurrentUser().partnerId, KHÔNG nhận supplierId từ client.
- * - Mặc định chỉ CONFIRMED/CANCELLED (ẩn nháp nội bộ DRAFT/PENDING).
+ * - Thấy ORDERED (chờ NCC giao) / DELIVERING (kho đang kiểm) / CONFIRMED / CANCELLED.
+ *   DRAFT là nháp nội bộ chưa gửi -> ẩn hẳn.
  * - DTO phản hồi liệt kê tường minh trường được phép, không trả nguyên model
  *   (không giá vốn, không tồn nội bộ, không người lập nội bộ).
  */
@@ -33,10 +34,10 @@ export class ListSupplierPortalOrdersDto {
   @Max(50)
   pageSize = 20;
 
-  @ApiPropertyOptional({ enum: ['CONFIRMED', 'CANCELLED'] })
+  @ApiPropertyOptional({ enum: ['ORDERED', 'DELIVERING', 'CONFIRMED', 'CANCELLED'] })
   @IsOptional()
-  @IsIn(['CONFIRMED', 'CANCELLED'])
-  status?: 'CONFIRMED' | 'CANCELLED';
+  @IsIn(['ORDERED', 'DELIVERING', 'CONFIRMED', 'CANCELLED'])
+  status?: 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED';
 
   @ApiPropertyOptional({ description: 'Từ ngày (YYYY-MM-DD)' })
   @IsOptional()
@@ -61,21 +62,34 @@ export class SupplierPortalOrderLineDto {
   @ApiPropertyOptional() unit?: string;
   @ApiPropertyOptional() lotCode?: string;
   @ApiProperty() quantity!: string;
+  @ApiPropertyOptional({ description: 'Đơn giá mua — hiển thị lên phiếu 02-VT đồng bộ kế toán' })
+  unitPrice?: string;
 }
 
 export class SupplierPortalOrderDto {
   @ApiProperty() id!: string;
   @ApiPropertyOptional() receiptNumber?: string;
   @ApiProperty() receivedDate!: string;
+  @ApiPropertyOptional({ format: 'date-time', description: 'Ngày giờ lập đơn (createdAt)' }) createdAt?: string;
   @ApiPropertyOptional() warehouseCode?: string;
   @ApiPropertyOptional() warehouseName?: string;
   @ApiPropertyOptional() supplierCode?: string;
   @ApiPropertyOptional() supplierName?: string;
-  @ApiProperty({ enum: ['CONFIRMED', 'CANCELLED'] })
-  status!: 'CONFIRMED' | 'CANCELLED';
+  @ApiProperty({ enum: ['ORDERED', 'DELIVERING', 'CONFIRMED', 'CANCELLED'] })
+  status!: 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED';
+  @ApiProperty({ description: 'Version optimistic-lock để NCC giao hàng' })
+  version!: number;
   @ApiPropertyOptional() note?: string;
   @ApiProperty({ type: [SupplierPortalOrderLineDto] })
   lines!: SupplierPortalOrderLineDto[];
+}
+
+export class SupplierPortalDeliverDto {
+  @ApiProperty({ example: 1, description: 'Version hiện tại để chống ghi đè' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
 }
 
 export class SupplierPortalPageDto {
@@ -90,6 +104,10 @@ export class SupplierPortalSummaryDto {
   @ApiProperty() total!: number;
   @ApiProperty() confirmed!: number;
   @ApiProperty() cancelled!: number;
+  @ApiPropertyOptional({ description: 'Đơn chờ NCC giao (ORDERED)' })
+  ordered?: number;
+  @ApiPropertyOptional({ description: 'Đơn NCC đã giao, kho đang kiểm (DELIVERING)' })
+  delivering?: number;
   @ApiProperty({ type: [SupplierPortalOrderDto] })
   recent!: SupplierPortalOrderDto[];
 }

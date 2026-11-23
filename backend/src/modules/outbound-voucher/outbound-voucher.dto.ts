@@ -1,8 +1,9 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsInt,
   IsOptional,
@@ -12,9 +13,14 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export const trimRecipientText = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
 
 export class VoucherLineDto {
   @ApiProperty()
@@ -132,6 +138,7 @@ export class OutboundVoucherResponseDto {
   @ApiPropertyOptional({ type: String, nullable: true }) projectName?: string | null;
   @ApiProperty() status!: string;
   @ApiProperty() createdById!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) createdByName?: string | null;
   @ApiProperty({ type: String, nullable: true }) approvedById!: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt!: Date | null;
@@ -149,6 +156,50 @@ export class OutboundVoucherPageDto {
 }
 
 export class CreateRecipientDto {
-  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(50) code!: string;
-  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(200) name!: string;
+  @ApiProperty({ example: 'KH-001', maxLength: 50 })
+  @Transform(trimRecipientText)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  @Matches(/^[^\u0000-\u001f\u007f]+$/u, {
+    message: 'code không được chứa ký tự điều khiển',
+  })
+  code!: string;
+
+  @ApiProperty({ example: 'Công trình / khách hàng nhận', maxLength: 200 })
+  @Transform(trimRecipientText)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  name!: string;
+}
+
+export class UpdateRecipientDto {
+  @ApiProperty({ example: 'Công trình / khách hàng nhận', maxLength: 200 })
+  @Transform(trimRecipientText)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  name?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class RecipientResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt!: Date;
+}
+
+export class RecipientPageDto {
+  @ApiProperty({ type: [RecipientResponseDto] }) items!: RecipientResponseDto[];
+  @ApiProperty() total!: number;
+  @ApiProperty() page!: number;
+  @ApiProperty() pageSize!: number;
 }

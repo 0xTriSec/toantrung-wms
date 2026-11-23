@@ -292,7 +292,7 @@ model GoodsReceiptNote {
   createdById           String                 @map("created_by_id")
   approvedById          String?                @map("approved_by_id")
   approvedAt            DateTime?              @map("approved_at") @db.Timestamp
-  status                String                 @default("PENDING") @db.VarChar(30)
+  status                String                 @default("DRAFT") @db.VarChar(30)
   totalAmount           Decimal?               @default(0) @map("total_amount") @db.Decimal(18, 2)
   cancelReason          String?                @map("cancel_reason") @db.Text
   fileImportName        String?                @map("file_import_name") @db.VarChar(255)

@@ -1,18 +1,19 @@
 import ReceiptStatusTag from './ReceiptStatusTag';
 import { resolveSavedDisplayStatus } from './receipt.types';
+import VoucherPrint02VT from '../../components/VoucherPrint02VT';
 
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PrinterOutlined } from '@ant-design/icons';
 import {
   Button,
   Card,
-  Descriptions,
   Empty,
-  Table,
+  Space,
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useAuth } from '../auth/AuthContext';
 import { getReceiptById } from './receiptStorage';
 import { fetchInboundVoucher } from './inboundVoucherApi';
 import type { SavedReceipt } from './receiptForm.types';
@@ -25,8 +26,9 @@ function toSavedReceipt(id: string, v: {
   supplierCode?: string; supplierName?: string;
   warehouseCode?: string; warehouseName?: string;
   projectId?: string; note?: string;
-  lines: Array<{ materialId: string; materialName?: string; unit?: string; lotId?: string; lotCode?: string; quantity: string }>;
-  status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED'; confirmedBy?: string; confirmedAt?: string;
+  lines: Array<{ materialId: string; materialName?: string; unit?: string; lotId?: string; lotCode?: string; quantity: string; unitPrice?: string }>;
+  status: 'DRAFT' | 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED' | 'PENDING'; confirmedBy?: string; confirmedByName?: string; confirmedAt?: string;
+  createdBy?: string; createdByName?: string; createdAt?: string;
   receiptNumber?: string;
 }): SavedReceipt {
   const [y, m, d] = v.receivedDate.split('-');
@@ -45,13 +47,17 @@ function toSavedReceipt(id: string, v: {
       lotCode: line.lotCode || line.lotId,
       projectCode: v.projectId,
       unit: line.unit ?? '',
+      unitPrice: line.unitPrice !== undefined ? Number(line.unitPrice) : undefined,
       countedQuantity: Number(line.quantity),
       qualityResult: 'passed' as const,
     })),
     status: v.status === 'CONFIRMED' ? 'recorded' : v.status === 'CANCELLED' ? 'cancelled' : 'draft',
     lotCode: (v.lines[0]?.lotCode ?? v.lines[0]?.lotId) ?? null,
-    createdAt: `${y}-${m}-${d}T00:00:00.000Z`,
+    createdAt: v.createdAt ?? `${y}-${m}-${d}T00:00:00.000Z`,
+    createdById: v.createdBy,
+    createdByName: v.createdByName,
     confirmedBy: v.confirmedBy,
+    confirmedByName: v.confirmedByName,
     confirmedAt: v.confirmedAt,
   };
 }
@@ -59,6 +65,7 @@ function toSavedReceipt(id: string, v: {
 export default function InboundVoucherDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
 
   const [receipt, setReceipt] = useState<SavedReceipt | undefined>(
     id ? getReceiptById(id) : undefined,
@@ -89,6 +96,14 @@ export default function InboundVoucherDetailPage() {
     navigate(INBOUND_PATH);
   };
 
+  // Người lập phiếu = tên tài khoản lập ra phiếu (createdByName từ BE),
+  // rớt về tài khoản đang đăng nhập cho phiếu local, cuối cùng là '—'.
+  const creatorLabel =
+    receipt?.createdByName?.trim() ||
+    user?.fullName?.trim() ||
+    user?.username?.trim() ||
+    '—';
+
   if (!receipt) {
     return (
       <div style={{ padding: 24 }}>
@@ -113,91 +128,59 @@ export default function InboundVoucherDetailPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      <Button
-        type="text"
-        icon={<ArrowLeftOutlined />}
-        aria-label="Về danh sách phiếu nhập"
-        onClick={handleBack}
-      />
+    <div style={{ padding: 24 }} className="inbound-detail-print">
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          .voucher-02vt, .voucher-02vt * { visibility: visible; }
+          .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+          .voucher-no-print { display: none !important; }
+        }
+      `}</style>
+      <div className="voucher-no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          aria-label="Về danh sách phiếu nhập"
+          onClick={handleBack}
+        />
+        <Space>
+          <ReceiptStatusTag status={resolveSavedDisplayStatus(receipt)} />
+          <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
+            In phiếu
+          </Button>
+        </Space>
+      </div>
 
-      <div style={{ margin: '16px 0' }}>
+      <div className="voucher-no-print" style={{ margin: '16px 0' }}>
         <Title level={4} style={{ marginBottom: 4 }}>
           Chi tiết phiếu nhập kho
         </Title>
 
         <Text type="secondary">
-          Thông tin phiếu nhập đã lưu
+          Mẫu in 02-VT — Số chứng từ, ngày giờ lập và người lập tự đổ từ phiếu đã lưu
         </Text>
       </div>
 
-      <Card
-        title="Thông tin chung"
-        extra={
-          <ReceiptStatusTag status={resolveSavedDisplayStatus(receipt)} />
-        }
-      >
-        <Descriptions
-          column={{ xs: 1, sm: 2, lg: 3 }}
-          size="small"
-          bordered
-        >
-          <Descriptions.Item label="Số chứng từ">
-            {receipt.documentNumber || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Ngày chứng từ">
-            {receipt.documentDate || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Nhà cung cấp">
-            {receipt.inboundParty || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Kho nhập">
-            {receipt.warehouseCode || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Loại nhập">
-            {receipt.receiptType || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Mã lô">
-            {receipt.lotCode || 'Chưa có mã lô'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Tình trạng">
-            {receipt.condition || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Ghi chú tình trạng">
-            {receipt.conditionNote || '—'}
-          </Descriptions.Item>
-
-          <Descriptions.Item label="Diễn giải" span={{ xs: 1, sm: 2, lg: 3 }}>
-            {receipt.description || '—'}
-          </Descriptions.Item>
-        </Descriptions>
-      </Card>
-      <Card title="Vật tư trên phiếu" style={{ marginTop: 16 }}>
-        <Table
-          dataSource={receipt.materials.map((material, index) => ({
-            ...material,
-            __rowKey: `${receipt.id}-${index}`,
+      <Card bodyStyle={{ padding: 24 }} style={{ maxWidth: 900, margin: '0 auto', boxShadow: '0 2px 12px rgb(15 60 107 / 8%)' }}>
+        <VoucherPrint02VT
+          kind="inbound"
+          documentNumber={receipt.documentNumber}
+          documentDate={receipt.documentDate}
+          createdAt={receipt.createdAt}
+          partyName={receipt.inboundParty}
+          warehouse={receipt.warehouseCode}
+          reason={receipt.description || receipt.receiptType}
+          location={receipt.lotCode ?? undefined}
+          creatorName={creatorLabel}
+          lines={(receipt.materials ?? []).map((m) => ({
+            materialName: m.materialName,
+            materialCode: m.materialCode,
+            unit: m.unit,
+            quantityOrdered: m.quantity,
+            quantityActual: m.countedQuantity ?? m.quantity,
+            unitPrice: m.unitPrice,
           }))}
-          rowKey="__rowKey"
-          pagination={false}
-          scroll={{ x: 900 }}
-          columns={[
-            { title: 'Mã vật tư', dataIndex: 'materialCode' },
-            { title: 'Tên vật tư', dataIndex: 'materialName' },
-            { title: 'ĐVT', dataIndex: 'unit' },
-            { title: 'Số lượng', dataIndex: 'quantity' },
-            { title: 'Đơn giá', dataIndex: 'unitPrice' },
-            { title: 'Mã lô NCC', dataIndex: 'supplierLotCode' },
-            { title: 'Mã lô WMS', dataIndex: 'lotCode' },
-            { title: 'Mã công trình', dataIndex: 'projectCode' },
-          ]}
         />
       </Card>
     </div>

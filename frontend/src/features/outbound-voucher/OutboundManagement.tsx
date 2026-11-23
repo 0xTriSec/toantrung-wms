@@ -22,6 +22,7 @@ import {
   updateOutboundVoucher,
   type OutboundVoucherApi,
 } from "./outboundVoucherApi";
+import { notifyInventoryChanged } from "../inventory/inventoryRealtime";
 
 import {
   fetchMaterials,
@@ -155,6 +156,7 @@ export default function OutboundManagement({
         id: voucher.id,
         code: voucher.issueNumber ?? "",
         date: toIsoDate(voucher.issueDate ?? voucher.createdAt),
+        createdAt: voucher.createdAt ?? null,
         warehouseId: voucher.warehouseId,
         warehouse: voucher.warehouseCode ?? warehouse?.code ?? "—",
         recipientId: voucher.recipientId,
@@ -163,6 +165,7 @@ export default function OutboundManagement({
         projectCode: voucher.projectCode ?? project?.code,
         status: voucher.status,
         createdBy: voucher.createdById,
+        createdByName: voucher.createdByName ?? null,
         cancelReason: voucher.cancelReason,
         version: voucher.version,
         items: voucher.lines.map((line) => {
@@ -415,6 +418,7 @@ export default function OutboundManagement({
     try {
       await confirmOutboundVoucher(voucher.id);
       await loadVouchers();
+      notifyInventoryChanged('outbound-changed');
       setMessage(
         `Đã hoàn thành phiếu ${voucher.code || "xuất"} và ghi sổ tồn kho.`
       );
@@ -474,6 +478,7 @@ export default function OutboundManagement({
       setCancelTarget(null);
       setCancelReason("");
       await loadVouchers();
+      notifyInventoryChanged('outbound-changed');
       setMessage(`Đã hủy phiếu ${cancelTarget.code || "xuất"}.`);
     } catch (error) {
       setCancelError(describeApiError(error));
@@ -554,6 +559,7 @@ export default function OutboundManagement({
             vouchers={vouchers}
             permissions={permissions}
             currentUserId={currentUserId}
+            currentUserName={currentUserName}
             loading={loading}
             error={loadError}
             onRetry={loadVouchers}

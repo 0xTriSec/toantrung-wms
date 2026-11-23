@@ -14,10 +14,10 @@ interface RailItem {
 }
 
 const railItems: RailItem[] = [
-  // Nhóm tồn kho gồm cả nhật ký nhập – xuất, tồn theo mã vật tư, tồn theo mã lô và thẻ kho.
+  // Nhóm tồn kho gồm nhật ký nhập / xuất riêng, tồn theo mã vật tư / CCDC / thu hồi, tồn theo lô và thẻ kho.
   // Chỉ hiện khi người dùng có ít nhất một trong hai quyền xem.
-  // Icon trỏ về Nhật ký nhập – xuất (trang mặc định của nhóm, khớp HomeRedirect + submenu đầu tiên).
-  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventoryJournal, anyPermissions: ['stock:view', 'journal:view'] },
+  // Icon trỏ về Nhật ký nhập (trang mặc định của nhóm, khớp HomeRedirect + submenu đầu tiên).
+  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventoryJournalIn, anyPermissions: ['stock:view', 'journal:view'] },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
@@ -66,9 +66,9 @@ export default function Sidebar() {
     !permissions.some((p) =>
       ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:create', 'outbound:approve', 'outbound:confirm', 'inbound:manage', 'history:view', 'user:manage'].includes(p),
     );
-  // Icon nhóm Tồn kho ưu tiên về Nhật ký (trang mặc định, khớp submenu đầu tiên).
+  // Icon nhóm Tồn kho ưu tiên về Nhật ký nhập (trang mặc định, khớp submenu đầu tiên).
   // Riêng user chỉ có stock:view mà không có journal:view thì trỏ về /inventory để tránh 403.
-  const inventoryRailTo = permissions.includes('journal:view') ? ROUTES.inventoryJournal : ROUTES.inventory;
+  const inventoryRailTo = permissions.includes('journal:view') ? ROUTES.inventoryJournalIn : ROUTES.inventory;
   const resolvedRailItems = visibleRailItems.map((item) =>
     item.label === 'Tồn kho' ? { ...item, to: inventoryRailTo } : item,
   );
@@ -81,8 +81,11 @@ export default function Sidebar() {
   const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
   const supplierActive = pathname.startsWith(ROUTES.supplierOrders);
   const rawMenuItems: MenuItem[] = inventoryActive ? [
-    { label: 'Nhật ký nhập – xuất', to: ROUTES.inventoryJournal, end: true, permission: 'journal:view' },
+    { label: 'Nhật ký nhập', to: ROUTES.inventoryJournalIn, end: true, permission: 'journal:view' },
+    { label: 'Nhật ký xuất', to: ROUTES.inventoryJournalOut, end: true, permission: 'journal:view' },
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
+    { label: 'Tồn theo công cụ dụng cụ', to: ROUTES.inventoryTools, end: true, permission: 'stock:view' },
+    { label: 'Tồn theo vật tư thu hồi', to: ROUTES.inventoryRecovered, end: true, permission: 'stock:view' },
     { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, end: true, permission: 'stock:view' },
     { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, end: true, permission: 'stock:view' },
   ] : inboundActive ? [
@@ -102,6 +105,7 @@ export default function Sidebar() {
     { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
     { label: 'Danh mục công trình', to: ROUTES.materialCatalogProjects, permission: 'catalog:view' },
     { label: 'Danh mục đối tác', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
+    { label: 'Đối tượng nhận', to: ROUTES.materialCatalogRecipients, permission: 'catalog:view' },
   ] : supplierActive ? [
     { label: 'Đơn hàng của tôi', to: ROUTES.supplierOrders, end: true, permission: 'supplier-order:view-own' },
   ] : settingsActive ? [
@@ -131,7 +135,7 @@ export default function Sidebar() {
                     : 'Tổng quan';
 
   function isRailGroupActive(to: string) {
-    if (to === ROUTES.inventory || to === ROUTES.inventoryJournal) return inventoryActive;
+    if (to === ROUTES.inventory || to === ROUTES.inventoryJournal || to === ROUTES.inventoryJournalIn || to === ROUTES.inventoryJournalOut) return inventoryActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;

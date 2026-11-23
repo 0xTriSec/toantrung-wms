@@ -56,6 +56,14 @@ export interface ProjectSiteApi {
   status: string | null;
 }
 
+export interface OutboundRecipientApi {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
 interface CatalogPage<T> {
   items: T[];
   total: number;
@@ -125,6 +133,13 @@ export async function fetchProjectSites(params: {
   isActive?: boolean;
 } = {}): Promise<ProjectSiteApi[]> {
   return fetchAll<ProjectSiteApi>('/project-sites', params);
+}
+
+export async function fetchOutboundRecipients(params: {
+  q?: string;
+  isActive?: boolean;
+} = {}): Promise<OutboundRecipientApi[]> {
+  return fetchAll<OutboundRecipientApi>('/outbound-vouchers/recipients', params);
 }
 
 /* ------------------------------------------------------------------ */
@@ -228,6 +243,27 @@ export async function updateProjectSite(
 export async function deactivateProjectSite(id: string): Promise<ProjectSiteApi> {
   const res = await api.delete(`/project-sites/${id}`);
   return res.data as ProjectSiteApi;
+}
+
+export async function createOutboundRecipient(input: {
+  code: string;
+  name: string;
+}): Promise<OutboundRecipientApi> {
+  const res = await api.post('/outbound-vouchers/recipients', input);
+  return res.data as OutboundRecipientApi;
+}
+
+export async function updateOutboundRecipient(
+  id: string,
+  input: { name?: string; isActive?: boolean },
+): Promise<OutboundRecipientApi> {
+  const res = await api.patch(`/outbound-vouchers/recipients/${id}`, input);
+  return res.data as OutboundRecipientApi;
+}
+
+export async function deactivateOutboundRecipient(id: string): Promise<OutboundRecipientApi> {
+  const res = await api.delete(`/outbound-vouchers/recipients/${id}`);
+  return res.data as OutboundRecipientApi;
 }
 
 /** Trích mã lỗi chuẩn của BE để hiển thị cho người dùng. */

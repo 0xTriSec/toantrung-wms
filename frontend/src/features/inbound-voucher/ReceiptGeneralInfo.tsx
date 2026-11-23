@@ -1,8 +1,14 @@
 
-import { AutoComplete, Col, DatePicker, Form, Input, Row, Select } from 'antd';
+import { AutoComplete, Button, Col, DatePicker, Form, Input, Row, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchSuppliers, fetchWarehouses } from '../material-catalog/catalogApi';
+import {
+  pickDocumentNumberSuggestion,
+  suggestNextDocumentNumbers,
+} from './documentNumberSuggestion';
+import { getReceiptDocuments } from './receiptStorage';
+import { fetchInboundVouchers } from './inboundVoucherApi';
 
 export interface ReceiptGeneralInfoValues {
   documentNumber: string;
@@ -15,13 +21,30 @@ export interface ReceiptGeneralInfoValues {
  conditionNote?: string;
 }
 
-export default function ReceiptGeneralInfo() {
+export default function ReceiptGeneralInfo({
+  mode = 'full',
+}: {
+  /**
+   * - full: hiển thị đầy đủ (màn kiểm nhận / phiếu cũ).
+   * - purchase: màn ĐƠN MUA (BA 2026-11-22) — ẩn Tình trạng / Ghi chú tình trạng
+   *   vì phiếu lúc tạo là hoạt động đặt mua, không phải xác nhận đã nhận hàng.
+   */
+  mode?: 'full' | 'purchase';
+}) {
   const receiptType = Form.useWatch('receiptType');
+  const form = Form.useFormInstance();
+  const documentNumber = Form.useWatch('documentNumber');
   const [suppliers, setSuppliers] = useState<
     { code: string; name: string; isActive: boolean }[]
   >([]);
   const [warehouses, setWarehouses] = useState<
     { warehouseCode: string; warehouseName: string }[]
+  >([]);
+  // Gợi ý số CT tiếp theo (UX thuần túy, không đụng API/validation):
+  // PNK003 -> PNK004, MH20260001 -> MH20260002. Chỉ đọc danh sách hiện có,
+  // không tự sinh mã phía backend, không ép trùng (BE vẫn chặn DOCUMENT_EXISTS).
+  const [docSuggestions, setDocSuggestions] = useState<
+    { prefix: string; next: string }[]
   >([]);
 
   // Danh mục lấy từ API BE (Giai đoạn 2, P0.2) — không đọc localStorage.
@@ -52,6 +75,43 @@ export default function ReceiptGeneralInfo() {
     };
   }, []);
 
+  // Nạp gợi ý số CT tiếp theo từ local + API (chỉ đọc, không ghi).
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const localCodes = getReceiptDocuments().map((r) => r.documentNumber);
+      setDocSuggestions(suggestNextDocumentNumbers(localCodes));
+    } catch {
+      // local hỏng không chặn form.
+    }
+    void fetchInboundVouchers(1, 100)
+      .then((page) => {
+        if (cancelled) return;
+        const apiCodes = (page.items ?? [])
+          .map((v) => v.receiptNumber)
+          .filter((c): c is string => Boolean(c));
+        let localCodes: string[] = [];
+        try {
+          localCodes = getReceiptDocuments().map((r) => r.documentNumber);
+        } catch {
+          localCodes = [];
+        }
+        setDocSuggestions(suggestNextDocumentNumbers([...apiCodes, ...localCodes]));
+      })
+      .catch(() => {
+        // Mất mạng/quyền xem: giữ gợi ý từ local, không chặn nhập tay.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const suggestedNext = pickDocumentNumberSuggestion(docSuggestions, documentNumber);
+  const documentNumberOptions = docSuggestions.map((s) => ({
+    value: s.next,
+    label: s.next,
+  }));
+
   const { supplierOptions, inboundPartyOptions, warehouseOptions } = useMemo(() => {
     const partners = suppliers.filter((item) => item.isActive);
     return {
@@ -69,6 +129,10 @@ export default function ReceiptGeneralInfo() {
       })),
     };
   }, [suppliers, warehouses]);
+  void form;
+  const applySuggestedNext = () => {
+    if (suggestedNext) form.setFieldsValue({ documentNumber: suggestedNext });
+  };
   return (
     <Row gutter={[16, 4]} className="receipt-general-grid">
       <Col xs={24} sm={12} lg={8}>
@@ -82,9 +146,35 @@ export default function ReceiptGeneralInfo() {
             },
             { pattern: /^(MH|PNK)\d+$/i, message: 'Dùng tiền tố MH hoặc PNK, theo sau là phần số.' },
           ]}
-          extra="Ví dụ: MH20260001 — tiền tố MH/PNK + dãy số."
+          extra={
+            suggestedNext ? (
+              <span>
+                Gợi ý số tiếp theo:{' '}
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto' }}
+                  onClick={applySuggestedNext}
+                >
+                  {suggestedNext}
+                </Button>{' '}
+                — bấm để điền. Vẫn kiểm tra trùng khi lưu.
+              </span>
+            ) : (
+              'Ví dụ: MH20260001 — tiền tố MH/PNK + dãy số.'
+            )
+          }
         >
-          <Input placeholder="VD: MH20260001" allowClear autoComplete="off" />
+          <AutoComplete
+            options={documentNumberOptions}
+            placeholder={suggestedNext ? `VD: ${suggestedNext}` : 'VD: MH20260001'}
+            allowClear
+            filterOption={(input, option) =>
+              String(option?.value ?? '')
+                .toLowerCase()
+                .includes(input.toLowerCase())
+            }
+          />
         </Form.Item>
       </Col>
 
@@ -192,45 +282,49 @@ export default function ReceiptGeneralInfo() {
         </Form.Item>
       </Col>
 
-      <Col xs={24} md={12}>
-      <Form.Item
-        label="Tình trạng"
-        name="condition"
-        rules={[{ validator: (_, value) => receiptType !== 'recovered' ||
-          ['usable', 'repair', 'discard'].includes(value)
-          ? Promise.resolve()
-          : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
-      >
-        <Select
-          placeholder="Bình thường / Có hư hỏng…"
-          allowClear
-          options={receiptType === 'recovered' ? [
-            { value: 'usable', label: 'Dùng được' },
-            { value: 'repair', label: 'Cần sửa' },
-            { value: 'discard', label: 'Loại bỏ' },
-          ] : [
-            { value: 'good', label: 'Bình thường' },
-            { value: 'damaged', label: 'Có hư hỏng' },
-            { value: 'other', label: 'Khác' },
-          ]}
-        />
-      </Form.Item>
-    </Col>
+      {mode === 'purchase' ? null : (
+        <>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label="Tình trạng"
+              name="condition"
+              rules={[{ validator: (_, value) => receiptType !== 'recovered' ||
+                ['usable', 'repair', 'discard'].includes(value)
+                ? Promise.resolve()
+                : Promise.reject(new Error('Chọn tình trạng vật tư thu hồi')) }]}
+            >
+              <Select
+                placeholder="Bình thường / Có hư hỏng…"
+                allowClear
+                options={receiptType === 'recovered' ? [
+                  { value: 'usable', label: 'Dùng được' },
+                  { value: 'repair', label: 'Cần sửa' },
+                  { value: 'discard', label: 'Loại bỏ' },
+                ] : [
+                  { value: 'good', label: 'Bình thường' },
+                  { value: 'damaged', label: 'Có hư hỏng' },
+                  { value: 'other', label: 'Khác' },
+                ]}
+              />
+            </Form.Item>
+          </Col>
 
-    <Col xs={24} md={12}>
-      <Form.Item
-        label="Ghi chú tình trạng"
-        name="conditionNote"
-      >
-        <Input.TextArea
-          rows={2}
-          placeholder="Ghi chú thêm về tình trạng (nếu có)"
-          maxLength={500}
-          showCount
-          autoSize={{ minRows: 2, maxRows: 3 }}
-        />
-      </Form.Item>
-    </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              label="Ghi chú tình trạng"
+              name="conditionNote"
+            >
+              <Input.TextArea
+                rows={2}
+                placeholder="Ghi chú thêm về tình trạng (nếu có)"
+                maxLength={500}
+                showCount
+                autoSize={{ minRows: 2, maxRows: 3 }}
+              />
+            </Form.Item>
+          </Col>
+        </>
+      )}
     </Row>
   );
 }

@@ -73,6 +73,10 @@ describe('Sidebar nhóm tồn kho không trùng lặp', () => {
     const inventoryPaths = [
       '/inventory',
       '/inventory/journal',
+      '/inventory/journal-in',
+      '/inventory/journal-out',
+      '/inventory/tools',
+      '/inventory/recovered',
       '/inventory/lots',
       '/inventory/stock-card',
     ];
@@ -82,8 +86,11 @@ describe('Sidebar nhóm tồn kho không trùng lặp', () => {
       const labels = sideMenuLabels();
       expect(new Set(labels).size, `trùng mục tại ${path}`).toBe(labels.length);
       expect(labels).toEqual([
-        'Nhật ký nhập – xuất',
+        'Nhật ký nhập',
+        'Nhật ký xuất',
         'Tồn kho theo mã vật tư',
+        'Tồn theo công cụ dụng cụ',
+        'Tồn theo vật tư thu hồi',
         'Tồn theo mã lô',
         'Thẻ kho',
       ]);
@@ -92,7 +99,7 @@ describe('Sidebar nhóm tồn kho không trùng lặp', () => {
   });
 
   it('mọi route nhóm tồn kho đều hiển thị cùng một tiêu đề nhóm', () => {
-    for (const path of ['/inventory', '/inventory/journal', '/inventory/lots', '/inventory/stock-card']) {
+    for (const path of ['/inventory', '/inventory/journal', '/inventory/journal-in', '/inventory/journal-out', '/inventory/lots', '/inventory/stock-card']) {
       const { unmount } = renderSidebar(ALL_PERMS, path);
       expect(document.querySelector('.side-group-title')?.textContent, path).toBe('Tồn kho');
       unmount();
@@ -110,15 +117,16 @@ describe('Sidebar nhóm tồn kho không trùng lặp', () => {
   });
 
   it('chỉ cần một trong hai quyền vẫn thấy nhóm tồn kho', () => {
-    const { unmount } = renderSidebar(['journal:view'], '/inventory/journal');
+    const { unmount } = renderSidebar(['journal:view'], '/inventory/journal-in');
     expect(screen.getByRole('link', { name: 'Tồn kho' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Nhật ký nhập/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nhật ký nhập' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nhật ký xuất' })).toBeInTheDocument();
     // chỉ có journal:view nên không thấy các mục cần stock:view
     expect(screen.queryByRole('link', { name: /Tồn kho theo mã/ })).not.toBeInTheDocument();
     unmount();
 
     renderSidebar(['stock:view'], '/inventory');
     expect(screen.getByRole('link', { name: 'Tồn kho' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Nhật ký nhập/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Nhật ký nhập' })).not.toBeInTheDocument();
   });
 });

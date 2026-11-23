@@ -21,13 +21,15 @@ export function isPostedReceiptStatus(status: ReceiptStatus): boolean {
 }
 
 export function resolveApiLineDisplayStatus(
-  apiStatus: 'DRAFT' | 'CONFIRMED' | 'CANCELLED' | 'PENDING' | string,
+  apiStatus: 'DRAFT' | 'ORDERED' | 'DELIVERING' | 'CONFIRMED' | 'CANCELLED' | 'PENDING' | string,
   opts: { hasLot: boolean; confirmedBy?: string | null },
 ): ReceiptStatus {
   if (apiStatus === 'CANCELLED') return 'cancelled';
   if (apiStatus === 'CONFIRMED') {
     return opts.hasLot && Boolean(opts.confirmedBy) ? 'completed' : 'recorded';
   }
+  // DRAFT / ORDERED / DELIVERING / PENDING: chưa ghi sổ -> luôn "Nháp" ở cột hiển thị,
+  // nhãn vòng đời chi tiết nằm ở ReceiptStatusTag via lifecycleStatus.
   return 'draft';
 }
 
@@ -85,4 +87,10 @@ export interface GoodsReceipt {
   receiptId?: string;
   /** BE createdBy (account id). Local/mock rows may omit it (treated as own browser data). */
   createdById?: string;
+  /**
+   * Trạng thái vòng đời thô từ BE: DRAFT | ORDERED | DELIVERING | CONFIRMED | CANCELLED.
+   * Dùng để hiển thị nhãn trạng thái đúng quy trình NCC nhận đơn -> giao hàng ->
+   * nhập kho thành công. Thiếu trường này thì lùi về nhãn cũ (recorded/completed).
+   */
+  lifecycleStatus?: string;
 }

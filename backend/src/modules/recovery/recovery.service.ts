@@ -134,6 +134,7 @@ export class RecoveryService {
   }
 
   async summary(_actor: AuthUser): Promise<RecoverySummaryDto> {
+    void _actor;
     const prismaAny = this.prisma as unknown as {
       materialReturn: {
         count: (a: unknown) => Promise<number>;
