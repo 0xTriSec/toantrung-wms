@@ -1,0 +1,73 @@
+﻿# Override production cho VPS (RAM 2GB, 30GB disk).
+# Dat cung thu muc voi docker-compose.yml goc roi chay:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+# Khong dung file nay doc lap (no khong dinh nghia build context).
+
+services:
+  db:
+    # Production: cat ports, chi backend goi qua network noi bo db:5432.
+    # Dung !reset de xoa han ports cua file goc (merge mac dinh se cong don).
+    ports: !reset []
+    restart: unless-stopped
+    mem_limit: 512m
+    mem_reservation: 256m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=60"
+      - "-c"
+      - "shared_buffers=128MB"
+
+  backend:
+    # Production: cat ports 3000 ra internet.
+    # Host nginx -> frontend container (:8080 loopback) -> backend:3000 qua /api/.
+    ports: !reset []
+    expose:
+      - "3000"
+    restart: unless-stopped
+    mem_limit: 768m
+    mem_reservation: 384m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      # Chua co endpoint /health rieng nen check TCP 3000 (khong doi code/backend).
+      test: ["CMD-SHELL", "node -e \"require('net').createConnection({host:'127.0.0.1',port:3000}).on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    environment:
+      NODE_ENV: production
+      # Gioi han heap Node duoi mem_limit 768m de tranh OOM-kill (code khong doi).
+      NODE_OPTIONS: "--max-old-space-size=600"
+
+  frontend:
+    # Bind loopback: chi host nginx duoc phep forward 80 -> 127.0.0.1:8080.
+    # Dung !override de thay han "5173:80" cua file goc (!reset se xoa trang).
+    ports: !override
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped
+    mem_limit: 128m
+    mem_reservation: 64m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

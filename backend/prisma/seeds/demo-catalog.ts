@@ -27,6 +27,11 @@ interface DemoProjectSite {
   status: string;
 }
 
+interface DemoRecipient {
+  code: string;
+  name: string;
+}
+
 function loadJson<T>(filename: string): T {
   // demo-catalog.ts nam trong backend/prisma/seeds/, JSON nam trong backend/prisma/
   const path = join(__dirname, '..', filename);
@@ -45,11 +50,13 @@ export async function seedDemoCatalog(prisma: PrismaClient): Promise<{
   materials: number;
   suppliers: number;
   projectSites: number;
+  recipients: number;
 }> {
   const warehouses = loadJson<DemoWarehouse[]>('data-warehouses-demo.json');
   const materials = loadJson<DemoMaterial[]>('data-materials-demo.json');
   const suppliers = loadJson<DemoSupplier[]>('data-suppliers-demo.json');
   const projectSites = loadJson<DemoProjectSite[]>('data-project-sites-demo.json');
+  const recipients = loadJson<DemoRecipient[]>('data-outbound-recipients-demo.json');
 
   for (const w of warehouses) {
     await prisma.warehouse.upsert({
@@ -98,10 +105,19 @@ export async function seedDemoCatalog(prisma: PrismaClient): Promise<{
     });
   }
 
+  for (const r of recipients) {
+    await prisma.outboundRecipient.upsert({
+      where: { code: r.code },
+      update: {},
+      create: { code: r.code, name: r.name, isActive: true },
+    });
+  }
+
   return {
     warehouses: warehouses.length,
     materials: materials.length,
     suppliers: suppliers.length,
     projectSites: projectSites.length,
+    recipients: recipients.length,
   };
 }

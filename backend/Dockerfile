@@ -12,7 +12,9 @@ FROM node:20-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 # Prisma migrate deploy cần openssl và Prisma CLI (prisma nằm ở devDeps nên bị prune mất).
-RUN apk add --no-cache openssl && npm i -g prisma@5.20.0
+# Seed production (prisma/seed.ts) chạy bằng ts-node nên cần thêm ts-node + typescript
+# ở runtime (chỉ dùng cho `npm run prisma:seed` lúc deploy, không ảnh hưởng API).
+RUN apk add --no-cache openssl && npm i -g prisma@5.20.0 ts-node@10.9.2 typescript@5.5.0
 # 2.8: Chạy bằng user không phải root, giảm ảnh hưởng nếu bị RCE.
 RUN chown -R node:node /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules

@@ -25,6 +25,7 @@ export const ROUTES = {
   materialCatalogCreate: '/material-catalog/new',
   materialCatalogProjects: '/material-catalog/projects',
   materialCatalogSuppliers: '/material-catalog/suppliers',
+  materialCatalogRecipients: '/material-catalog/recipients',
   login: '/login',
   forgotPassword: '/quen-mat-khau',
   changePassword: '/doi-mat-khau',

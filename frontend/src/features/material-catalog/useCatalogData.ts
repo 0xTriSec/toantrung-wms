@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   describeCatalogError,
   fetchMaterials,
+  fetchOutboundRecipients,
   fetchProjectSites,
   fetchSuppliers,
   fetchWarehouses,
   type MaterialApi,
+  type OutboundRecipientApi,
   type ProjectSiteApi,
   type SupplierApi,
   type WarehouseApi,
@@ -24,6 +26,7 @@ export interface CatalogData {
   suppliers: SupplierApi[];
   projectSites: ProjectSiteApi[];
   warehouses: WarehouseApi[];
+  recipients: OutboundRecipientApi[];
 }
 
 const EMPTY: CatalogData = {
@@ -31,6 +34,7 @@ const EMPTY: CatalogData = {
   suppliers: [],
   projectSites: [],
   warehouses: [],
+  recipients: [],
 };
 
 export function useCatalogData() {
@@ -41,13 +45,14 @@ export function useCatalogData() {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [materials, suppliers, projectSites, warehouses] = await Promise.all([
+      const [materials, suppliers, projectSites, warehouses, recipients] = await Promise.all([
         fetchMaterials(),
         fetchSuppliers(),
         fetchProjectSites(),
         fetchWarehouses(),
+        fetchOutboundRecipients(),
       ]);
-      setData({ materials, suppliers, projectSites, warehouses });
+      setData({ materials, suppliers, projectSites, warehouses, recipients });
       setError('');
     } catch (cause) {
       setError(describeCatalogError(cause));

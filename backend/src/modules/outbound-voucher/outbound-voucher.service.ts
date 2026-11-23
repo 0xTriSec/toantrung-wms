@@ -7,6 +7,13 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
+import {
+  catalogNotFound,
+  escapeCatalogSearch,
+  handleCatalogWriteError,
+  requireCatalogUpdate,
+} from '../../common/catalog.util';
+import { CatalogQueryDto } from '../../common/catalog.dto';
 import type { AuthUser } from '../../common/current-user.decorator';
 import { InventoryCoreService } from '../inventory-core';
 import {
@@ -14,6 +21,7 @@ import {
   CreateOutboundVoucherDto,
   CreateRecipientDto,
   UpdateOutboundVoucherDto,
+  UpdateRecipientDto,
   VoucherQueryDto,
 } from './outbound-voucher.dto';
 import {
@@ -466,28 +474,77 @@ export class OutboundVoucherService {
   async createRecipient(actor: AuthUser, input: CreateRecipientDto) {
     authorize(actor, 'catalog:manage');
     const dto = validated(CreateRecipientDto, input);
-    return write(() =>
-      this.prisma.outboundRecipient.create({
+    try {
+      return await this.prisma.outboundRecipient.create({
         data: { code: dto.code.trim(), name: dto.name.trim() },
-      }),
-    );
+      });
+    } catch (error) {
+      handleCatalogWriteError(error, 'đối tượng nhận');
+    }
   }
-  async listRecipients(actor: AuthUser, input: VoucherQueryDto) {
+
+  async listRecipients(actor: AuthUser, input: CatalogQueryDto) {
     authorize(actor, 'catalog:view');
-    const { page, pageSize } = validated(VoucherQueryDto, input);
+    const { page, pageSize, q, isActive } = validated(CatalogQueryDto, input);
+    const where: Prisma.OutboundRecipientWhereInput = {};
+    if (isActive !== undefined) where.isActive = isActive;
+    if (q) {
+      const search = escapeCatalogSearch(q.trim());
+      where.OR = [
+        { code: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search, mode: 'insensitive' } },
+      ];
+    }
     return this.prisma.$transaction(
-      async (tx) => ({
-        items: await tx.outboundRecipient.findMany({
-          orderBy: { code: 'asc' },
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        }),
-        total: await tx.outboundRecipient.count(),
-        page,
-        pageSize,
-      }),
+      async (tx) => {
+        const [total, items] = await Promise.all([
+          tx.outboundRecipient.count({ where }),
+          tx.outboundRecipient.findMany({
+            where,
+            orderBy: [{ code: 'asc' }, { id: 'asc' }],
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+          }),
+        ]);
+        return { total, page, pageSize, items };
+      },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+  }
+
+  async findOneRecipient(actor: AuthUser, id: string) {
+    authorize(actor, 'catalog:view');
+    const record = await this.prisma.outboundRecipient.findUnique({
+      where: { id },
+    });
+    if (!record) catalogNotFound('đối tượng nhận');
+    return record;
+  }
+
+  async updateRecipient(actor: AuthUser, id: string, input: UpdateRecipientDto) {
+    authorize(actor, 'catalog:manage');
+    const dto = validated(UpdateRecipientDto, input);
+    requireCatalogUpdate(dto);
+    const data: Prisma.OutboundRecipientUpdateInput = {};
+    if (dto.name !== undefined) data.name = dto.name.trim();
+    if (dto.isActive !== undefined) data.isActive = dto.isActive;
+    try {
+      return await this.prisma.outboundRecipient.update({ where: { id }, data });
+    } catch (error) {
+      handleCatalogWriteError(error, 'đối tượng nhận');
+    }
+  }
+
+  async deactivateRecipient(actor: AuthUser, id: string) {
+    authorize(actor, 'catalog:manage');
+    try {
+      return await this.prisma.outboundRecipient.update({
+        where: { id },
+        data: { isActive: false },
+      });
+    } catch (error) {
+      handleCatalogWriteError(error, 'đối tượng nhận');
+    }
   }
   async approve(actor: AuthUser, id: string) {
     authorize(actor, 'outbound:approve');

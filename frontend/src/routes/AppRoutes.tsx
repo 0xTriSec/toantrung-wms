@@ -42,6 +42,7 @@ import InboundLayout from '../features/inbound-voucher/InboundLayout';
 
 const OutboundManagement = lazy(() => import('../features/outbound-voucher/OutboundManagement'));
 const ProjectManagement = lazy(() => import('../features/project-site/ProjectManagement'));
+const RecipientManagement = lazy(() => import('../features/material-catalog/RecipientManagement'));
 const StockReport = lazy(() => import('../features/stock-report/StockReportPage'));
 
 function ModuleLoading() {
@@ -160,6 +161,7 @@ export function AppRoutes() {
           <Route path="materials/:code" element={<CatalogMaterialDetailPage />} />
           <Route path="projects" element={<LazyModule><ProjectManagement /></LazyModule>} />
           <Route path="suppliers" element={<CatalogEntityPage key="suppliers" kind="suppliers" />} />
+          <Route path="recipients" element={<LazyModule><RecipientManagement /></LazyModule>} />
         </Route>
       </Route>
 

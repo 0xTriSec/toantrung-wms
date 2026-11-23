@@ -126,7 +126,7 @@ async function main() {
   console.log('Seed OK: 5 roles, 21 permissions. Chạy lại seed sẽ đặt lại toàn bộ ma trận quyền theo seed.ts');
   const demo = await seedDemoCatalog(prisma);
   console.log(
-    `Seed demo catalog OK: ${demo.materials} materials, ${demo.warehouses} warehouses, ${demo.suppliers} suppliers, ${demo.projectSites} project-sites. Chạy lại seed không tạo trùng (upsert theo code).`,
+    `Seed demo catalog OK: ${demo.materials} materials, ${demo.warehouses} warehouses, ${demo.suppliers} suppliers, ${demo.projectSites} project-sites, ${demo.recipients} recipients. Chạy lại seed không tạo trùng (upsert theo code).`,
   );
   if (!allowDevAccounts) {
     console.log('Seed môi trường thật: chỉ tạo vai trò, quyền và tài khoản Kế toán tổng hợp đầu tiên, không tạo tài khoản thử');
