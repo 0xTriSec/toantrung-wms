@@ -160,3 +160,17 @@ next_goods_issue_number()                   | PX2026000001
 Giai đoạn 2 đóng được **4/4 lỗi P0**. Hệ thống hiện ở trạng thái *một nguồn sự thật duy nhất*, đủ điều kiện vận hành thật về mặt kiến trúc. Phần còn lại phụ thuộc **dữ liệu** (bảng ánh xạ của BA, tồn đầu kỳ) chứ không phải code.
 
 **Giai đoạn 3** sẽ xử lý P1.2 (sửa `planOpeningBalance` + nạp lại tồn đầu kỳ), P1.4 / P1.5 (import NCC + công trình, sinh phiếu cho lịch sử), rồi dọn nhóm P2.
+
+---
+
+## 6. Bổ sung 2026-11-23 — Tách Nhật ký nhập/xuất + đồng bộ realtime (BA)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | Tách Nhật ký nhập (`/inventory/journal-in`) và Nhật ký xuất (`/inventory/journal-out`); thứ tự menu: Nhật ký nhập → Nhật ký xuất → Tồn theo mã vật tư → Tồn theo công cụ dụng cụ (`stockType=TOOL`) → Tồn theo vật tư thu hồi (`stockType=RECOVERED`) → Tồn theo mã lô → Thẻ kho |
+| Hành vi chuẩn | Route cũ `/inventory/journal` redirect về `journal-in`; tài khoản có `journal:view` vào Nhật ký nhập sau đăng nhập. Nhật ký chỉ hiện dòng `POSTED` từ `GET /inventory-journals` (lọc `direction` phía server + phân trang, mới nhất lên đầu). Phiếu CONFIRMED ghi `postInbound`/`postOutbound` trong cùng transaction với đổi trạng thái |
+| Realtime | `inventoryRealtime.ts`: BroadcastChannel `wms-inbound-lifecycle` (cross-tab) + window event (cùng tab) + poll 10s + refetch khi focus/visibility; `InventoryJournalPage` chỉ refetch, không đổi filter/page nên không ảnh hưởng nghiệp vụ |
+| Khớp SỐ CT | Phiếu nhập cho phép `receipt_number` NULL; SỐ CT Nhật ký dùng `COALESCE(receipt_number, UPPER(LEFT(receipt_id, 8)))` khớp 1-1 với bảng kê (`receiptNumber \|\| id.slice(0, 8).toUpperCase`); tham số `q` gồm thêm `sourceId` nên tra 8 ký tự đầu vẫn trúng |
+| Thứ tự hiển thị | `ORDER BY transaction_date, COALESCE(confirmed_at/approved_at, created_at)`: đơn tạo sau lên trước trong cùng ngày; `journal()` đảo mới-nhất-lên-đầu, thẻ kho/báo cáo giữ thứ tự tăng dần để tính số dư |
+| Form chi tiết | Chi tiết dòng nhật ký render chung `VoucherPrint02VT` (mẫu 02-VT, TT 99/2025/TT-BTC) như phiếu nhập/xuất: tiêu đề linh động nhập/xuất, tự đổ ngày/kho/đối tượng/diễn giải/vật tư, kèm khối audit chỉ-đọc (loại tồn, SPCT, HĐ, BP, người ghi, trạng thái) và nút in; pure UI, không đổi API/BE |
+| Kiểm chứng local | Jest `inventory-journal` 36/36, `inventoryPages` 19/19; backend lint/build xanh; trình duyệt `/journal-in` và `/journal-out` hiện đúng mẫu 02-VT khi bấm SỐ CT; chỉ test local, không đụng VPS |
