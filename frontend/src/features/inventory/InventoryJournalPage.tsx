@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AppIcon } from '../../components/layout/AppIcon';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../../routes/paths';
 import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransaction } from './inventoryData';
 import { fetchInventoryJournal, type JournalMovement } from './journalApi';
 import { subscribeInventoryChanged } from './inventoryRealtime';
-import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
+import { DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
 import VoucherPrint02VT from '../../components/VoucherPrint02VT';
+import { Button, Modal, Space } from 'antd';
+import { PrinterOutlined } from '@ant-design/icons';
 
 type JournalOperationType = 'all' | StockTransaction['operationType'] | string;
 type JournalStockType = 'all' | StockTransaction['stockType'];
@@ -159,17 +160,15 @@ function JournalField({ label, children }: { label: string; children: ReactNode 
 
 const PAGE_SIZE = 20;
 
-export default function InventoryJournalPage({
-  lockedDirection,
-}: {
-  lockedDirection?: 'in' | 'out';
-} = {}) {
+export default function InventoryJournalPage() {
   const nav = useNavigate();
   let permissions: string[] = [];
+  let accountName = '';
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     const { user } = useAuth();
     permissions = user?.permissions ?? [];
+    accountName = user?.fullName?.trim() || user?.username?.trim() || '';
   } catch {
     permissions = [];
   }
@@ -199,7 +198,9 @@ export default function InventoryJournalPage({
   const [to, setTo] = useState('');
   const [warehouse, setWarehouse] = useState('all');
   const [stockType, setStockType] = useState<JournalStockType>('all');
-  const [type, setType] = useState<JournalTransactionType>(lockedDirection ?? 'all');
+  // BA 2026-11-24 15h40: gộp Nhập/Xuất thành 1 trang "Nhật Ký Nhập – Xuất" —
+  // mặc định thấy cả 2 chiều, lọc bằng dropdown Chiều giao dịch.
+  const [type, setType] = useState<JournalTransactionType>('all');
   const [operationType, setOperationType] = useState<JournalOperationType>('all');
   const [lotCode, setLotCode] = useState('');
   const [projectCode, setProjectCode] = useState('');
@@ -245,11 +246,6 @@ export default function InventoryJournalPage({
       unsubscribe();
     };
   }, [canViewJournal, invalidPeriod]);
-
-  // Khi route khóa chiều (Nhật ký nhập / Nhật ký xuất riêng), ép filter theo.
-  useEffect(() => {
-    if (lockedDirection) setType(lockedDirection);
-  }, [lockedDirection]);
 
   useEffect(() => {
     if (!canViewJournal || invalidPeriod) return;
@@ -345,11 +341,12 @@ export default function InventoryJournalPage({
     ));
   }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi, isBusinessError]);
 
-  const isDirectionLocked = Boolean(lockedDirection);
-  const directionOptions = isDirectionLocked
-    ? [{ value: lockedDirection as string, label: lockedDirection === 'in' ? 'Nhập kho' : 'Xuất kho' }]
-    : [{ value: 'all', label: 'Nhập và xuất' }, { value: 'in', label: 'Nhập kho' }, { value: 'out', label: 'Xuất kho' }];
-  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', !isDirectionLocked && type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
+  const directionOptions = [
+    { value: 'all', label: 'Nhập và xuất' },
+    { value: 'in', label: 'Nhập kho' },
+    { value: 'out', label: 'Xuất kho' },
+  ];
+  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
     .filter(Boolean)
     .length;
 
@@ -363,7 +360,7 @@ export default function InventoryJournalPage({
     if (warehouse !== 'all') reasons.push(`kho ${warehouse}`);
     if (stockType !== 'all') reasons.push(`loại tồn ${stockType}`);
     if (operationType !== 'all') reasons.push(`nghiệp vụ ${operationType}`);
-    if (!isDirectionLocked && type !== 'all') reasons.push(type === 'in' ? 'chiều nhập kho' : 'chiều xuất kho');
+    if (type !== 'all') reasons.push(type === 'in' ? 'chiều nhập kho' : 'chiều xuất kho');
     if (materialCode.trim()) reasons.push(`mã vật tư “${materialCode.trim()}”`);
     if (lotCode.trim()) reasons.push(`mã lô “${lotCode.trim()}”`);
     if (projectCode.trim()) reasons.push(`công trình/SPCT “${projectCode.trim()}”`);
@@ -372,7 +369,7 @@ export default function InventoryJournalPage({
     return useApi
       ? `Không có giao dịch đã ghi sổ phù hợp với bộ lọc${scope}.`
       : `Không có giao dịch mẫu phù hợp với bộ lọc${scope}. Dữ liệu mẫu hiện chỉ có ${allTransactions.length} giao dịch tại kho KCTY.`;
-  }, [activeFilterCount, allTransactions.length, invalidPeriod, isDirectionLocked, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse, isBusinessError, apiError]);
+  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse, isBusinessError, apiError]);
 
   const clearFilters = () => {
     setQuery('');
@@ -381,7 +378,7 @@ export default function InventoryJournalPage({
     setTo('');
     setWarehouse('all');
     setStockType('all');
-    setType(lockedDirection ?? 'all');
+    setType('all');
     setOperationType('all');
     setLotCode('');
     setProjectCode('');
@@ -429,7 +426,7 @@ export default function InventoryJournalPage({
   return (
     <div className="journal-page">
       <PageHeader
-        title={lockedDirection === 'in' ? 'Nhật ký nhập' : lockedDirection === 'out' ? 'Nhật ký xuất' : 'Nhật ký nhập – xuất'}
+        title="Nhật Ký Nhập – Xuất"
         description={
           useApi ? (
             <span className="journal-subtitle-live">
@@ -535,59 +532,81 @@ export default function InventoryJournalPage({
       </section>
 
       {selectedRecord && (() => {
-        // Đồng bộ form chi tiết nhật ký về đúng mẫu hóa đơn 02-VT như phiếu
-        // nhập/xuất (BA 2026-11-23 20h): modal trước đây dùng info-grid riêng
-        // nên nhìn khác hẳn hóa đơn. Nay render chung VoucherPrint02VT —
-        // pure UI, KHÔNG đụng API/BE; giữ lại khối audit nhỏ bên dưới để vẫn
-        // truy vết được Người ghi / SPCT / HĐ / BP / Trạng thái sổ cái.
-        const lockedIsOut = lockedDirection === 'out';
-        const lockedIsIn = lockedDirection === 'in';
-        const isOutbound = lockedIsOut || (!lockedIsIn && selectedRecord.transaction.type === 'out');
+        // Chi tiết nhật ký dùng đúng mẫu 02-VT như phiếu nhập/xuất:
+        // Ant Design Modal rộng 1180 + VoucherPrint02VT — pure UI, KHÔNG đụng API/BE.
+        const isOutbound = selectedRecord.transaction.type === 'out';
         const auditParty = selectedRecord.transaction.partner || selectedApi?.partnerCode || undefined;
-        const auditCreator = selectedApi?.performedById ? `Người ghi ${selectedApi.performedById.slice(0, 8)}` : undefined;
+        // Người lập phiếu = HỌ tên tài khoản đăng nhập (không hiện id thô).
+        const creatorLabel = accountName || '—';
         const auditDescription = selectedApi?.description ?? selectedRecord.transaction.description;
+        const closeDetail = () => { setSelectedRecord(null); setSelectedApi(null); };
         return (
-        <div className="modal-backdrop" onMouseDown={() => setSelectedRecord(null)}>
-          <div className="modal voucher-modal" role="dialog" aria-modal="true" aria-label={`Chi tiết dòng nhật ký ${selectedRecord.transaction.voucher} ${selectedRecord.transaction.materialCode}`} onMouseDown={(event) => event.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={() => { setSelectedRecord(null); setSelectedApi(null); }} aria-label="Đóng"><AppIcon name="close" /></button>
-            <div className="detail-head">
-              <div><span>{useApi ? 'Chi tiết dòng nhật ký · đã ghi sổ' : 'Chi tiết dòng nhật ký · dữ liệu mẫu'}</span><b>{selectedRecord.transaction.voucher}</b></div>
-              <Badge tone={useApi ? 'green' : 'gray'}>{useApi ? 'Đã ghi sổ' : 'Chưa có trạng thái nguồn'}</Badge>
+          <Modal
+            title={
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div style={{ lineHeight: 1.3 }}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: '#0e3a62' }}>
+                    {isOutbound ? 'Phiếu xuất kho' : 'Phiếu nhập kho'} · {selectedRecord.transaction.voucher}
+                  </div>
+                  <div style={{ fontSize: 12.5, fontWeight: 500, color: '#6b879e', marginTop: 2 }}>
+                    Mẫu in 02-VT — chi tiết dòng nhật ký {useApi ? 'đã ghi sổ' : 'dữ liệu mẫu'}
+                  </div>
+                </div>
+                <Space className="voucher-no-print">
+                  <span style={{ padding: '5px 12px', borderRadius: 999, background: useApi ? '#e7f6ee' : '#eef1f4', color: useApi ? '#10815b' : '#64748b', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                    {useApi ? 'Đã ghi sổ' : 'Chưa có trạng thái nguồn'}
+                  </span>
+                  <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
+                    In phiếu
+                  </Button>
+                </Space>
+              </div>
+            }
+            open={!!selectedRecord}
+            onCancel={closeDetail}
+            footer={null}
+            width={1180}
+            centered
+            styles={{
+              body: {
+                maxHeight: '78vh',
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                padding: 16,
+                background: '#eef3f8',
+              },
+            }}
+          >
+            <style>{`
+              @media print {
+                body * { visibility: hidden; }
+                .voucher-02vt, .voucher-02vt * { visibility: visible; }
+                .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+                .voucher-no-print { display: none !important; }
+              }
+            `}</style>
+            <div style={{ background: '#fff', borderRadius: 24, padding: 24, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'auto' }}>
+              <VoucherPrint02VT
+                kind={isOutbound ? 'outbound' : 'inbound'}
+                documentNumber={selectedRecord.transaction.voucher}
+                documentDate={selectedRecord.dateIso}
+                partyName={auditParty}
+                warehouse={selectedRecord.transaction.warehouse}
+                reason={auditDescription || undefined}
+                location={selectedRecord.transaction.lotCode || selectedApi?.lotCode || undefined}
+                creatorName={creatorLabel}
+                lines={[{
+                  materialName: selectedRecord.materialName,
+                  materialCode: selectedRecord.transaction.materialCode,
+                  unit: selectedRecord.unit,
+                  quantityOrdered: selectedRecord.transaction.quantity,
+                  quantityActual: selectedRecord.transaction.quantity,
+                  unitPrice: selectedRecord.transaction.unitPrice,
+                  amount: selectedRecord.transaction.amount,
+                }]}
+              />
             </div>
-            <VoucherPrint02VT
-              kind={isOutbound ? 'outbound' : 'inbound'}
-              documentNumber={selectedRecord.transaction.voucher}
-              documentDate={selectedRecord.dateIso}
-              partyName={auditParty}
-              warehouse={selectedRecord.transaction.warehouse}
-              reason={auditDescription || undefined}
-              location={selectedRecord.transaction.lotCode || selectedApi?.lotCode || undefined}
-              creatorName={auditCreator}
-              lines={[{
-                materialName: selectedRecord.materialName,
-                materialCode: selectedRecord.transaction.materialCode,
-                unit: selectedRecord.unit,
-                quantityOrdered: selectedRecord.transaction.quantity,
-                quantityActual: selectedRecord.transaction.quantity,
-                unitPrice: selectedRecord.transaction.unitPrice,
-              }]}
-            />
-            <div className="info-grid" style={{ marginTop: 12 }}>
-              <div><span>Loại tồn</span><b>{selectedRecord.transaction.stockType === 'MATERIAL' ? 'Vật tư' : selectedRecord.transaction.stockType === 'TOOL' ? 'Công cụ dụng cụ' : 'Vật tư thu hồi'}</b></div>
-              <div><span>Đối tượng</span><b>{auditParty || '—'}</b></div>
-              <div><span>Mã SPCT</span><b>{selectedRecord.transaction.spctCode || selectedApi?.spctCode || '—'}</b></div>
-              <div><span>Mã HĐ</span><b>{selectedApi ? '—' : (selectedRecord.transaction.contractCode || '—')}</b></div>
-              <div><span>Mã BP</span><b>{selectedRecord.transaction.departmentCode || '—'}</b></div>
-              <div><span>Người ghi</span><b>{selectedApi?.performedById ? selectedApi.performedById.slice(0, 8) : '—'}</b></div>
-              <div><span>Trạng thái</span><b>{useApi ? (selectedApi?.status ?? 'POSTED') : '—'}</b></div>
-              <div><span>Diễn giải</span><b>{auditDescription}</b></div>
-            </div>
-            <div className="modal-actions" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button type="button" className="btn btn-secondary voucher-no-print" onClick={() => window.print()}>In phiếu</button>
-              <button type="button" className="btn btn-primary" onClick={() => { setSelectedRecord(null); setSelectedApi(null); }}>Đóng</button>
-            </div>
-          </div>
-        </div>
+          </Modal>
         );
       })()}
     </div>

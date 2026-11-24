@@ -82,7 +82,7 @@ describe('inventory pages', () => {
 
   it('renders the journal and stock-card screens', () => {
     const journalMarkup = renderPage(<InventoryJournalPage />, ROUTES.inventoryJournal);
-    expect(journalMarkup).toContain('Nhật ký nhập – xuất');
+    expect(journalMarkup).toContain('Nhật Ký Nhập – Xuất');
     expect(journalMarkup).toContain('Từ ngày');
     expect(journalMarkup).toContain('Mã công trình');
     expect(journalMarkup).toContain('Loại nghiệp vụ');
@@ -99,6 +99,7 @@ describe('inventory pages', () => {
 
   it('opens a journal row rather than presenting it as the whole voucher', async () => {
     const container = document.createElement('div');
+    document.body.appendChild(container);
     const root = createRoot(container);
     await act(async () => {
       root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>);
@@ -106,11 +107,14 @@ describe('inventory pages', () => {
     const voucherButton = container.querySelector<HTMLButtonElement>('button.table-link');
     expect(voucherButton).not.toBeNull();
     await act(async () => voucherButton?.click());
-    expect(container.textContent).toContain('Chi tiết dòng nhật ký · dữ liệu mẫu');
-    expect(container.textContent).toContain('Đơn giá');
-    expect(container.textContent).toContain('Người ghi');
-    expect(container.textContent).not.toContain('Đã ghi sổ');
+    // Ant Design Modal render qua portal nên đọc từ document.body (đồng bộ
+    // form 02-VT như inbound/outbound: width 1180, bỏ khối audit, Người lập = họ tên tài khoản).
+    expect(document.body.textContent).toContain('Mẫu in 02-VT');
+    expect(document.body.textContent).toContain('Đơn giá');
+    expect(document.body.textContent).toContain('Người lập phiếu');
+    expect(document.body.textContent).not.toContain('Đã ghi sổ');
     await act(async () => root.unmount());
+    container.remove();
   });
 
   it('keeps every filter option selectable and shows the matching record count', async () => {
@@ -205,6 +209,7 @@ describe('inventory pages', () => {
 
   it('shows distinct SPCT and contract codes from the source row', async () => {
     const container = document.createElement('div');
+    document.body.appendChild(container);
     const root = createRoot(container);
     await act(async () => root.render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>));
 
@@ -216,15 +221,19 @@ describe('inventory pages', () => {
     expect(headers.slice(11, 14)).toEqual(['Mã SPCT', 'Mã HĐ', 'Mã BP']);
     expect(values.slice(11, 14)).toEqual(['209-26/HĐ/MS–SSU', '209-26/HĐ/MS', '—']);
     await act(async () => voucherButton?.click());
-    expect(container.textContent).toContain('209-26/HĐ/MS–SSU');
-    expect(container.textContent).toContain('209-26/HĐ/MS');
-    expect(container.textContent).toContain('Mã BP');
-    // Đồng bộ 02-VT (BA 2026-11-23 20h): chi tiết nhật ký render chung
+    // Modal 02-VT đã bỏ khối audit thừa: SPCT/HĐ chỉ còn trên dòng bảng,
+    // modal chỉ giữ đúng mẫu phiếu (không còn Người ghi/Trạng thái).
+    expect(document.body.textContent).toContain('209-26/HĐ/MS–SSU');
+    expect(document.body.textContent).toContain('209-26/HĐ/MS');
+    // Đồng bộ 02-VT: chi tiết nhật ký render chung
     // VoucherPrint02VT nên tiền hiện dạng mẫu in, không kèm ký hiệu ₫.
-    expect(container.textContent).toContain('PHIẾU XUẤT KHO');
-    expect(container.textContent).toContain('2.500.000');
-    expect(container.textContent).toContain('Hai triệu năm trăm nghìn đồng');
+    expect(document.body.textContent).toContain('PHIẾU XUẤT KHO');
+    expect(document.body.textContent).toContain('2.500.000');
+    expect(document.body.textContent).toContain('Hai triệu năm trăm nghìn đồng');
+    expect(document.body.textContent).toContain('Kế toán kho');
+    expect(document.body.textContent).not.toContain('Người ghi');
     await act(async () => root.unmount());
+    container.remove();
   });
 
   it('rejects an inverted journal period and clears the filters', async () => {

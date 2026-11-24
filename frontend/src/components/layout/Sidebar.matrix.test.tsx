@@ -48,31 +48,43 @@ function parse(html: string) {
 }
 
 describe('Sidebar theo ma tran quyen that', () => {
-  it('WAREHOUSE_ACCOUNTANT: 1 nhom ton kho, 7 muc, khong trung', () => {
-    const { sectionTitle, menu, rail } = parse(render(ROUTES.inventoryJournalIn, WAREHOUSE_PERMS));
-    expect(sectionTitle).toBe('Tồn kho');
-    expect(menu.map((m) => m.label)).toEqual([
-      'Nhật ký nhập',
-      'Nhật ký xuất',
+  it('WAREHOUSE_ACCOUNTANT: icon Nhat Ky rieng (1 muc) + nhom Ton kho (5 muc), khong trung', () => {
+    const journal = parse(render(ROUTES.inventoryJournal, WAREHOUSE_PERMS));
+    expect(journal.sectionTitle).toBe('Nhật Ký Nhập - Xuất');
+    expect(journal.menu.map((m) => m.label)).toEqual([
+      'Nhật Ký Nhập - Xuất',
+    ]);
+    expect(new Set(journal.menu.map((m) => m.label)).size).toBe(journal.menu.length);
+
+    const stock = parse(render(ROUTES.inventory, WAREHOUSE_PERMS));
+    expect(stock.sectionTitle).toBe('Tồn kho');
+    expect(stock.menu.map((m) => m.label)).toEqual([
       'Tồn kho theo mã vật tư',
       'Tồn theo công cụ dụng cụ',
       'Tồn theo vật tư thu hồi',
       'Tồn theo mã lô',
       'Thẻ kho',
     ]);
-    expect(new Set(menu.map((m) => m.label)).size).toBe(menu.length);
-    // Rail chi con 1 bieu tuong cho nhom ton kho
-    expect(rail.filter((r) => r.label === 'Tồn kho')).toHaveLength(1);
-    expect(rail.filter((r) => r.label === 'Nhật ký nhập – xuất')).toHaveLength(0);
+    expect(new Set(stock.menu.map((m) => m.label)).size).toBe(stock.menu.length);
+
+    // Rail co 2 bieu tuong rieng, Nhat Ky dung truoc Ton kho
+    expect(journal.rail.filter((r) => r.label === 'Nhật Ký Nhập - Xuất')).toHaveLength(1);
+    expect(journal.rail.filter((r) => r.label === 'Tồn kho')).toHaveLength(1);
+    expect(journal.rail.filter((r) => r.label === 'Nhật ký')).toHaveLength(0);
   });
 
-  it('moi route /inventory/* deu cung mot section va mot bo muc', () => {
-    for (const path of [ROUTES.inventory, ROUTES.inventoryJournal, ROUTES.inventoryJournalIn, ROUTES.inventoryJournalOut, ROUTES.inventoryTools, ROUTES.inventoryRecovered, ROUTES.inventoryLots, ROUTES.inventoryStockCard]) {
+  it('route nhat ky chi hien menu nhat ky, route ton chi hien menu ton', () => {
+    for (const path of [ROUTES.inventoryJournal, ROUTES.inventoryJournalIn, ROUTES.inventoryJournalOut]) {
+      const { sectionTitle, menu } = parse(render(path, WAREHOUSE_PERMS));
+      expect(sectionTitle, path).toBe('Nhật Ký Nhập - Xuất');
+      expect(menu.map((m) => m.label), path).toEqual([
+        'Nhật Ký Nhập - Xuất',
+      ]);
+    }
+    for (const path of [ROUTES.inventory, ROUTES.inventoryTools, ROUTES.inventoryRecovered, ROUTES.inventoryLots, ROUTES.inventoryStockCard]) {
       const { sectionTitle, menu } = parse(render(path, WAREHOUSE_PERMS));
       expect(sectionTitle, path).toBe('Tồn kho');
       expect(menu.map((m) => m.label), path).toEqual([
-        'Nhật ký nhập',
-        'Nhật ký xuất',
         'Tồn kho theo mã vật tư',
         'Tồn theo công cụ dụng cụ',
         'Tồn theo vật tư thu hồi',

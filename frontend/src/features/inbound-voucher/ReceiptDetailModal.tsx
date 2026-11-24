@@ -59,7 +59,7 @@ export default function ReceiptDetailModal({
       open={open}
       onCancel={onClose}
       footer={null}
-      width={1040}
+      width={1180}
       className="receipt-detail-modal"
       centered
       styles={{
@@ -92,7 +92,7 @@ export default function ReceiptDetailModal({
           />
         )
       ) : (
-        <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'hidden' }}>
+        <div style={{ background: '#fff', borderRadius: 24, padding: 24, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'auto' }}>
           <VoucherPrint02VT
             kind="inbound"
             documentNumber={receipt.documentNumber}
@@ -110,6 +110,7 @@ export default function ReceiptDetailModal({
               quantityOrdered: m.quantity,
               quantityActual: m.countedQuantity ?? m.quantity,
               unitPrice: m.unitPrice,
+              amount: m.sourceAmount ?? m.cost ?? undefined,
             }))}
           />
         </div>

@@ -13,6 +13,8 @@ export interface VoucherPrintLine {
   /** Số lượng thực nhập/xuất (kiểm nhận). Mặc định = quantityOrdered. */
   quantityActual?: number;
   unitPrice?: number;
+  /** Thành tiền ghi sẵn (ưu tiên nếu có — giữ đúng số liệu phiếu gốc). */
+  amount?: number;
 }
 
 export interface VoucherPrintProps {
@@ -27,6 +29,10 @@ export interface VoucherPrintProps {
   reason?: string;
   /** Địa điểm / kho chi tiết. */
   location?: string;
+  /** Đơn vị in trên đầu phiếu — mặc định Công Ty Cổ Phần Điện Tử Viễn Thông Toàn Trung. */
+  companyName?: string;
+  /** Bộ phận — mặc định Kế toán kho. */
+  department?: string;
   lines?: VoucherPrintLine[];
   /** Tài khoản lập phiếu — hiển thị ở chân chữ ký "Người lập phiếu". */
   creatorName?: string;
@@ -121,6 +127,19 @@ function parseDocDate(input?: string): { d: string; m: string; y: string; displa
 const money = (v: number | undefined): string =>
   typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('vi-VN') : '—';
 
+/** Mặc định in trên đầu phiếu 02-VT (đồng bộ mọi phân hệ). */
+const DEFAULT_COMPANY = 'Công Ty Cổ Phần Điện Tử Viễn Thông Toàn Trung';
+const DEFAULT_DEPARTMENT = 'Kế toán kho';
+/** Địa điểm mặc định cho kho KCTY. */
+const DEFAULT_KCTY_LOCATION = '31 số 18, Phú Thọ Hòa, Hồ Chí Minh (CTCPĐTVT Toàn Trung)';
+
+function resolveLocation(warehouse?: string, location?: string): string {
+  const loc = location?.trim();
+  if (loc) return loc;
+  if ((warehouse ?? '').trim().toUpperCase() === 'KCTY') return DEFAULT_KCTY_LOCATION;
+  return '';
+}
+
 export default function VoucherPrint02VT(props: VoucherPrintProps) {
   const {
     kind,
@@ -130,6 +149,8 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
     warehouse,
     reason,
     location,
+    companyName,
+    department,
     lines = [],
     creatorName,
     createdAt,
@@ -149,22 +170,47 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
   const rows = lines.map((l) => {
     const ordered = Number(l.quantityOrdered ?? 0);
     const actual = Number.isFinite(Number(l.quantityActual)) ? Number(l.quantityActual) : ordered;
-    const price = Number(l.unitPrice ?? 0);
-    return { ...l, ordered, actual, price, amount: actual * price };
+    const explicitAmount = Number(l.amount);
+    const hasExplicitAmount = Number.isFinite(explicitAmount) && explicitAmount > 0;
+    let price = Number(l.unitPrice ?? 0);
+    // Nhật ký API không trả đơn giá: suy ngược đơn giá từ thành tiền để
+    // cột Đơn giá / Thành tiền không hiện "—" lệch hàng khi đã có số liệu.
+    if ((!Number.isFinite(price) || price <= 0) && hasExplicitAmount && actual) {
+      price = explicitAmount / actual;
+    }
+    if (!Number.isFinite(price)) price = 0;
+    const amount = hasExplicitAmount ? explicitAmount : actual * price;
+    return { ...l, ordered, actual, price, amount };
   });
   const total = rows.reduce((s, r) => s + (Number.isFinite(r.amount) ? r.amount : 0), 0);
+  const companyLabel = (companyName ?? '').trim() || DEFAULT_COMPANY;
+  const departmentLabel = (department ?? '').trim() || DEFAULT_DEPARTMENT;
+  const locationLabel = resolveLocation(warehouse, location);
+  const totalWords = rows.length === 0 ? '' : numberToVietnameseWords(total);
 
   return (
     <div className="voucher-02vt" style={{ fontFamily: "'Times New Roman', Times, serif", color: '#111', background: '#fff', width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
       <style>{`
-        .voucher-02vt { width: 100%; max-width: 100%; box-sizing: border-box; }
-        .voucher-02vt table.vt-grid { border-collapse: collapse; width: 100%; max-width: 100%; table-layout: fixed; }
-        .voucher-02vt table.vt-grid th, .voucher-02vt table.vt-grid td { border: 1px solid #111; padding: 5px 6px; font-size: 12.5px; word-break: break-word; overflow-wrap: anywhere; white-space: normal; line-height: 1.45; }
-        .voucher-02vt table.vt-grid th { font-size: 12px; }
+        .voucher-02vt { width: 100%; maxWidth: 100%; boxSizing: border-box; }
+        .voucher-02vt .vt-scroll { margin-top: 8px; overflow-x: auto; }
+        .voucher-02vt table.vt-grid { border-collapse: collapse; width: 100%; max-width: 100%; min-width: 880px; table-layout: fixed; }
+        .voucher-02vt table.vt-grid th, .voucher-02vt table.vt-grid td { border: 1px solid #111; padding: 6px 8px; font-size: 12.5px; line-height: 1.4; vertical-align: middle; text-align: center; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+        .voucher-02vt table.vt-grid th { font-size: 12px; font-weight: 700; white-space: normal; word-break: break-word; overflow-wrap: break-word; }
+        .voucher-02vt table.vt-grid td { word-break: break-word; overflow-wrap: break-word; }
+        .voucher-02vt table.vt-grid th.wrap { white-space: normal; }
+        .voucher-02vt table.vt-grid td.wrap { white-space: normal; text-align: left; }
+        .voucher-02vt table.vt-grid .col-stt { width: 52px; white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; }
+        .voucher-02vt table.vt-grid .col-code { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; }
+        .voucher-02vt table.vt-grid .col-unit { white-space: normal !important; word-break: break-word !important; overflow-wrap: break-word !important; }
+        .voucher-02vt table.vt-grid th.col-qty, .voucher-02vt table.vt-grid td.col-qty,
+        .voucher-02vt table.vt-grid th.col-price, .voucher-02vt table.vt-grid td.col-price,
+        .voucher-02vt table.vt-grid th.col-amount, .voucher-02vt table.vt-grid td.col-amount { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; text-align: right !important; font-variant-numeric: tabular-nums !important; }
+        .voucher-02vt table.vt-grid th.col-qty, .voucher-02vt table.vt-grid th.col-price, .voucher-02vt table.vt-grid th.col-amount { text-align: center !important; }
         @media print {
           body * { visibility: hidden; }
           .voucher-02vt, .voucher-02vt * { visibility: visible; }
           .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+          .voucher-02vt table.vt-grid { min-width: 0; }
           .voucher-02vt table.vt-grid th, .voucher-02vt table.vt-grid td { font-size: 13.5px; padding: 6px 8px; }
           .voucher-no-print { display: none !important; }
         }
@@ -172,9 +218,9 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
 
       {/* Dòng đơn vị + mẫu số */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', fontSize: 12.5, lineHeight: 1.5 }}>
-        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
-          <div>Đơn vị: <span style={{ display: 'inline-block', minWidth: 140, maxWidth: '100%', borderBottom: '1px dotted #999' }}>&nbsp;</span></div>
-          <div>Bộ phận: <span style={{ display: 'inline-block', minWidth: 140, maxWidth: '100%', borderBottom: '1px dotted #999' }}>&nbsp;</span></div>
+        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+          <div>Đơn vị: <strong>{companyLabel}</strong></div>
+          <div>Bộ phận: <strong>{departmentLabel}</strong></div>
         </div>
         <div style={{ textAlign: 'center', fontSize: 11.5, maxWidth: 260, flex: '0 1 240px' }}>
           <div style={{ fontWeight: 700 }}>Mẫu số: 02 - VT</div>
@@ -209,25 +255,36 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
         <div>- Lý do {isInbound ? 'nhập' : 'xuất'} kho: {reason || '............................................................................................'}</div>
         <div>
           - {isInbound ? 'Nhập tại' : 'Xuất tại'} kho: <strong>{warehouse || '..........................................'}</strong>
-          {' '}Địa điểm: {location || '............................................................'}
+          {' '}Địa điểm: <strong>{locationLabel || '............................................................'}</strong>
         </div>
       </div>
 
       {/* Bảng vật tư theo mẫu */}
-      <table className="vt-grid" style={{ marginTop: 8 }}>
+      <div className="vt-scroll" style={{ marginTop: 8, overflowX: 'auto' }}>
+        <table className="vt-grid">
+        <colgroup>
+          <col style={{ width: 52 }} />
+          <col />
+          <col style={{ width: 90 }} />
+          <col style={{ width: 96 }} />
+          <col style={{ width: 90 }} />
+          <col style={{ width: 90 }} />
+          <col style={{ width: 110 }} />
+          <col style={{ width: 140 }} />
+        </colgroup>
         <thead>
           <tr style={{ textAlign: 'center', fontWeight: 700 }}>
-            <th rowSpan={2} style={{ width: 34 }}>STT</th>
-            <th rowSpan={2}>Tên, nhãn hiệu, quy cách, phẩm chất vật tư, dụng cụ, sản phẩm, hàng hoá</th>
-            <th rowSpan={2} style={{ width: 62 }}>Mã số</th>
-            <th rowSpan={2} style={{ width: 56 }}>Đơn vị tính</th>
+            <th rowSpan={2} className="col-stt">STT</th>
+            <th rowSpan={2} className="wrap col-name">Tên, nhãn hiệu, quy cách, phẩm chất vật tư, dụng cụ, sản phẩm, hàng hoá</th>
+            <th rowSpan={2} className="col-code">Mã số</th>
+            <th rowSpan={2} className="col-unit">Đơn vị<br />tính</th>
             <th colSpan={2}>Số lượng</th>
-            <th rowSpan={2} style={{ width: 74 }}>Đơn giá</th>
-            <th rowSpan={2} style={{ width: 86 }}>Thành tiền</th>
+            <th rowSpan={2} className="col-price">Đơn giá</th>
+            <th rowSpan={2} className="col-amount">Thành tiền</th>
           </tr>
           <tr style={{ textAlign: 'center', fontWeight: 700 }}>
-            <th>Yêu cầu</th>
-            <th>{isInbound ? 'Thực nhập' : 'Thực xuất'}</th>
+            <th className="col-qty">Yêu cầu</th>
+            <th className="col-qty">{isInbound ? 'Thực nhập' : 'Thực xuất'}</th>
           </tr>
           <tr style={{ textAlign: 'center', fontSize: 11.5 }}>
             <td>A</td><td>B</td><td>C</td><td>D</td><td>1</td><td>2</td><td>3</td><td>4</td>
@@ -239,29 +296,30 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
           )}
           {rows.map((r, i) => (
             <tr key={i}>
-              <td style={{ textAlign: 'center' }}>{i + 1}</td>
-              <td>{r.materialName || r.materialCode || '—'}</td>
-              <td style={{ textAlign: 'center' }}>{r.materialCode || '—'}</td>
-              <td style={{ textAlign: 'center' }}>{r.unit || '—'}</td>
-              <td style={{ textAlign: 'right' }}>{r.ordered ? r.ordered.toLocaleString('vi-VN') : '—'}</td>
-              <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.actual ? r.actual.toLocaleString('vi-VN') : '—'}</td>
-              <td style={{ textAlign: 'right' }}>{r.price ? money(r.price) : '—'}</td>
-              <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.amount ? r.amount.toLocaleString('vi-VN') : '—'}</td>
+              <td className="col-stt" style={{ textAlign: 'center', verticalAlign: 'middle' }}>{i + 1}</td>
+              <td className="wrap" style={{ verticalAlign: 'middle' }}>{r.materialName || r.materialCode || '—'}</td>
+              <td className="col-code" style={{ textAlign: 'center', verticalAlign: 'middle' }}>{r.materialCode || '—'}</td>
+              <td className="col-unit" style={{ textAlign: 'center', verticalAlign: 'middle' }}>{r.unit || '—'}</td>
+              <td className="col-qty" style={{ textAlign: 'right', verticalAlign: 'middle', fontVariantNumeric: 'tabular-nums' }}>{r.ordered ? r.ordered.toLocaleString('vi-VN') : '—'}</td>
+              <td className="col-qty" style={{ textAlign: 'right', verticalAlign: 'middle', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{r.actual ? r.actual.toLocaleString('vi-VN') : '—'}</td>
+              <td className="col-price" style={{ textAlign: 'right', verticalAlign: 'middle', fontVariantNumeric: 'tabular-nums' }}>{r.price ? money(r.price) : '—'}</td>
+              <td className="col-amount" style={{ textAlign: 'right', verticalAlign: 'middle', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{r.amount ? r.amount.toLocaleString('vi-VN') : '—'}</td>
             </tr>
           ))}
           {/* Dòng cộng giữ form mẫu */}
           <tr style={{ fontWeight: 700 }}>
-            <td colSpan={4} style={{ textAlign: 'center' }}>Cộng</td>
-            <td style={{ textAlign: 'center' }}>x</td>
-            <td style={{ textAlign: 'center' }}>x</td>
-            <td style={{ textAlign: 'center' }}>x</td>
-            <td style={{ textAlign: 'right' }}>{total ? total.toLocaleString('vi-VN') : ''}</td>
+            <td colSpan={4} style={{ textAlign: 'center', verticalAlign: 'middle' }}>Cộng</td>
+            <td className="col-qty" style={{ textAlign: 'center', verticalAlign: 'middle' }}>x</td>
+            <td className="col-qty" style={{ textAlign: 'center', verticalAlign: 'middle' }}>x</td>
+            <td className="col-price" style={{ textAlign: 'center', verticalAlign: 'middle' }}>x</td>
+            <td className="col-amount" style={{ textAlign: 'right', verticalAlign: 'middle', fontVariantNumeric: 'tabular-nums' }}>{total ? total.toLocaleString('vi-VN') : ''}</td>
           </tr>
         </tbody>
-      </table>
+        </table>
+      </div>
 
       <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 6 }}>
-        <div>- Tổng số tiền (viết bằng chữ): <strong><em>{total ? numberToVietnameseWords(total) : '............................................................'}</em></strong></div>
+        <div>- Tổng số tiền (viết bằng chữ): <strong><em>{totalWords || '............................................................'}</em></strong></div>
         <div>- Số chứng từ gốc kèm theo: {attachedDocs || reason || '....................................................................'}</div>
       </div>
 
@@ -270,17 +328,15 @@ export default function VoucherPrint02VT(props: VoucherPrintProps) {
       </div>
 
       {/* Chữ ký — Người lập = tài khoản lập phiếu */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', textAlign: 'center', fontSize: 12, marginTop: 4, gap: 6 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', textAlign: 'center', fontSize: 12, marginTop: 4, gap: 6 }}>
         {[
           { role: 'Người lập phiếu', name: creatorName },
           { role: isInbound ? 'Người giao hàng' : 'Người nhận hàng' },
-          { role: 'Thủ kho' },
           { role: 'Kế toán trưởng', sub: '(Hoặc bộ phận có nhu cầu nhập/xuất)' },
           { role: 'Giám đốc' },
         ].map((s) => (
           <div key={s.role} style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700 }}>{s.role}</div>
-            <div style={{ fontStyle: 'italic', fontSize: 11 }}>(Ký, họ tên)</div>
             {s.sub && <div style={{ fontSize: 10, fontStyle: 'italic' }}>{s.sub}</div>}
             <div style={{ height: 48 }} />
             <div style={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{s.name || ''}</div>
