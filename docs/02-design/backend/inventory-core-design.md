@@ -1,5 +1,9 @@
 # Inventory Core: posting, movement và balance
 
+> 2026-11-24 (BA): frontend gộp nhật ký thành 1 trang duy nhất `Nhật Ký Nhập - Xuất`
+> (`/inventory/journal`); 2 route cũ `/inventory/journal-in` và `/inventory/journal-out`
+> chỉ còn là redirect tương thích. Không đổi API/BE/số liệu trong tài liệu này.
+
 ## Contract
 
 `backend/src/modules/inventory-core/interfaces/inventory-posting.interface.ts` là contract dùng chung cho inbound, outbound và return:
