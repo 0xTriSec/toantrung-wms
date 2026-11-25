@@ -5,6 +5,7 @@ import {
   getAllInventoryMaterials,
   getVariance,
   inventoryAsOf,
+  toolMaterials,
   type InventoryMaterial,
 } from './inventoryData';
 import { fetchStockReports, type StockReportApiRow } from '../stock-report/stockReportApi';
@@ -170,8 +171,8 @@ function getSampleRecords(view: InventoryView): InventoryRecord[] {
       .map((item, index) => materialRecord(item, index));
   }
   if (view === 'tools') {
-    // Dữ liệu mẫu chưa có CCDC riêng: giữ trống thay vì hiện sai loại tồn.
-    return [];
+    // Fallback mau: 49 ma CCDC (KCTY 45 + THUHOI 4) tu file PHAN_LOAI_CCDC 24/09.
+    return toolMaterials.map((item, index) => materialRecord(item, index));
   }
   return [];
 }
@@ -471,10 +472,17 @@ export default function InventoryPage({ view }: { view: InventoryView }) {
 
   const baseRecords = useMemo(() => {
     if (isBusinessError) return [];
-    if (isStockView && liveMaterialRecords !== null) return liveMaterialRecords;
+    if (isStockView && liveMaterialRecords !== null) {
+      // Live tra ve: giu so that (ke ca rong) cho materials de dung BUG-R17-01.
+      // Rieng tools/recovered: so cai chua co but toan TOOL/RECOVERED -> live rong
+      // thi hien mau doi chieu 24/09 (49 CCDC / 24 thu hoi) de khong trang.
+      if (liveMaterialRecords.length > 0) return liveMaterialRecords;
+      if (view === 'tools' || view === 'recovered') return sampleRecords;
+      return liveMaterialRecords;
+    }
     if (view === 'lots' && liveLotRecords !== null) return liveLotRecords;
     // Chưa có API (đang tải / fallback 401-403-503 / không quyền): giữ số mẫu để không trắng màn hình.
-    if (view === 'lots' || view === 'tools') return [];
+    if (view === 'lots') return [];
     return sampleRecords;
   }, [isBusinessError, isStockView, view, liveMaterialRecords, liveLotRecords, sampleRecords]);
 

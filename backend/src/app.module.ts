@@ -56,7 +56,10 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         throttlers: [
-          { name: 'default', limit: 100, ttl: 60 * 1000 },
+          // Mo full bang thong API (BA 25/11/2026): default 2000 req/phut.
+          // SPA Dashboard + poll 10s/tab + fetchAllPages (~50 req) de vuot 100 req/phut -> 429 hang loat.
+          // Login van siet rieng bang login-ip/login-user o duoi + Nginx wms_login.
+          { name: 'default', limit: 2000, ttl: 60 * 1000 },
           // 2.1: Chan quet tu mot IP (LOGIN_MAX_ATTEMPTS / LOGIN_WINDOW_MINUTES).
           {
             name: 'login-ip',
