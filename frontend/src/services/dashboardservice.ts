@@ -36,9 +36,10 @@ export interface DashboardQuery {
   mode?: MockMode;
 }
 
-/** 429 = default throttle BE (100 req/phút/IP). Dashboard gọi ~10 request/lần tải
- * (StrictMode còn gọi 2 lần), cộng chuông thông báo poll 10s nên dễ chạm trần khi
- * reload dồn dập. Tự thử lại 2 lần với backoff để banner tự hết mà không cần F5 tay. */
+/** 429/503 = throttle (BE 100 req/phut/IP; host Nginx mac dinh tra 503 khi vuot
+ * 100r/m + burst 50). Dashboard goi ~10 request/lan tai (StrictMode goi 2 lan),
+ * cong chuong thong bao poll 10s nen de cham tran khi reload don dap hoac mo
+ * nhieu tab. Tu thu lai 2 lan voi backoff de banner tu het ma khong can F5 tay. */
 async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
   let lastErr: unknown = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -47,7 +48,7 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
     } catch (err) {
       lastErr = err;
       const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status !== 429 || attempt === retries) throw err;
+      if ((status !== 429 && status !== 503) || attempt === retries) throw err;
       await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     }
   }

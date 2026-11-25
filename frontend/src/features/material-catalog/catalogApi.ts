@@ -80,7 +80,10 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
     } catch (err) {
       lastErr = err;
       const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status !== 429 || attempt === retries) throw err;
+      // Host Nginx (limit_req) mặc định trả 503 khi vượt 100r/m + burst 50 nên
+      // Dashboard/Danh mục ăn 503 hàng loạt và báo "mất connect server".
+      // Thử lại cả 429 lẫn 503 để trang tự hồi phục mà không cần F5 tay.
+      if ((status !== 429 && status !== 503) || attempt === retries) throw err;
       await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     }
   }

@@ -23,12 +23,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-type RetryableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+type RetryableConfig = InternalAxiosRequestConfig & { _retry?: boolean; _retryCount?: number };
 
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = error.config as RetryableConfig | undefined;
+    const status = error.response?.status;
+
+    // Host Nginx (limit_req) mặc định trả 503 khi vượt 100r/m + burst 50 nên
+    // Dashboard/Danh mục ăn 503 hàng loạt và báo "mất connect server".
+    // Chỉ thử lại GET (an toàn, không gây ghi trùng), tối đa 2 lần với backoff.
+    const isGet = config?.method?.toLowerCase() === 'get';
+    const retryCount = config?._retryCount ?? 0;
+    if (config && isGet && (status === 429 || status === 503) && retryCount < 2) {
+      config._retryCount = retryCount + 1;
+      await new Promise((r) => setTimeout(r, 800 * (retryCount + 1)));
+      return api(config);
+    }
+
     const isAuthRequest = config?.url?.includes('/auth/login') || config?.url?.includes('/auth/refresh');
 
     if (error.response?.status !== 401 || !config || config._retry || isAuthRequest) {
