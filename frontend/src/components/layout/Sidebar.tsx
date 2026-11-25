@@ -14,10 +14,11 @@ interface RailItem {
 }
 
 const railItems: RailItem[] = [
-  // Nhóm tồn kho gồm nhật ký nhập / xuất riêng, tồn theo mã vật tư / CCDC / thu hồi, tồn theo lô và thẻ kho.
-  // Chỉ hiện khi người dùng có ít nhất một trong hai quyền xem.
-  // Icon trỏ về Nhật ký nhập (trang mặc định của nhóm, khớp HomeRedirect + submenu đầu tiên).
-  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventoryJournalIn, anyPermissions: ['stock:view', 'journal:view'] },
+  // BA 2026-11-24 15h40: gộp Nhật ký nhập + Nhật ký xuất thành 1 trang duy nhất
+  // "Nhật Ký Nhập - Xuất" (/inventory/journal). Tồn kho giữ các mục tồn + thẻ kho.
+  // Tách quyền nghiêm: Nhật ký cần journal:view, Tồn kho cần stock:view.
+  { label: 'Nhật Ký Nhập - Xuất', icon: 'journal', to: ROUTES.inventoryJournal, permission: 'journal:view' },
+  { label: 'Tồn kho', icon: 'box', to: ROUTES.inventory, permission: 'stock:view' },
   { label: 'Nhập kho', icon: 'in', to: ROUTES.inbound, permission: 'inbound:manage' },
   { label: 'Xuất kho', icon: 'out', to: ROUTES.outbound, permission: 'outbound:view' },
   { label: 'Kiểm kê', icon: 'check', to: ROUTES.stocktake, permission: 'stocktake:manage' },
@@ -66,13 +67,12 @@ export default function Sidebar() {
     !permissions.some((p) =>
       ['journal:view', 'stock:view', 'stocktake:manage', 'catalog:view', 'report:export', 'outbound:create', 'outbound:approve', 'outbound:confirm', 'inbound:manage', 'history:view', 'user:manage'].includes(p),
     );
-  // Icon nhóm Tồn kho ưu tiên về Nhật ký nhập (trang mặc định, khớp submenu đầu tiên).
-  // Riêng user chỉ có stock:view mà không có journal:view thì trỏ về /inventory để tránh 403.
-  const inventoryRailTo = permissions.includes('journal:view') ? ROUTES.inventoryJournalIn : ROUTES.inventory;
-  const resolvedRailItems = visibleRailItems.map((item) =>
-    item.label === 'Tồn kho' ? { ...item, to: inventoryRailTo } : item,
-  );
-  const inventoryActive = pathname.startsWith(ROUTES.inventory);
+  // BA 2026-11-24: Nhật ký tách icon riêng — journalActive chỉ đúng các route
+  // /inventory/journal* ; stockActive là phần /inventory còn lại. Không dùng
+  // chung inventoryActive nữa để hai icon sáng đúng, không lẫn nhau.
+  const journalActive = pathname.startsWith('/inventory/journal');
+  const stockActive = pathname.startsWith(ROUTES.inventory) && !journalActive;
+  const resolvedRailItems = visibleRailItems;
   const inboundActive = pathname.startsWith(ROUTES.inbound);
   const outboundActive = pathname.startsWith(ROUTES.outbound);
   const reportsActive = pathname.startsWith(ROUTES.reports) || pathname.startsWith(ROUTES.aiReport);
@@ -80,9 +80,9 @@ export default function Sidebar() {
   const catalogActive = pathname.startsWith(ROUTES.materialCatalog);
   const settingsActive = pathname.startsWith(ROUTES.auditLog) || pathname.startsWith(ROUTES.aiSettings);
   const supplierActive = pathname.startsWith(ROUTES.supplierOrders);
-  const rawMenuItems: MenuItem[] = inventoryActive ? [
-    { label: 'Nhật ký nhập', to: ROUTES.inventoryJournalIn, end: true, permission: 'journal:view' },
-    { label: 'Nhật ký xuất', to: ROUTES.inventoryJournalOut, end: true, permission: 'journal:view' },
+  const rawMenuItems: MenuItem[] = journalActive ? [
+    { label: 'Nhật Ký Nhập - Xuất', to: ROUTES.inventoryJournal, end: true, permission: 'journal:view' },
+  ] : stockActive ? [
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
     { label: 'Tồn theo công cụ dụng cụ', to: ROUTES.inventoryTools, end: true, permission: 'stock:view' },
     { label: 'Tồn theo vật tư thu hồi', to: ROUTES.inventoryRecovered, end: true, permission: 'stock:view' },
@@ -116,8 +116,10 @@ export default function Sidebar() {
     { label: 'Tổng quan kho', to: ROUTES.dashboard },
   ];
   const menuItems = rawMenuItems.filter(canSee);
-  const sectionTitle = inventoryActive
-    ? 'Tồn kho'
+  const sectionTitle = journalActive
+    ? 'Nhật Ký Nhập - Xuất'
+    : stockActive
+      ? 'Tồn kho'
     : inboundActive
       ? 'Nhập kho'
       : outboundActive
@@ -135,7 +137,8 @@ export default function Sidebar() {
                     : 'Tổng quan';
 
   function isRailGroupActive(to: string) {
-    if (to === ROUTES.inventory || to === ROUTES.inventoryJournal || to === ROUTES.inventoryJournalIn || to === ROUTES.inventoryJournalOut) return inventoryActive;
+    if (to === ROUTES.inventoryJournal) return journalActive;
+    if (to === ROUTES.inventory || to === ROUTES.inventoryTools || to === ROUTES.inventoryRecovered || to === ROUTES.inventoryLots || to === ROUTES.inventoryStockCard || to === ROUTES.inventoryFinished) return stockActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;

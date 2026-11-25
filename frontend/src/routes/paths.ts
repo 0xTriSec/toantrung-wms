@@ -21,6 +21,8 @@ export const ROUTES = {
   inventoryFinished: '/inventory/finished',
   inventoryRecovered: '/inventory/recovered',
   inventoryJournal: '/inventory/journal',
+  // BA 2026-11-24 15h40: gộp Nhập/Xuất thành 1 trang — giữ 2 alias cũ để
+  // link/bookmark cũ tự đá về trang thống nhất, KHÔNG còn trang riêng.
   inventoryJournalIn: '/inventory/journal-in',
   inventoryJournalOut: '/inventory/journal-out',
   inventoryStockCard: '/inventory/stock-card',

@@ -105,6 +105,17 @@ export default function ReceiptTable({
   };
   const columns: TableColumnsType<GoodsReceipt> = [
     {
+      title: 'NGÀY CT',
+      dataIndex: 'documentDate',
+      key: 'documentDate',
+      width: 108,
+      render: (value: string) => (
+        <span title={value} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {value}
+        </span>
+      ),
+    },
+    {
       title: 'SỐ CT',
       dataIndex: 'documentNumber',
       key: 'documentNumber',
@@ -122,17 +133,6 @@ export default function ReceiptTable({
             lineHeight: 1.45,
           }}
         >
-          {value}
-        </span>
-      ),
-    },
-    {
-      title: 'NGÀY CT',
-      dataIndex: 'documentDate',
-      key: 'documentDate',
-      width: 108,
-      render: (value: string) => (
-        <span title={value} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
           {value}
         </span>
       ),
@@ -540,6 +540,10 @@ export default function ReceiptTable({
           background: #f2f8fe !important;
         }
         .receipt-table-compact .ant-table-tbody > tr > td:first-child {
+          white-space: nowrap;
+          font-variant-numeric: tabular-nums;
+        }
+        .receipt-table-compact .ant-table-tbody > tr > td:nth-child(2) {
           font-weight: 700;
           color: #1b2c3c;
           white-space: normal;

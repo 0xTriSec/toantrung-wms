@@ -11,8 +11,8 @@ describe('HomeRedirect theo thu tu uu tien BA (BUG-R1-01)', () => {
     expect(resolveHomeRoute(['journal:view'], true)).toBe(ROUTES.changePassword);
   });
 
-  it('journal:view -> Nhat ky nhap (tach rieng nhap/xuat theo BA)', () => {
-    expect(resolveHomeRoute(['journal:view', 'stock:view'], false)).toBe(ROUTES.inventoryJournalIn);
+  it('journal:view -> Nhat ky nhap - xuat (1 trang thong nhat BA 2026-11-24 15h40)', () => {
+    expect(resolveHomeRoute(['journal:view', 'stock:view'], false)).toBe(ROUTES.inventoryJournal);
   });
 
   it('stock:view (khong co journal) -> Ton kho', () => {

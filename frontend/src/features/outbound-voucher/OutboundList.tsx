@@ -510,8 +510,8 @@ export default function OutboundList({
                 <thead>
                   <tr>
                     {[
-                      "SỐ CT",
                       "NGÀY CT",
+                      "SỐ CT",
                       "MÃ VT",
                       "TÊN VẬT TƯ",
                       "SỐ LƯỢNG",
@@ -536,22 +536,22 @@ export default function OutboundList({
                         <td
                           style={{
                             ...td,
-                            color: blue,
-                            fontWeight: 600,
-                          }}
-                        >
-                          {voucher.code || "—"}
-                        </td>
-
-                        <td
-                          style={{
-                            ...td,
                             whiteSpace: "nowrap",
                           }}
                         >
                           {voucher.date
                             ? localDate(voucher.date)
                             : "—"}
+                        </td>
+
+                        <td
+                          style={{
+                            ...td,
+                            color: blue,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {voucher.code || "—"}
                         </td>
 
                         <td style={td}>
@@ -915,7 +915,7 @@ export default function OutboundList({
         open={!!selected}
         onCancel={() => setSelected(null)}
         footer={null}
-        width={1040}
+        width={1180}
         centered
         styles={{
           body: {
@@ -936,7 +936,7 @@ export default function OutboundList({
           }
         `}</style>
         {!selected ? null : (
-          <div style={{ background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'hidden' }}>
+          <div style={{ background: '#fff', borderRadius: 24, padding: 24, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'auto' }}>
             <VoucherPrint02VT
               kind="outbound"
               documentNumber={selected.code}

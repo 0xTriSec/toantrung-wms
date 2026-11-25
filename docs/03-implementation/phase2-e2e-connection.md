@@ -174,3 +174,12 @@ Giai đoạn 2 đóng được **4/4 lỗi P0**. Hệ thống hiện ở trạng
 | Thứ tự hiển thị | `ORDER BY transaction_date, COALESCE(confirmed_at/approved_at, created_at)`: đơn tạo sau lên trước trong cùng ngày; `journal()` đảo mới-nhất-lên-đầu, thẻ kho/báo cáo giữ thứ tự tăng dần để tính số dư |
 | Form chi tiết | Chi tiết dòng nhật ký render chung `VoucherPrint02VT` (mẫu 02-VT, TT 99/2025/TT-BTC) như phiếu nhập/xuất: tiêu đề linh động nhập/xuất, tự đổ ngày/kho/đối tượng/diễn giải/vật tư, kèm khối audit chỉ-đọc (loại tồn, SPCT, HĐ, BP, người ghi, trạng thái) và nút in; pure UI, không đổi API/BE |
 | Kiểm chứng local | Jest `inventory-journal` 36/36, `inventoryPages` 19/19; backend lint/build xanh; trình duyệt `/journal-in` và `/journal-out` hiện đúng mẫu 02-VT khi bấm SỐ CT; chỉ test local, không đụng VPS |
+
+## 7. Bổ sung 2026-11-24 — Gộp Nhật ký nhập/xuất thành 1 trang "Nhật Ký Nhập - Xuất" (BA)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | Gộp 2 trang thành 1 trang duy nhất: `Nhật Ký Nhập - Xuất` tại `/inventory/journal`, có lọc Chiều giao dịch (Nhập và xuất / Nhập kho / Xuất kho) |
+| Thay đổi frontend | `InventoryJournalPage` bỏ `lockedDirection`; sidebar rail + panel chỉ còn 1 mục `Nhật Ký Nhập - Xuất`; `/inventory/journal-in` và `/inventory/journal-out` giữ lại dưới dạng redirect về `/inventory/journal`; `resolveHomeRoute` + `LoginPage` có `journal:view` về thẳng `/inventory/journal` |
+| Tương thích | Không đổi API/BE/số liệu; bookmark và link cũ không 404; quyền `journal:view` giữ nguyên |
+| Kiểm chứng local | `npx tsc --noEmit` xanh; 42/42 test journal/sidebar/routes pass (`Sidebar.test`, `Sidebar.matrix`, `AppRoutes.test`, `inventoryPages.test`); đã rebuild frontend Docker |
