@@ -201,15 +201,35 @@ export default function MaterialFormPage() {
             <span className="mc-section-no">01</span>
             <div>
               <h2>Thông tin vật tư</h2>
-              <p>Mã, tên, nhóm vật tư và đơn vị tính là bắt buộc</p>
+              <p>Loại, mã, tên vật tư và đơn vị tính là bắt buộc</p>
             </div>
           </div>
           <div className="mc-form-body">
             <Row gutter={[18, 0]}>
               <Col xs={24} md={12} xl={6}>
                 <Form.Item
+                  name="category"
+                  label="Loại vật tư *"
+                  rules={[
+                    { required: true, whitespace: true, message: 'Nhập loại vật tư' },
+                    { max: 100, message: 'Loại tối đa 100 ký tự' },
+                  ]}
+                >
+                  <AutoComplete
+                    options={categoryOptions}
+                    placeholder="Chọn hoặc nhập loại vật tư"
+                    filterOption={(input, option) =>
+                      String(option?.label ?? '')
+                        .toLocaleLowerCase('vi')
+                        .includes(input.toLocaleLowerCase('vi'))
+                    }
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={12} xl={6}>
+                <Form.Item
                   name="code"
-                  label="Mã vật tư *"
+                  label="Mã VT *"
                   rules={[
                     { required: true, whitespace: true, message: 'Nhập mã vật tư' },
                     { max: 50, message: 'Mã tối đa 50 ký tự' },
@@ -221,33 +241,13 @@ export default function MaterialFormPage() {
               <Col xs={24} md={12} xl={6}>
                 <Form.Item
                   name="name"
-                  label="Tên vật tư *"
+                  label="Tên VT *"
                   rules={[
                     { required: true, whitespace: true, message: 'Nhập tên vật tư' },
                     { max: 200, message: 'Tên tối đa 200 ký tự' },
                   ]}
                 >
                   <Input maxLength={200} placeholder="Tên vật tư" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={12} xl={6}>
-                <Form.Item
-                  name="category"
-                  label="Nhóm vật tư *"
-                  rules={[
-                    { required: true, whitespace: true, message: 'Nhập nhóm vật tư' },
-                    { max: 100, message: 'Nhóm tối đa 100 ký tự' },
-                  ]}
-                >
-                  <AutoComplete
-                    options={categoryOptions}
-                    placeholder="Chọn hoặc nhập nhóm vật tư"
-                    filterOption={(input, option) =>
-                      String(option?.label ?? '')
-                        .toLocaleLowerCase('vi')
-                        .includes(input.toLocaleLowerCase('vi'))
-                    }
-                  />
                 </Form.Item>
               </Col>
               <Col xs={24} md={12} xl={6}>

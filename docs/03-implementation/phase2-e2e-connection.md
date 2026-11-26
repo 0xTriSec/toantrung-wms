@@ -55,7 +55,7 @@ Giai đoạn 2 đóng toàn bộ 4 lỗi P0. Kết quả: hệ thống còn **m�
 
 **Backend**
 
-- `project-site`: mở DTO cho `contractNumber`, `isInternal`, `status` — đây là **cột đã có sẵn** trong `project_sites`, không cần migration. Bắt buộc về nghiệp vụ: `outbound-approval.policy` chỉ cấp digest duyệt khi công trình có `contractNumber` và đang active. Quy ước hiển thị FE (BA 2026-11-19): Đang thi công (`IN_PROGRESS`) / Hoàn thành (`COMPLETED`) / Đã hủy (`CANCELLED`); bản ghi `PLANNED` cũ vẫn đọc được nhưng không cho chọn mới.
+- `project-site`: mở DTO cho `contractNumber`, `isInternal`, `status` — đây là **cột đã có sẵn** trong `project_sites`, không cần migration. Bắt buộc về nghiệp vụ: `outbound-approval.policy` chỉ cấp digest duyệt khi công trình có `contractNumber` và đang active. Quy ước hiển thị FE (BA 2026-11-19): Đang thi công (`IN_PROGRESS`) / Hoàn thành (`COMPLETED`) / Đã hủy (`CANCELLED`); bản ghi `PLANNED` cũ vẫn đọc được nhưng không cho chọn mới. BA 2026-11-25: UI ẩn `isInternal`/`isActive` (bỏ cột NỘI BỘ + ĐANG SỬ DỤNG, bỏ filter "Trạng thái sử dụng", bỏ 2 switch form Thêm/Sửa, bỏ nút "Ngừng dùng") — DB/API giữ nguyên để tương thích dữ liệu cũ.
 
 **Frontend**
 

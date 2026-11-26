@@ -28,15 +28,24 @@ Client dùng chung: `catalogApi.ts`. Hook đọc: `useCatalogData.ts`.
 
 BE chỉ lưu trường có thật trong DB. FE **không** hiển thị trường "ảo".
 
-- `materials`: `code`, `name`, `category` (nhóm vật tư), `unit` (đơn vị tính),
+- `materials`: `code`, `name`, `category` (loại vật tư), `unit` (đơn vị tính),
   `spctCode`, `description`, `isActive`.
   Quy ước trạng thái hiển thị (BA 2026-11-19, FE suy ra, không đổi API/BE):
   `isActive=false` -> "Ngưng sử dụng"; nhóm "VẬT TƯ THU HỒI" -> "Vật tư thu hồi";
   còn lại -> "Đang sử dụng". Bộ lọc Trạng thái vật tư gồm đúng 3 mục này.
+  Thứ tự hiển thị chuẩn theo file BA `DANH MỤC VẬT TƯ.xlsx` (2026-11-26):
+  LOẠI VẬT TƯ - MÃ VT - TÊN VT - ĐƠN VỊ TÍNH - GHI CHÚ, rồi TRẠNG THÁI và
+  THAO TÁC. Cột MÃ SPCT không nằm trong file chuẩn nên chỉ nhập/xem ở form
+  Thêm/Sửa và trang chi tiết, không hiện ở bảng danh sách.
 - `suppliers`: `code`, `name`, `taxCode`, `address`, `contactName`, `phone`, `email`,
   `description`, `isActive`. Mã là `Account.partnerId` nên BE **cấm sửa mã**.
+  UI hiển thị là **Nhà cung cấp** (đổi tên từ "Danh mục đối tác" theo BA 2026-11-26,
+  chỉ đổi nhãn — không đổi route `/material-catalog/suppliers`, quyền hay API).
 - `project_sites`: `code`, `name`, `address`, `description`, `contractNumber`,
-  `isInternal`, `status`, `isActive`.
+  `status`, `isActive`, `isInternal` (2 trường sau vẫn tồn tại ở DB/API để tương
+  thích dữ liệu cũ nhưng UI đã ẩn theo BA 2026-11-25: bỏ cột NỘI BỘ + ĐANG SỬ DỤNG,
+  bỏ filter "Trạng thái sử dụng", bỏ 2 switch trong form Thêm/Sửa và 2 dòng trong
+  chi tiết, bỏ nút "Ngừng dùng" ở bảng).
   Quy ước trạng thái hiển thị (BA 2026-11-19): `IN_PROGRESS` Đang thi công /
   `COMPLETED` Hoàn thành / `CANCELLED` Đã hủy. BE lưu `status` là string tự do
   nên bản ghi `PLANNED` cũ vẫn đọc được (hiển thị "Chưa triển khai"), chỉ không
@@ -49,13 +58,13 @@ Ngừng sử dụng = `DELETE` → `isActive = false`, không xóa cứng, khôn
 
 ## Màn hình
 
-- `/material-catalog`: danh sách, tìm mã/tên, lọc trạng thái và nhóm vật tư, phân trang.
-- `/material-catalog/new`: tạo vật tư. Bắt buộc: mã, tên, nhóm vật tư, đơn vị tính.
+- `/material-catalog`: danh sách theo thứ tự LOẠI VẬT TƯ - MÃ VT - TÊN VT - ĐƠN VỊ TÍNH - GHI CHÚ - TRẠNG THÁI - THAO TÁC, tìm mã/tên, lọc trạng thái và loại vật tư, phân trang.
+- `/material-catalog/new`: tạo vật tư. Bắt buộc: loại, mã, tên vật tư, đơn vị tính.
 - `/material-catalog/materials/:code`: thông tin vật tư. Tồn kho và lịch sử biến động
   thuộc màn Báo cáo tồn / Thẻ kho (cùng nguồn dữ liệu với nghiệp vụ nhập/xuất).
 - `/material-catalog/materials/:code/edit`: sửa vật tư. Mã bị khóa để bảo toàn tham chiếu.
-- `/material-catalog/suppliers`: tìm kiếm, xem, thêm, sửa, ngừng dùng nhà cung cấp.
-- `/material-catalog/projects`: danh mục công trình + danh sách phiếu xuất gắn với công trình.
+- `/material-catalog/suppliers`: Nhà cung cấp — tìm kiếm, xem, thêm, sửa, ngừng dùng.
+- `/material-catalog/projects`: danh mục công trình + danh sách phiếu xuất gắn với công trình. UI đã ẩn NỘI BỘ / ĐANG SỬ DỤNG (BA 2026-11-25).
 
 ## Quy tắc nghiệp vụ liên quan
 

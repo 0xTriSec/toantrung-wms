@@ -6,10 +6,8 @@ import {
   Drawer,
   Form,
   Input,
-  Modal,
   Select,
   Space,
-  Switch,
   Table,
   Tag,
   message,
@@ -19,7 +17,6 @@ import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import { usePermission } from '../auth/AuthContext';
 import {
   createProjectSite,
-  deactivateProjectSite,
   describeCatalogError,
   fetchProjectSites,
   updateProjectSite,
@@ -38,7 +35,8 @@ import {
  * trên UI không tồn tại trong DB và không dùng được để gắn phiếu xuất.
  *
  * Mô hình dữ liệu BE (`project_sites`): code, name, address, description,
- * contractNumber, isInternal, status, isActive.
+ * contractNumber, status (isInternal/isActive vẫn tồn tại ở DB/API để tương
+ * thích dữ liệu cũ nhưng UI đã ẩn theo yêu cầu BA 2026-11-25).
  */
 
 const STATUS_OPTIONS = [
@@ -80,9 +78,7 @@ interface ProjectValues {
   contractNumber?: string | null;
   address?: string | null;
   description?: string | null;
-  isInternal?: boolean;
   status?: string | null;
-  isActive: boolean;
 }
 
 export default function ProjectManagement() {
@@ -94,7 +90,6 @@ export default function ProjectManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [active, setActive] = useState<boolean>();
   const [statusFilter, setStatusFilter] = useState<string>();
   const [editing, setEditing] = useState<ProjectSiteApi | null | undefined>();
   const [detail, setDetail] = useState<ProjectSiteApi>();
@@ -127,14 +122,13 @@ export default function ProjectManagement() {
     () =>
       rows.filter(
         (item) =>
-          (active === undefined || item.isActive === active) &&
           (statusFilter === undefined ||
             (item.status === 'PLANNED' ? 'IN_PROGRESS' : item.status) === statusFilter) &&
           `${item.code} ${item.name} ${item.contractNumber ?? ''}`
             .toLocaleLowerCase('vi')
             .includes(search.trim().toLocaleLowerCase('vi')),
       ),
-    [rows, active, statusFilter, search],
+    [rows, statusFilter, search],
   );
 
   const projectVouchers = useMemo(
@@ -149,8 +143,6 @@ export default function ProjectManagement() {
     form.resetFields();
     if (!item) {
       form.setFieldsValue({
-        isActive: true,
-        isInternal: false,
         status: 'IN_PROGRESS',
       });
     } else {
@@ -173,9 +165,7 @@ export default function ProjectManagement() {
         contractNumber: values.contractNumber?.trim() || null,
         address: values.address?.trim() || null,
         description: values.description?.trim() || null,
-        isInternal: values.isInternal ?? false,
         status: values.status ?? null,
-        isActive: values.isActive,
       };
       if (editing) {
         await updateProjectSite(editing.id, payload);
@@ -192,20 +182,6 @@ export default function ProjectManagement() {
     } finally {
       setSaving(false);
     }
-  }
-
-  function deactivate(item: ProjectSiteApi) {
-    Modal.confirm({
-      title: 'Ngừng sử dụng công trình?',
-      content: `Công trình ${item.code} sẽ bị ẩn khỏi danh sách chọn khi tạo phiếu xuất. Dữ liệu đã liên kết vẫn được giữ nguyên.`,
-      okText: 'Ngừng sử dụng',
-      cancelText: 'Hủy',
-      onOk: async () => {
-        await deactivateProjectSite(item.id);
-        msg.success('Đã ngừng sử dụng công trình');
-        await reload();
-      },
-    });
   }
 
   const columns: TableColumnsType<ProjectSiteApi> = [
@@ -237,24 +213,8 @@ export default function ProjectManagement() {
       ),
     },
     {
-      title: 'NỘI BỘ',
-      dataIndex: 'isInternal',
-      width: 100,
-      render: (value: boolean) => (value ? 'Có' : 'Không'),
-    },
-    {
-      title: 'ĐANG SỬ DỤNG',
-      dataIndex: 'isActive',
-      width: 140,
-      render: (value: boolean) => (
-        <Tag bordered={false} color={value ? 'success' : 'default'}>
-          {value ? 'Đang sử dụng' : 'Ngừng sử dụng'}
-        </Tag>
-      ),
-    },
-    {
       title: 'THAO TÁC',
-      width: 170,
+      width: 120,
       fixed: 'right',
       render: (_, item) => (
         <Space size={0}>
@@ -264,11 +224,6 @@ export default function ProjectManagement() {
           {canManage && (
             <Button type="link" size="small" onClick={() => edit(item)}>
               Sửa
-            </Button>
-          )}
-          {canManage && item.isActive && (
-            <Button type="link" size="small" danger onClick={() => deactivate(item)}>
-              Ngừng dùng
             </Button>
           )}
         </Space>
@@ -327,16 +282,6 @@ export default function ProjectManagement() {
             onChange={setStatusFilter}
             options={STATUS_OPTIONS}
             style={{ minWidth: 170 }}
-          />
-          <Select
-            allowClear
-            placeholder="Trạng thái sử dụng"
-            value={active}
-            onChange={setActive}
-            options={[
-              { value: true, label: 'Đang sử dụng' },
-              { value: false, label: 'Ngừng sử dụng' },
-            ]}
           />
           <Button icon={<ReloadOutlined />} onClick={reload}>
             Làm mới
@@ -398,17 +343,11 @@ export default function ProjectManagement() {
           <Form.Item label="Trạng thái" name="status">
             <Select allowClear options={STATUS_OPTIONS} />
           </Form.Item>
-          <Form.Item label="Công trình nội bộ" name="isInternal" valuePropName="checked">
-            <Switch />
-          </Form.Item>
           <Form.Item label="Địa chỉ" name="address" rules={[{ max: 500, message: 'Tối đa 500 ký tự' }]}>
             <Input.TextArea maxLength={500} rows={2} />
           </Form.Item>
           <Form.Item label="Mô tả" name="description" rules={[{ max: 1000, message: 'Tối đa 1000 ký tự' }]}>
             <Input.TextArea maxLength={1000} rows={3} />
-          </Form.Item>
-          <Form.Item label="Đang sử dụng" name="isActive" valuePropName="checked">
-            <Switch />
           </Form.Item>
         </Form>
       </Drawer>
@@ -439,16 +378,6 @@ export default function ProjectManagement() {
                   children: STATUS_LABEL[detail.status ?? ''] ?? detail.status ?? '—',
                 },
                 { key: 'address', label: 'Địa chỉ', children: detail.address || '—' },
-                {
-                  key: 'isInternal',
-                  label: 'Nội bộ',
-                  children: detail.isInternal ? 'Có' : 'Không',
-                },
-                {
-                  key: 'isActive',
-                  label: 'Đang sử dụng',
-                  children: detail.isActive ? 'Có' : 'Không',
-                },
                 { key: 'description', label: 'Mô tả', children: detail.description || '—' },
               ]}
             />
