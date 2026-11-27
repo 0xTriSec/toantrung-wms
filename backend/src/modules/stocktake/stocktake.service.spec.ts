@@ -63,6 +63,7 @@ function fixture() {
           Object.assign(record.details[0], data),
         ),
     },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
     inventory: {
       update: jest.fn(),
       upsert: jest.fn(),
@@ -330,6 +331,18 @@ describe('StocktakeService', () => {
       },
     );
     expect(f.tx.stockTakeNote.update).not.toHaveBeenCalled();
+  });
+  it('rejects a count when the audit insert fails in its transaction', async () => {
+    const f = fixture();
+    const error = new Error('Test audit insert failure');
+    f.tx.auditLog.create.mockRejectedValueOnce(error);
+
+    await expect(
+      f.service.recordCounts(actor, f.record.id, {
+        lines: [{ detailId, actualQuantity: '10.100' }],
+      }),
+    ).rejects.toBe(error);
+    expect(f.tx.auditLog.create).toHaveBeenCalledTimes(1);
   });
   it('does not write Inventory or movements on create, count, list or get', async () => {
     const f = fixture();

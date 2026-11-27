@@ -119,6 +119,90 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
       orderBy: { materialCode: 'asc' },
       select: { closingStock: true, totalImported: true, totalExported: true },
     });
+  it('snapshots exact warehouse and lot balances for the same material', async () => {
+    const { id: warehouseId } = fixture.warehouse;
+    const materialCode = fixture.materials[0].code;
+    const otherWarehouse = await db.warehouse.create({
+      data: {
+        warehouseCode: fixture.key + '_OTHER',
+        warehouseName: 'Fictional alternate warehouse',
+        warehouseType: 'NORMAL',
+      },
+    });
+    const supplier = await db.supplier.create({
+      data: { code: fixture.key, name: 'Fictional lot supplier' },
+    });
+    const [firstLot, secondLot] = await Promise.all(
+      ['A', 'B'].map((suffix) =>
+        db.batch.create({
+          data: {
+            batchCode: fixture.key + '_' + suffix,
+            materialCode,
+            supplierId: supplier.id,
+          },
+        }),
+      ),
+    );
+    await db.inventory.createMany({
+      data: [
+        { warehouseId, batchId: firstLot.id, closingStock: '999999999999999.998' },
+        { warehouseId, batchId: secondLot.id, closingStock: '13.012' },
+        {
+          warehouseId: otherWarehouse.id,
+          batchId: firstLot.id,
+          closingStock: '21.321',
+        },
+        {
+          warehouseId: otherWarehouse.id,
+          batchId: secondLot.id,
+          closingStock: '34.543',
+        },
+        {
+          warehouseId: otherWarehouse.id,
+          batchId: null,
+          closingStock: '51.234',
+        },
+      ].map((balance) => ({
+        ...balance,
+        materialCode,
+        batchKey: balance.batchId ?? '',
+        openingStock: balance.closingStock,
+      })),
+    });
+
+    const doc = await create({
+      warehouseId: fixture.warehouse.warehouseCode,
+      lines: [
+        { materialCode, batchId: firstLot.batchCode },
+        { materialCode, batchId: secondLot.id },
+        { materialCode },
+      ],
+    });
+    const expected = [
+      { batchId: firstLot.id, systemQuantity: '999999999999999.998' },
+      { batchId: secondLot.id, systemQuantity: '13.012' },
+      { batchId: null, systemQuantity: '10.100' },
+    ];
+    expect(doc.warehouseId).toBe(warehouseId);
+    expect(doc.lines).toHaveLength(expected.length);
+    expect(doc.lines).toEqual(
+      expect.arrayContaining(
+        expected.map((line) => expect.objectContaining(line)),
+      ),
+    );
+    const saved = await db.stockTakeDetail.findMany({
+      where: { stockTakeId: doc.id, materialCode },
+      select: { batchId: true, systemQuantity: true },
+    });
+    expect(saved).toHaveLength(expected.length);
+    expect(
+      saved.map(({ batchId, systemQuantity }) => ({
+        batchId,
+        systemQuantity: systemQuantity.toFixed(3),
+      })),
+    ).toEqual(expect.arrayContaining(expected));
+  });
+
   it('persists uncounted state, exact positive/negative/zero discrepancies and actor/time without adjusting stock', async () => {
     const before = await balances();
     const movements = await db.inventoryTransaction.count();
@@ -385,6 +469,42 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
     ).toBe(true);
     expect(await balances()).toEqual(before);
     expect(await db.inventoryTransaction.count()).toBe(movementCount);
+  });
+
+  it('returns an error and preserves the count when PostgreSQL rejects its audit insert', async () => {
+    const doc = await create();
+    expect(doc.id).toMatch(/^[0-9a-f-]{36}$/);
+    const detailId = doc.lines[0].id;
+    const name = 'stocktake_audit_rollback_' + randomUUID().replace(/-/g, '');
+    const before = await db.stockTakeDetail.findUniqueOrThrow({
+      where: { id: detailId },
+    });
+    await db.$executeRawUnsafe(
+      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN
+         IF NEW.entity_id = '${doc.id}' AND NEW.action = 'STOCKTAKE_COUNT' THEN
+           RAISE EXCEPTION 'STOCKTAKE_AUDIT_TEST_FAILURE';
+         END IF;
+         RETURN NEW;
+       END $$;`,
+    );
+    try {
+      await db.$executeRawUnsafe(
+        `CREATE TRIGGER ${name} BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION ${name}();`,
+      );
+      const response = await counts(doc.id, [
+        { detailId, actualQuantity: '10.100' },
+      ]);
+      expect(
+        await db.stockTakeDetail.findUniqueOrThrow({ where: { id: detailId } }),
+      ).toEqual(before);
+      expect(response.status).toBe(500);
+    } finally {
+      await db.$executeRawUnsafe(
+        `DROP TRIGGER IF EXISTS ${name} ON audit_logs;`,
+      );
+      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}();`);
+    }
   });
 
   it('rolls back every count and audit value when PostgreSQL fails after the first detail write', async () => {

@@ -386,10 +386,8 @@ export class StocktakeService {
     );
   }
 
-  /** Ghi AuditLog kiểm kê, chịu lỗi thiếu bảng trong unit-test cũ (optional). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private async writeAudit(
-    tx: any,
+    tx: Prisma.TransactionClient,
     actor: AuthUser,
     action: string,
     id: string,
@@ -398,28 +396,23 @@ export class StocktakeService {
     reason: string | null,
     extra?: Record<string, unknown>,
   ): Promise<void> {
-    try {
-      const create = tx.auditLog?.create?.bind(tx.auditLog);
-      if (!create) return;
-      await create({
-        data: {
-          actorId: actor.id,
-          action,
-          entity: 'stocktake',
-          entityId: id,
-          detail: JSON.parse(
-            JSON.stringify({
-              before: before ? this.response(before) : null,
-              after: this.response(after),
-              ...(reason ? { cancelReason: reason } : {}),
-              ...(extra ?? {}),
-            }),
-          ) as never,
-        },
-      });
-    } catch {
-      return;
-    }
+    const detail = JSON.parse(
+      JSON.stringify({
+        before: before ? this.response(before) : null,
+        after: this.response(after),
+        ...(reason ? { cancelReason: reason } : {}),
+        ...(extra ?? {}),
+      }),
+    ) as Prisma.InputJsonObject;
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action,
+        entity: 'stocktake',
+        entityId: id,
+        detail,
+      },
+    });
   }
 
   private response(document: Document) {
