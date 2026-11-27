@@ -30,6 +30,11 @@ export class AiReportController {
       materialCode: q.materialCode,
       page: q.page,
       pageSize: q.pageSize,
+      lotCode: q.lotCode,
+      projectCode: q.projectCode,
+      materialGroup: q.materialGroup,
+      stockType: q.stockType,
+      groupOriginal: q.groupOriginal,
     });
   }
 

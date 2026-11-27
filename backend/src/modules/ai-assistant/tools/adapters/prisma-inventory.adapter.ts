@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { InventoryQueryService } from '../../../inventory-journal/inventory-query.service';
+import { InventoryQueryDto } from '../../../inventory-journal/inventory-query.dto';
+import { parseInventoryReadPolicy, PrismaInventoryQuerySource } from '../../../inventory-journal/prisma-inventory-query.source';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../common/prisma.service';
 import type {
@@ -24,8 +27,7 @@ import type {
 } from '../data-ports';
 import {
   DEFAULT_MONTHS_OBSERVED,
-  computeThresholdRow,
-  isRecoveredWarehouse,
+  computeThresholdRowExact as computeThresholdRow,
   monthsObservedForPeriod,
   type StockSourceMode,
 } from '../threshold-rules';
@@ -336,54 +338,16 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     };
   }
 
+  private querySource() {
+    return new PrismaInventoryQuerySource(this.prisma,
+      parseInventoryReadPolicy(process.env.INVENTORY_QUERY_POLICY));
+  }
+
   async getPeriodSummary(params: PeriodSummaryParams): Promise<PeriodSummaryResult> {
-    const to = params.to ?? todayVn();
-    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
-    const rows = await this.baseTransactions({
-      materialCode: params.materialCode,
-      warehouseId,
-      from: params.from,
-      to,
-    }, 20000);
-    const groups = new Map<string, {
-      materialCode: string; materialName: string; warehouseCode: string;
-      opening: Prisma.Decimal; inbound: Prisma.Decimal; outbound: Prisma.Decimal;
-    }>();
-    for (const r of rows) {
-      const key = JSON.stringify([r.warehouse?.warehouseCode ?? '', r.materialCode]);
-      let g = groups.get(key);
-      if (!g) {
-        g = {
-          materialCode: r.materialCode,
-          materialName: r.material?.name ?? r.materialCode,
-          warehouseCode: r.warehouse?.warehouseCode ?? '',
-          opening: new Prisma.Decimal(0),
-          inbound: new Prisma.Decimal(0),
-          outbound: new Prisma.Decimal(0),
-        };
-        groups.set(key, g);
-      }
-      const qty = new Prisma.Decimal(r.quantity);
-      const docDate = toVnDate(new Date(r.transactionDate));
-      if (params.from && docDate < params.from) {
-        g.opening = g.opening.plus(this.isOut(r.transactionType) ? qty.negated() : qty);
-      } else if (this.isOut(r.transactionType)) g.outbound = g.outbound.plus(qty);
-      else g.inbound = g.inbound.plus(qty);
-    }
-    return {
-      from: params.from ?? null,
-      to,
-      asOf: to,
-      groups: [...groups.values()].slice(0, 100).map((g: { materialCode: string; materialName: string; warehouseCode: string; opening: Prisma.Decimal; inbound: Prisma.Decimal; outbound: Prisma.Decimal }) => ({
-        materialCode: g.materialCode,
-        materialName: g.materialName,
-        warehouseCode: g.warehouseCode,
-        opening: g.opening.toFixed(3),
-        inbound: g.inbound.toFixed(3),
-        outbound: g.outbound.toFixed(3),
-        closing: g.opening.plus(g.inbound).minus(g.outbound).toFixed(3),
-      })),
-    };
+    const report = await new InventoryQueryService(this.querySource()).reportRows(
+      Object.assign(new InventoryQueryDto(), params),
+    );
+    return { from: report.from, to: report.to, asOf: report.asOf, groups: report.items };
   }
 
   async getLowStockAlerts(params: LowStockAlertParams): Promise<LowStockAlertResult> {
@@ -398,20 +362,31 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     if (summary.from && summary.to) {
       monthsObserved = monthsObservedForPeriod(summary.from, summary.to);
     }
-    const codes = [...new Set(summary.groups.map((g) => g.materialCode))];
+    const Quantity = Prisma.Decimal.clone({ precision: 65 });
+    const aggregates = new Map<string, PeriodSummaryResult['groups'][number]>();
+    for (const row of summary.groups) {
+      const key = JSON.stringify([row.warehouseCode, row.materialCode]);
+      const previous = aggregates.get(key);
+      if (!previous) aggregates.set(key, { ...row });
+      else for (const field of ['opening', 'inbound', 'outbound', 'closing'] as const) {
+        previous[field] = new Quantity(previous[field]).plus(row[field]).toFixed();
+      }
+    }
+    const groups = [...aggregates.values()];
+    const codes = [...new Set(groups.map((g) => g.materialCode))];
     const actualStockSource = params.actualStockSource ?? defaultActualStockSource();
     const [thresholds, materials, warehouses, approvedCounts] = await Promise.all([
       codes.length
-        ? (this.prisma as any).materialThreshold.findMany({ where: { materialCode: { in: codes } } }).catch(() => [])
+        ? (this.prisma as any).materialThreshold.findMany({ where: { materialCode: { in: codes } } })
         : [],
       codes.length
-        ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true, category: true } }).catch(() => [])
+        ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true, category: true } })
         : [],
-      (this.prisma as any).warehouse.findMany({ select: { id: true, warehouseCode: true, warehouseType: true } }).catch(() => []),
+      (this.prisma as any).warehouse.findMany({ select: { id: true, warehouseCode: true, warehouseType: true } }),
       actualStockSource === 'APPROVED_COUNT' && codes.length
         ? (this.prisma as any).stockTakeDetail
             .findMany({
-              where: { materialCode: { in: codes } },
+              where: { materialCode: { in: codes }, stockTake: { status: 'APPROVED', stockTakeDate: { lte: new Date(`${to}T23:59:59.999+07:00`) } } },
               select: {
                 materialCode: true,
                 actualQuantity: true,
@@ -420,7 +395,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
               },
               orderBy: { countedAt: 'desc' },
             })
-            .catch(() => [])
+
         : [],
     ]);
     const thMap = new Map((thresholds as any[]).map((t: any) => [t.materialCode ?? t.material_code, t]));
@@ -433,7 +408,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     );
     const countMap = new Map<
       string,
-      { qty: number; date: string | null; countedAt: number }
+      { qty: string; date: string | null; countedAt: number }
     >();
     for (const c of approvedCounts as any[]) {
       if (String(c.stockTake?.status ?? '').toUpperCase() !== 'APPROVED') continue;
@@ -452,29 +427,30 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         continue;
       }
       countMap.set(key, {
-        qty: new Prisma.Decimal(c.actualQuantity ?? 0).toNumber(),
+        qty: new Quantity(c.actualQuantity ?? 0).toFixed(),
         date: stockTakeDate,
         countedAt: Number.isFinite(countedAtMs) ? countedAtMs : -Infinity,
       });
     }
-    const items = summary.groups.slice(0, 100).map((g) => {
+    const items = groups.map((g) => {
       const outboundRaw = g.outbound;
       const outbound =
         outboundRaw === null || outboundRaw === undefined
           ? null
-          : Number.parseFloat(String(outboundRaw));
+          : new Quantity(outboundRaw);
       // Ton so khong doc duoc (NaN) phai duoc bao "thieu so lieu", khong duoc
       // quy ve 0 (se tao canh bao "HET HANG" gia).
-      const closingRaw = Number.parseFloat(String(g.closing));
-      const hasClosing = Number.isFinite(closingRaw);
-      const closing = hasClosing ? closingRaw : 0;
+      const closingRaw = new Quantity(g.closing);
+      const hasClosing = closingRaw.isFinite();
+      const closing = hasClosing ? closingRaw : new Quantity(0);
       const count = countMap.get(`${g.warehouseCode}|${g.materialCode}`);
       const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined;
       const actualStock = useCount ? count!.qty : closing;
       const th = thMap.get(g.materialCode) as any;
       const manualRaw = th?.manualThreshold ?? th?.manual_threshold;
-      const manual = manualRaw === null || manualRaw === undefined ? null : Number(manualRaw);
+      const manual = manualRaw === null || manualRaw === undefined ? null : new Quantity(manualRaw);
       const computed = computeThresholdRow({
+        stockType: g.stockType,
         warehouseCode: g.warehouseCode,
         warehouseType: typeMap.get(g.warehouseCode) ?? null,
         materialGroup: groupMap.get(g.materialCode) ?? null,
@@ -488,6 +464,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       return {
         materialCode: g.materialCode,
         materialName: g.materialName,
+        stockType: g.stockType,
         warehouseCode: g.warehouseCode,
         unit: unitMap.get(g.materialCode) ?? '',
         closing: useCount ? String(actualStock) : g.closing,
@@ -503,62 +480,50 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         actualCountDate: useCount ? count!.date : null,
       };
     });
-    return { from: summary.from, to, asOf: to, monthsObserved: String(Number(monthsObserved.toFixed(2))), items };
+    return { from: summary.from, to, asOf: summary.asOf, monthsObserved: String(Number(monthsObserved.toFixed(2))), items };
   }
 
   async listReusableRecovered(params: ReusableRecoveredParams): Promise<ReusableRecoveredResult> {
-    const limit = Math.min(100, Math.max(1, params.limit ?? 50));
-    const where: any = { closingStock: { gt: 0 } };
-    if (params.materialCode) where.materialCode = params.materialCode;
-    if (params.warehouseCode) {
-      const w = await (this.prisma as any).warehouse.findFirst({
-        where: { OR: [{ id: params.warehouseCode }, { warehouseCode: params.warehouseCode }] },
-        select: { id: true },
-      }).catch(() => null);
-      if (w) where.warehouseId = w.id;
+    const snapshot = await this.querySource().read({
+      stockType: 'RECOVERED', materialCode: params.materialCode,
+      warehouseCode: params.warehouseCode,
+    }, todayVn());
+    const Quantity = Prisma.Decimal.clone({ precision: 65 });
+    const lots = new Map<string, {
+      row: typeof snapshot.movements[number]; balance: InstanceType<typeof Quantity>;
+      eligible: boolean; projectCode: string | null; hasIncoming: boolean;
+    }>();
+    const reusable = new Set(['TOT', 'TAI_SU_DUNG', 'GOOD']);
+    for (const row of snapshot.movements) {
+      const key = JSON.stringify([row.warehouseCode, row.materialCode, row.lotId ?? row.lotCode]);
+      let lot = lots.get(key);
+      if (!lot) {
+        lot = { row, balance: new Quantity(0), eligible: true, projectCode: row.projectCode, hasIncoming: false };
+        lots.set(key, lot);
+      }
+      const quantity = new Quantity(row.quantity);
+      lot.balance = lot.balance.plus(row.direction === 'IN' ? quantity : quantity.negated());
+      if (row.direction === 'IN') {
+        const origin = row.recoveryProjectCode === undefined ? row.projectCode : row.recoveryProjectCode;
+        // No QC inference from another return, material code or different lot.
+        // Mixed origins/conditions and unidentifiable lots require source-owner review.
+        if (!row.lotId || row.sourceType !== 'RETURN' ||
+            !reusable.has(row.recoveryCondition ?? '') || origin === null ||
+            (lot.hasIncoming && origin !== lot.projectCode)) lot.eligible = false;
+        lot.row = row; lot.projectCode = origin; lot.hasIncoming = true;
+      }
     }
-    const rows = await (this.prisma as any).inventory.findMany({
-      where,
-      take: limit * 2,
-      include: {
-        material: { select: { code: true, name: true } },
-        warehouse: { select: { warehouseCode: true, warehouseType: true } },
-      },
-      orderBy: { closingStock: 'desc' },
-    }).catch(() => []);
-    const filtered = (rows as any[]).filter((r: any) =>
-      isRecoveredWarehouse(r.warehouse?.warehouseType),
-    );
-    // K11: chi tra ve kho thu hoi that (warehouse_type RETURNS -> RECOVERED).
-    // Khong fallback ve kho thuong khi khong co dong thu hoi.
-    const useRows = filtered.slice(0, limit);
-    const details = useRows.length
-      ? await (this.prisma as any).materialReturnDetail.findMany({
-        where: { materialCode: { in: [...new Set(useRows.map((r: any) => r.materialCode))] } },
-        select: { materialCode: true, materialCondition: true, note: true },
-        take: limit * 3,
-      }).catch(() => [])
-      : [];
-    const condMap = new Map<string, any>();
-    for (const d of details as any[]) {
-      const c = String(d.materialCondition ?? d.material_condition ?? '');
-      if (c === 'TOT' || c === 'TAI_SU_DUNG' || c === 'GOOD') condMap.set(d.materialCode ?? d.material_code, d);
-    }
-    return {
-      total: useRows.length,
-      asOf: todayVn(),
-      items: useRows.map((r: any) => {
-        const d = condMap.get(r.materialCode);
-        return {
-          materialCode: r.materialCode,
-          materialName: r.material?.name ?? r.materialCode,
-          warehouseCode: r.warehouse?.warehouseCode ?? '',
-          quantity: new Prisma.Decimal(r.closingStock ?? 0).toFixed(3),
-          condition: d ? String(d.materialCondition ?? d.material_condition) : 'CHUA_QC',
-          note: d ? String(d.note ?? '') : '',
-        };
-      }),
-    };
+    const items = [...lots.values()]
+      .filter((lot) => lot.eligible && lot.balance.isPositive() && !lot.balance.isZero())
+      .sort((a, b) => b.balance.comparedTo(a.balance) || a.row.id.localeCompare(b.row.id))
+      .map(({ row, balance, projectCode }) => ({
+        materialCode: row.materialCode, materialName: row.materialName,
+        warehouseCode: row.warehouseCode, quantity: balance.toFixed(),
+        lotId: row.lotId, lotCode: row.lotCode, projectCode,
+        condition: row.recoveryCondition!, note: row.description ?? '',
+      }));
+    return { total: items.length, asOf: snapshot.asOf,
+      items: params.limit === undefined ? items : items.slice(0, Math.min(100, Math.max(1, params.limit))) };
   }
 
   async searchAudit(params: AuditSearchParams): Promise<AuditSearchResult> {

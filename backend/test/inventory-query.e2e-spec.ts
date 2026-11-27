@@ -1,3 +1,4 @@
+import { AiReportService } from '../src/modules/ai-report/ai-report.service';
 import { spawnSync } from 'child_process';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
@@ -23,6 +24,7 @@ const policy: InventoryReadPolicy = {
   directions: { OPENING: 'IN', RECEIPT: 'IN', ISSUE: 'OUT', REVERSE_IN: 'OUT' },
   stockTypes: { NORMAL: 'MATERIAL', TOOLS: 'TOOL', RETURNS: 'RECOVERED' },
   timestampStorage: 'UTC',
+  originalCodes: { VT001: 'VTROOT', VT002: 'VTROOT' },
   postedLedgerOnly: true,
   openingEntriesInLedger: true,
 };
@@ -96,15 +98,16 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
           action: 'view',
         },
         { id: 'stock', code: 'stock:view', resource: 'stock', action: 'view' },
+        { id: 'outbound-view', code: 'outbound:view', resource: 'outbound', action: 'view' },
       ],
     });
     for (const [role, permissions] of [
-      ['WAREHOUSE_ACCOUNTANT', ['journal', 'stock']],
+      ['WAREHOUSE_ACCOUNTANT', ['journal', 'stock', 'outbound-view']],
       ['GENERAL_ACCOUNTANT', ['journal', 'stock']],
       ['DIRECTOR', ['journal', 'stock']],
       ['SALES', []],
       ['SUPPLIER', []],
-    ] as [string, string[]][] ) {
+    ] as [string, string[]][]) {
       await prisma.role.create({
         data: {
           id: role,
@@ -240,6 +243,147 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       .get(`/api/v1/${path}`)
       .auth(tokens[role], { type: 'bearer' })
       .query(query);
+
+  it('reconciles Mela summary with the stock report for the same period and every filter', async () => {
+    for (const filters of [
+      { ...period },
+      { from: period.from, to: period.to, stockType: 'TOOL' as const },
+      { ...period, projectCode: 'CT1' },
+      { ...period, materialGroup: 'Test' },
+    ]) {
+      const report = await get('stock-reports', filters).expect(200);
+      const response = await get('ai-report/inventory-summary', filters).expect(200);
+      const summary = response.body;
+      expect(summary.items).toEqual(report.body.items);
+      expect(summary.total).toBe(report.body.total);
+      expect(summary.period).toEqual({
+        from: report.body.from,
+        to: report.body.to,
+      });
+    }
+  });
+
+  it('groups approved original codes across lots, preserving traceable detail rows in both summaries', async () => {
+    const filters = {
+      from: period.from,
+      to: period.to,
+      materialCode: 'VT001',
+      warehouseCode: 'K1',
+      groupOriginal: true,
+    };
+    const report = await get('stock-reports', filters).expect(200);
+    expect(report.body.total).toBe(1);
+    expect(report.body.items[0]).toMatchObject({
+      materialCode: 'VTROOT',
+      closing: '867.125',
+      details: expect.any(Array),
+    });
+    expect(
+      report.body.items[0].details
+        .map((item: { lotId: string }) => item.lotId)
+        .sort(),
+    ).toEqual(['lot1', 'lot2']);
+    expect(
+      (await new AiReportService(prisma).inventorySummary(filters)).items,
+    ).toEqual(report.body.items);
+  });
+
+  it('only exposes posted reusable recovered lots and derives the source project from the return voucher', async () => {
+    await prisma.$executeRaw`INSERT INTO material_returns(id, return_number, project_id, return_warehouse_id, return_date, returned_by_id, status)
+      VALUES ('reuse-good', 'RT-G', 'project', 'recovered', '2026-11-03', 'WAREHOUSE_ACCOUNTANT', 'POSTED'),
+        ('reuse-pending', 'RT-P', 'project', 'recovered', '2026-11-03', 'WAREHOUSE_ACCOUNTANT', 'POSTED'),
+        ('reuse-repair', 'RT-R', 'project', 'recovered', '2026-11-03', 'WAREHOUSE_ACCOUNTANT', 'POSTED')`;
+    try {
+      await prisma.$executeRaw`INSERT INTO material_return_details(id, return_id, material_code, batch_id, reconciliation_quantity, material_condition)
+        VALUES ('reuse-good', 'reuse-good', 'VT001', 'lot1', 10, 'GOOD'),
+          ('reuse-pending', 'reuse-pending', 'VT001', 'lot2', 10, 'CHUA_QC'),
+          ('reuse-repair', 'reuse-repair', 'VT001', 'lot-duplicate', 10, 'CAN_SUA')`;
+      await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, return_id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+        VALUES ('reuse-good-in', 'MATERIAL_RETURN', 'reuse-good', 'reuse-good', 'reuse-good', 'RECEIPT', 'recovered', 'VT001', 'lot1', 10, '2026-11-03', 'WAREHOUSE_ACCOUNTANT'),
+          ('reuse-pending-in', 'MATERIAL_RETURN', 'reuse-pending', 'reuse-pending', 'reuse-pending', 'RECEIPT', 'recovered', 'VT001', 'lot2', 10, '2026-11-03', 'WAREHOUSE_ACCOUNTANT'),
+          ('reuse-repair-in', 'MATERIAL_RETURN', 'reuse-repair', 'reuse-repair', 'reuse-repair', 'RECEIPT', 'recovered', 'VT001', 'lot-duplicate', 10, '2026-11-03', 'WAREHOUSE_ACCOUNTANT'),
+          ('reuse-out', 'LEGACY', 'reuse-out', '1', NULL, 'ISSUE', 'recovered', 'VT001', 'lot1', 2, '2026-11-04', 'WAREHOUSE_ACCOUNTANT')`;
+      const result = await new AiReportService(prisma).reuseSuggestions({});
+      expect(result.total).toBe(1);
+      expect(result.items[0]).toMatchObject({
+        lotId: 'lot1',
+        lotCode: 'LOT1',
+        projectCode: 'CT1',
+        quantity: '8',
+        condition: 'GOOD',
+      });
+      // A second detail for the same source/lot is ambiguous: fail closed, do not borrow GOOD from another row.
+      await prisma.$executeRaw`INSERT INTO material_return_details(id, return_id, material_code, batch_id, reconciliation_quantity, material_condition)
+        VALUES ('reuse-ambiguous', 'reuse-good', 'VT001', 'lot1', 1, 'LOAI_BO')`;
+      expect(
+        (await new AiReportService(prisma).reuseSuggestions({})).total,
+      ).toBe(0);
+    } finally {
+      await prisma.$executeRaw`DELETE FROM inventory_transactions WHERE id LIKE 'reuse-%'`;
+      await prisma.$executeRaw`DELETE FROM material_returns WHERE id LIKE 'reuse-%'`;
+    }
+  });
+
+  it('Mela sees a newly posted ledger line on the next identical request', async () => {
+    const mela = new AiReportService(prisma);
+    const before = await mela.inventorySummary(period);
+    await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
+      VALUES ('mela-fresh', 'LEGACY', 'mela-fresh', '1', 'RECEIPT', 'warehouse', 'VT001', 'lot1', 0.001, '2026-11-03', 'WAREHOUSE_ACCOUNTANT')`;
+    try {
+      const after = await mela.inventorySummary(period);
+      expect(before.items[0].closing).toBe('90.125');
+      expect(after.items[0].closing).toBe('90.126');
+    } finally {
+      await prisma.$executeRaw`DELETE FROM inventory_transactions WHERE id = 'mela-fresh'`;
+    }
+  });
+
+  it('filters category in SQL and exposes catalog metadata without changing the ledger', async () => {
+    const response = await get('stock-reports', {
+      ...period,
+      materialGroup: 'Test',
+    }).expect(200);
+    expect(response.body.items[0]).toMatchObject({
+      materialGroup: 'Test',
+      closing: '90.125',
+    });
+    expect(
+      (
+        await get('stock-reports', {
+          ...period,
+          materialGroup: 'Missing',
+        }).expect(200)
+      ).body.total,
+    ).toBe(0);
+  });
+
+  it('does not let an undated opening in another stock type block the selected stock type', async () => {
+    await prisma.$executeRaw`INSERT INTO inventories(id, warehouse_id, material_code, batch_key, opening_stock, total_imported, total_exported, closing_stock)
+      VALUES ('unrelated-opening', 'tools', 'VT002', '', 10, 0, 0, 10)`;
+    try {
+      const response = await get('stock-reports', {
+        from: period.from,
+        to: period.to,
+        stockType: 'MATERIAL',
+      }).expect(200);
+      expect(
+        response.body.items.every(
+          (item: { stockType: string }) => item.stockType === 'MATERIAL',
+        ),
+      ).toBe(true);
+      expect(
+        (
+          await get('stock-reports', {
+            from: period.from,
+            to: period.to,
+            stockType: 'TOOL',
+          }).expect(503)
+        ).body.code,
+      ).toBe('INVENTORY_OPENING_UNDATED');
+    } finally {
+      await prisma.$executeRaw`DELETE FROM inventories WHERE id = 'unrelated-opening'`;
+    }
+  });
 
   it('reconciles journal, card, report and the shared balance without multiplying voucher detail rows', async () => {
     const journal = await get('inventory-journals').expect(200);
@@ -475,9 +619,31 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
 
   it('rejects oversized snapshots instead of silently truncating history', async () => {
     await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, transaction_type, warehouse_id, material_code, quantity, transaction_date, performed_by_id)
-      SELECT 'scan-limit-' || n, 'LEGACY', 'scan-limit-' || n, '1', 'RECEIPT', 'warehouse', 'VT002', 1, TIMESTAMP '2026-11-03', 'WAREHOUSE_ACCOUNTANT'
+      SELECT 'scan-limit-' || n, 'LEGACY', 'scan-limit-' || n, '1', 'RECEIPT', 'warehouse', 'VT002', 1, CASE WHEN n <= 30000 THEN TIMESTAMP '2026-11-03' ELSE TIMESTAMP '2026-11-04' END, 'WAREHOUSE_ACCOUNTANT'
       FROM generate_series(1, 50001) n`;
     try {
+      const started = performance.now();
+      const large = await get('stock-reports', {
+        to: '2026-11-03',
+        materialCode: 'VT002',
+        warehouseCode: 'K1',
+      }).expect(200);
+      const elapsed = performance.now() - started;
+      expect(large.body.total).toBe(1);
+      expect(large.body.items[0].closing).toBe('30000');
+      console.info(
+        'Inventory Query 30000-row HTTP report (ms):',
+        Math.round(elapsed),
+      );
+      // NFR07 is measured, not hard-coded as a flaky CI timing assertion.
+      // Rows in another known stock type must not exhaust the selected scope.
+      const scoped = await get('stock-reports', {
+        to: period.to,
+        materialCode: 'VT002',
+        stockType: 'TOOL',
+      }).expect(200);
+      expect(scoped.body.total).toBe(1);
+      expect(scoped.body.items[0].closing).toBe('5');
       const { body } = await get('stock-reports', {
         to: period.to,
         materialCode: 'VT002',
@@ -491,7 +657,11 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
 
   it('enforces all five roles with real JWT and database permissions', async () => {
     await request(app.getHttpServer()).get('/api/v1/stock-reports').expect(401);
-    for (const role of ['WAREHOUSE_ACCOUNTANT', 'GENERAL_ACCOUNTANT', 'DIRECTOR'])
+    for (const role of [
+      'WAREHOUSE_ACCOUNTANT',
+      'GENERAL_ACCOUNTANT',
+      'DIRECTOR',
+    ])
       await get('inventory-journals', period, role).expect(200);
     await get('stock-reports', period, 'DIRECTOR').expect(200);
     for (const role of ['SALES', 'SUPPLIER']) {

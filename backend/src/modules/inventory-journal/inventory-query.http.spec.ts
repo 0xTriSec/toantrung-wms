@@ -53,11 +53,26 @@ describe('Inventory Query HTTP contract', () => {
     'pageSize=101',
     'stockType=UNKNOWN',
     'materialCode=',
+    'materialGroup=',
     'unexpected=1',
   ])('rejects invalid query %s', async (query) => {
     await request(app.getHttpServer())
       .get(`/api/v1/inventory-journals?${query}`)
       .expect(400);
+  });
+  it.each(['1', 'TRUE', 'yes'])(
+    'rejects ambiguous groupOriginal=%s',
+    async (value) => {
+      await request(app.getHttpServer())
+        .get('/api/v1/stock-reports?groupOriginal=' + value)
+        .expect(400);
+    },
+  );
+  it('does not transform the string false into true', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/stock-reports?groupOriginal=false')
+      .expect(503);
+    expect(response.body.code).toBe('INVENTORY_SOURCE_UNAVAILABLE');
   });
   it('fails explicitly when Inventory Core is not configured', async () => {
     const response = await request(app.getHttpServer())

@@ -1,4 +1,9 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
 import {
   INVENTORY_QUERY_SOURCE,
@@ -6,7 +11,7 @@ import {
   InventoryQuerySource,
   InventoryScope,
 } from './inventory-query.ports';
-import { InventoryQueryDto, JournalQueryDto } from './inventory-query.dto';
+import { InventoryQueryDto, JournalQueryDto, StockReportQueryDto } from './inventory-query.dto';
 import {
   classifyInboundOperation,
   parseInboundOperationGroup,
@@ -42,6 +47,7 @@ export class InventoryQueryService {
       });
     }
     const scope: InventoryScope = {
+      materialGroup: query.materialGroup,
       materialCode: materialCode ?? query.materialCode,
       lotCode: query.lotCode,
       warehouseCode: query.warehouseCode,
@@ -165,13 +171,15 @@ export class InventoryQueryService {
     };
   }
 
-  async report(query: InventoryQueryDto) {
+  async reportRows(query: StockReportQueryDto) {
     const { movements, ...period } = await this.load(query);
     const groups = new Map<
       string,
       {
         materialCode: string;
         materialName: string;
+        materialGroup: string | null;
+        originalCode?: string;
         unit: string;
         warehouseCode: string;
         lotCode: string | null;
@@ -188,12 +196,16 @@ export class InventoryQueryService {
         m.warehouseCode,
         m.materialCode,
         m.lotId ?? m.lotCode,
+        m.unit,
+        m.materialGroup ?? null,
       ]);
       let g = groups.get(key);
       if (!g) {
         g = {
           materialCode: m.materialCode,
           materialName: m.materialName,
+          materialGroup: m.materialGroup ?? null,
+          originalCode: m.originalCode,
           unit: m.unit,
           warehouseCode: m.warehouseCode,
           lotCode: m.lotCode,
@@ -210,7 +222,7 @@ export class InventoryQueryService {
       else if (m.direction === 'IN') g.inbound = g.inbound.plus(m.quantity);
       else g.outbound = g.outbound.plus(m.quantity);
     }
-    const items = [...groups.entries()]
+    let items = [...groups.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([, g]) => ({
         ...g,
@@ -219,10 +231,63 @@ export class InventoryQueryService {
         outbound: g.outbound.toFixed(),
         closing: g.opening.plus(g.inbound).minus(g.outbound).toFixed(),
       }));
+    if (query.groupOriginal) {
+      const grouped = new Map<
+        string,
+        (typeof items)[number] & { details: typeof items }
+      >();
+      for (const item of items) {
+        if (!item.originalCode)
+          throw new ServiceUnavailableException({
+            statusCode: 503,
+            code: 'INVENTORY_ORIGINAL_CODES_UNAVAILABLE',
+            message:
+              'Configure approved originalCodes in INVENTORY_QUERY_POLICY before grouping original material codes',
+          });
+        const key = JSON.stringify([
+          item.stockType,
+          item.warehouseCode,
+          item.materialGroup,
+          item.unit,
+          item.originalCode,
+        ]);
+        const previous = grouped.get(key);
+        if (!previous)
+          grouped.set(key, {
+            ...item,
+            materialCode: item.originalCode,
+            lotId: null,
+            lotCode: null,
+            details: [item],
+          });
+        else {
+          previous.details.push(item);
+          for (const field of ['opening', 'inbound', 'outbound'] as const)
+            previous[field] = decimal(previous[field])
+              .plus(item[field])
+              .toFixed();
+          previous.closing = decimal(previous.opening)
+            .plus(previous.inbound)
+            .minus(previous.outbound)
+            .toFixed();
+        }
+      }
+      items = [...grouped.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, row]) => row);
+    }
     return {
       ...period,
+      // Count on the full result, independently of the requested page.
+      negativeCount: items.filter((item) => decimal(item.closing).isNegative())
+        .length,
       scope: query.projectCode ? 'PROJECT_MOVEMENTS' : 'STOCK',
-      ...this.page(items, query),
+      items,
     };
+  }
+
+  async report(query: StockReportQueryDto) {
+    const { items, ...metadata } = await this.reportRows(query);
+    return { ...metadata, ...this.page(items, query) };
   }
 }

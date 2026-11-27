@@ -18,6 +18,8 @@ import {
  */
 export interface InventoryReadPolicy {
   directions: Record<string, 'IN' | 'OUT'>;
+  /** Explicit approved mappings only; never strip numeric suffixes heuristically. */
+  originalCodes?: Record<string, string>;
   stockTypes: Record<string, InventoryMovement['stockType']>;
   timestampStorage: 'UTC' | 'Asia/Ho_Chi_Minh';
   postedLedgerOnly: true;
@@ -46,6 +48,24 @@ export function parseInventoryReadPolicy(
   if (
     !value ||
     !validMap(value.directions, ['IN', 'OUT']) ||
+    (value.originalCodes !== undefined &&
+      (value.originalCodes === null ||
+        typeof value.originalCodes !== 'object' ||
+        Array.isArray(value.originalCodes) ||
+        Object.keys(value.originalCodes).length === 0 ||
+        Object.entries(value.originalCodes).some(
+          ([code, original]) =>
+            code.length === 0 ||
+            code.length > 50 ||
+            typeof original !== 'string' ||
+            original.length === 0 ||
+            original.length > 50 ||
+            (Object.prototype.hasOwnProperty.call(
+              value.originalCodes,
+              original,
+            ) &&
+              value.originalCodes![original] !== original),
+        ))) ||
     !validMap(value.stockTypes, ['MATERIAL', 'TOOL', 'RECOVERED']) ||
     !['UTC', 'Asia/Ho_Chi_Minh'].includes(value.timestampStorage) ||
     value.postedLedgerOnly !== true ||
@@ -85,6 +105,25 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
     // BA 2026-11-30: mã vật tư / công trình phải lọc KHÔNG phân biệt hoa
     // thường (`a100` = `A100`). Dùng UPPER() ở cả SQL và defensive filter
     // trong service để không lệch giữa 2 lớp.
+    const openingConditions: Prisma.Sql[] = [];
+    if (scope.materialGroup !== undefined) {
+      conditions.push(Prisma.sql`m.category = ${scope.materialGroup}`);
+      openingConditions.push(Prisma.sql`m.category = ${scope.materialGroup}`);
+    }
+    if (scope.stockType !== undefined) {
+      const known = Object.keys(policy.stockTypes);
+      const selected = known.filter(
+        (type) => policy.stockTypes[type] === scope.stockType,
+      );
+      // Apply known stock-type scope BEFORE the snapshot limit and opening check.
+      // Keep unknown warehouse types visible so contract validation still fails.
+      const selectedTypes = selected.length
+        ? Prisma.sql`w.warehouse_type IN (${Prisma.join(selected)})`
+        : Prisma.sql`FALSE`;
+      const stockCondition = Prisma.sql`(${selectedTypes} OR w.warehouse_type NOT IN (${Prisma.join(known)}))`;
+      conditions.push(stockCondition);
+      openingConditions.push(stockCondition);
+    }
     if (scope.materialCode !== undefined)
       conditions.push(
         Prisma.sql`UPPER(t.material_code) = UPPER(${scope.materialCode})`,
@@ -104,7 +143,6 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
     const where = conditions.length
       ? Prisma.sql`AND ${Prisma.join(conditions, ' AND ')}`
       : Prisma.empty;
-    const openingConditions: Prisma.Sql[] = [];
     if (scope.materialCode !== undefined)
       openingConditions.push(
         Prisma.sql`UPPER(i.material_code) = UPPER(${scope.materialCode})`,
@@ -129,6 +167,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
           // Never invent a date, count it twice, or silently omit opening quantities.
           const openings = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
           SELECT i.id FROM inventories i
+          JOIN materials m ON m.code = i.material_code
           JOIN warehouses w ON w.id = i.warehouse_id
           LEFT JOIN batches b ON b.id = i.batch_id
           WHERE COALESCE(i.opening_stock, 0) <> 0 ${openingWhere} LIMIT 1`);
@@ -169,7 +208,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- cuối cùng mới dùng t.id để luôn truy vết được về phiếu gốc.
             COALESCE(NULLIF(r.receipt_number, ''), UPPER(LEFT(r.id, 8)), NULLIF(g.issue_number, ''), UPPER(LEFT(g.id, 8)), NULLIF(mr.return_number, ''), UPPER(LEFT(mr.id, 8)), t.id) AS "documentNumber",
             t.transaction_type AS "operationType", t.quantity::text AS quantity,
-            t.material_code AS "materialCode", m.name AS "materialName", m.unit,
+            t.material_code AS "materialCode", m.name AS "materialName", m.category AS "materialGroup", m.unit,
             b.batch_code AS "lotCode", t.batch_id AS "lotId", w.warehouse_code AS "warehouseCode",
             w.warehouse_type AS "warehouseType", p.code AS "projectCode", s.code AS "partnerCode",
             -- BA 2026-11-30: "Mã SPCT" phải cho biết phiếu Thu hồi về từ
@@ -178,7 +217,13 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- catalog materials.spct_code (thường rỗng). Giữ nguyên field
             -- spctCode nên KHÔNG đổi API contract; chỉ đổi nguồn dữ liệu.
             COALESCE(NULLIF(m.spct_code, ''), p.code) AS "spctCode", mr.note AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
-            t.performed_by_id AS "performedById",
+            t.performed_by_id AS "performedById", recovery_project.code AS "recoveryProjectCode",
+            CASE WHEN t.return_id IS NOT NULL THEN (
+              SELECT CASE WHEN count(*) = 1 THEN max(rd.material_condition) ELSE NULL END
+              FROM material_return_details rd
+              WHERE rd.return_id = t.return_id AND rd.material_code = t.material_code
+                AND rd.batch_id IS NOT DISTINCT FROM t.batch_id
+            ) END AS "recoveryCondition",
             CASE WHEN t.receipt_id IS NOT NULL THEN 'RECEIPT' WHEN t.issue_id IS NOT NULL THEN 'ISSUE'
               WHEN t.return_id IS NOT NULL THEN 'RETURN' ELSE 'LEDGER' END AS "sourceType",
             COALESCE(t.receipt_id, t.issue_id, t.return_id, t.id) AS "sourceId"
@@ -199,6 +244,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             WHERE a.entity = 'recovery-return' AND a.entity_id = mr.id
             ORDER BY a.created_at ASC LIMIT 1
           ) mra ON TRUE
+          LEFT JOIN project_sites recovery_project ON recovery_project.id = mr.project_id
           LEFT JOIN suppliers s ON s.id = r.supplier_id
           WHERE t.transaction_date < ((((${through}::date + 1)::timestamp)
             AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE ${policy.timestampStorage}) ${where}
@@ -235,7 +281,20 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
                   'Nguồn kho có loại nghiệp vụ, loại kho hoặc số lượng chưa phù hợp contract',
                 );
               }
-              return { ...row, direction, stockType };
+              return {
+                ...row,
+                direction,
+                stockType,
+                originalCode:
+                  policy.originalCodes === undefined
+                    ? undefined
+                    : Object.prototype.hasOwnProperty.call(
+                          policy.originalCodes,
+                          row.materialCode,
+                        )
+                      ? policy.originalCodes[row.materialCode]
+                      : row.materialCode,
+              };
             })
             .filter(
               (m) =>

@@ -213,3 +213,95 @@ describe('Inventory Query', () => {
     await expect(service.report(query())).rejects.toThrow('unavailable');
   });
 });
+
+describe('Stock report regression scenarios', () => {
+  const query = () =>
+    Object.assign(new InventoryQueryDto(), {
+      from: '2026-11-01',
+      to: '2026-11-01',
+      pageSize: 1,
+    });
+  it('filters catalog groups before totals, preserves opening and warns on negative stock off-page', async () => {
+    const read = jest
+      .fn()
+      .mockResolvedValue({
+        asOf: 'snapshot-1',
+        movements: [
+          movement({
+            id: 'opening',
+            documentDate: '2026-10-31',
+            quantity: '10.125',
+            materialGroup: 'LED',
+          }),
+          movement({ id: 'in', quantity: '0.001', materialGroup: 'LED' }),
+          movement({
+            id: 'out',
+            direction: 'OUT',
+            quantity: '2',
+            materialGroup: 'LED',
+          }),
+          movement({
+            id: 'negative',
+            materialCode: 'ZZ',
+            direction: 'OUT',
+            quantity: '0.001',
+            materialGroup: 'LED',
+          }),
+          movement({ id: 'excluded', quantity: '999', materialGroup: 'TOOLS' }),
+          movement({
+            id: 'future',
+            documentDate: '2026-11-02',
+            quantity: '999',
+            materialGroup: 'LED',
+          }),
+        ],
+      });
+    const service = new InventoryQueryService({ read });
+    const result = await service.report(
+      Object.assign(query(), { materialGroup: 'LED' }),
+    );
+    expect(result).toMatchObject({
+      total: 2,
+      negativeCount: 1,
+      asOf: 'snapshot-1',
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      materialGroup: 'LED',
+      opening: '10.125',
+      inbound: '0.001',
+      outbound: '2',
+      closing: '8.126',
+    });
+    const second = await service.report(
+      Object.assign(query(), { materialGroup: 'LED', page: 2 }),
+    );
+    expect(second).toMatchObject({ total: 2, negativeCount: 1 });
+    expect(second.items[0].closing).toBe('-0.001');
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ materialGroup: 'LED' }),
+      '2026-11-01',
+    );
+  });
+  it('reads a new snapshot on every request instead of returning a cached balance', async () => {
+    const read = jest
+      .fn()
+      .mockResolvedValueOnce({
+        asOf: 'before-posting',
+        movements: [movement({ quantity: '1' })],
+      })
+      .mockResolvedValueOnce({
+        asOf: 'after-posting',
+        movements: [
+          movement({ quantity: '1' }),
+          movement({ id: 'posted', quantity: '0.001' }),
+        ],
+      });
+    const service = new InventoryQueryService({ read });
+    expect((await service.report(query())).items[0].closing).toBe('1');
+    const updated = await service.report(query());
+    expect(updated.asOf).toBe('after-posting');
+    expect(updated.items[0].closing).toBe('1.001');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

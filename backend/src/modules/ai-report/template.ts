@@ -1,3 +1,5 @@
+import { Decimal } from '@prisma/client/runtime/library';
+const quantity = (value: string) => new Decimal(value);
 /** GĐ AI-report optimize: diễn giải code-first 0 token (pure, dễ test).
  * Không gọi LLM, không bịa số. Chỉ diễn giải số đã tổng hợp.
  */
@@ -11,11 +13,6 @@ export interface PeriodGroupLike {
   closing: string;
 }
 
-const num = (s: string | number | null | undefined): number => {
-  const n = Number.parseFloat(String(s ?? ''));
-  return Number.isFinite(n) ? n : 0;
-};
-
 export function fmtVn(n: number): string {
   return n.toLocaleString('vi-VN');
 }
@@ -27,19 +24,19 @@ export function buildPeriodHighlights(
   const highlights: string[] = [];
   highlights.push(`Kỳ ${period.from}..${period.to}: ${groups.length} dòng (kho × mã) có phát sinh.`);
   if (!groups.length) return highlights;
-  const byInbound = [...groups].sort((a, b) => num(b.inbound) - num(a.inbound));
-  const byOutbound = [...groups].sort((a, b) => num(b.outbound) - num(a.outbound));
-  if (byInbound[0] && num(byInbound[0].inbound) > 0) {
+  const byInbound = [...groups].sort((a, b) => quantity(b.inbound).comparedTo(a.inbound));
+  const byOutbound = [...groups].sort((a, b) => quantity(b.outbound).comparedTo(a.outbound));
+  if (byInbound[0] && quantity(byInbound[0].inbound).gt(0)) {
     highlights.push(
       `Nhập nhiều nhất: ${byInbound[0].materialCode} (${byInbound[0].warehouseCode}) nhập ${byInbound[0].inbound}.`,
     );
   }
-  if (byOutbound[0] && num(byOutbound[0].outbound) > 0) {
+  if (byOutbound[0] && quantity(byOutbound[0].outbound).gt(0)) {
     highlights.push(
       `Xuất nhiều nhất: ${byOutbound[0].materialCode} (${byOutbound[0].warehouseCode}) xuất ${byOutbound[0].outbound}.`,
     );
   }
-  const negative = groups.filter((g) => num(g.closing) < 0);
+  const negative = groups.filter((g) => quantity(g.closing).lt(0));
   if (negative.length) {
     highlights.push(
       `Cảnh báo: ${negative.length} dòng tồn cuối âm, ví dụ ${negative[0].materialCode} (${negative[0].warehouseCode}) tồn ${negative[0].closing}.`,
@@ -62,9 +59,9 @@ export function buildPeriodNarrative(
     );
   }
   const lines = buildPeriodHighlights(groups, period);
-  const byOutbound = [...groups].sort((a, b) => num(b.outbound) - num(a.outbound)).slice(0, 5);
+  const byOutbound = [...groups].sort((a, b) => quantity(b.outbound).comparedTo(a.outbound)).slice(0, 5);
   const top = byOutbound
-    .filter((g) => num(g.outbound) > 0)
+    .filter((g) => quantity(g.outbound).gt(0))
     .map((g) => `${g.materialCode} (${g.warehouseCode}) xuất ${g.outbound}`)
     .join('; ');
   return (
