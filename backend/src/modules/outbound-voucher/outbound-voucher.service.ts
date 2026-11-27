@@ -269,7 +269,10 @@ export class OutboundVoucherService {
             'Phiếu đã thay đổi, vui lòng tải lại',
           );
         const posted = await tx.inventoryTransaction.count({
-          where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: id },
+          where: {
+            sourceType: { in: ['OUTBOUND_VOUCHER', 'GOODS_ISSUE'] },
+            sourceId: id,
+          },
         });
         if (posted)
           fail(
@@ -425,6 +428,13 @@ export class OutboundVoucherService {
             line.batchId,
           );
         }
+        // Core's replay check is scoped to OUTBOUND_VOUCHER. Existing issues
+        // backfilled as GOODS_ISSUE already have an independent ledger entry.
+        const legacyPosting = await tx.inventoryTransaction.count({
+          where: { sourceType: 'GOODS_ISSUE', sourceId: id },
+        });
+        if (legacyPosting)
+          fail('OUTBOUND_ALREADY_POSTED', 'Phiếu xuất đã có giao dịch ghi sổ');
         await this.inventory.postOutbound(
           { context: tx },
           {
@@ -449,25 +459,20 @@ export class OutboundVoucherService {
             include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
-        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ xác nhận phiếu xuất.
-        try {
-          await tx.auditLog.create({
-            data: {
-              actorId: actor.id,
-              action: 'OUTBOUND_CONFIRM',
-              entity: 'outbound-voucher',
-              entityId: id,
-              detail: JSON.parse(
-                JSON.stringify({
-                  before: this.response(document as never),
-                  after: afterConfirm,
-                }),
-              ) as never,
-            },
-          });
-        } catch {
-          // bỏ qua
-        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CONFIRM',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(document as never),
+                after: afterConfirm,
+              }),
+            ) as never,
+          },
+        });
         return afterConfirm;
       }),
     );

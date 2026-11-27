@@ -159,6 +159,28 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     request(app.getHttpServer())
       .post('/api/v1/outbound-vouchers/' + id + '/confirm')
       .auth(token, { type: 'bearer' });
+  const postLegacyIssue = (id: string) =>
+    db.$transaction((tx) =>
+      core.postOutbound(
+        { context: tx },
+        {
+          sourceType: 'GOODS_ISSUE',
+          sourceId: id,
+          warehouseId: fixture.warehouse.id,
+          projectId: fixture.project.id,
+          transactionDate: '2026-11-08',
+          performedById: actorId,
+          lines: [
+            {
+              lineKey: 'legacy:issue-line',
+              materialId: fixture.material.code,
+              lotId: fixture.batch.id,
+              quantity: '10.000',
+            },
+          ],
+        },
+      ),
+    );
   const balance = async () =>
     (
       await db.inventory.findUniqueOrThrow({
@@ -172,7 +194,8 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       })
     ).closingStock!.toFixed(3);
   it('persists draft, reads it and confirms after dual approval (general or director)', async () => {
-    const doc = await create();
+    const doc = await create('10.125');
+    const source = { sourceType: 'OUTBOUND_VOUCHER', sourceId: doc.id };
     expect(
       (await db.goodsIssueNote.findUniqueOrThrow({ where: { id: doc.id } }))
         .status,
@@ -183,21 +206,35 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       .expect(200);
     await confirm(doc.id).expect(409);
     expect(await balance()).toBe('100.000');
+    expect(await db.inventoryTransaction.count({ where: source })).toBe(0);
     await approve(doc.id, warehouseToken).expect(403);
     await approve(doc.id).expect(200);
     const approved = await db.goodsIssueNote.findUniqueOrThrow({
       where: { id: doc.id },
     });
     expect(approved.approvalDigest).toHaveLength(64);
+    expect(await balance()).toBe('100.000');
+    expect(await db.inventoryTransaction.count({ where: source })).toBe(0);
     await confirm(doc.id, directorToken).expect(403);
     await confirm(doc.id).expect(200);
     await confirm(doc.id).expect(200);
-    expect(await balance()).toBe('90.000');
-    expect(
-      await db.inventoryTransaction.count({
-        where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: doc.id },
-      }),
-    ).toBe(1);
+    expect(await balance()).toBe('89.875');
+    const movements = await db.inventoryTransaction.findMany({ where: source });
+    expect(movements).toHaveLength(1);
+    expect(movements[0]).toMatchObject({
+      sourceLineKey: doc.lines[0].id,
+      issueId: doc.id,
+      transactionType: 'OUT',
+      warehouseId: fixture.warehouse.id,
+      materialCode: fixture.material.code,
+      batchId: fixture.batch.id,
+      projectId: fixture.project.id,
+      performedById: actorId,
+    });
+    expect(movements[0].quantity.toFixed(3)).toBe('10.125');
+    expect(movements[0].transactionDate).toEqual(
+      new Date('2026-11-08T00:00:00.000Z'),
+    );
   });
   it('allows director with outbound:approve to approve a draft (song duyệt)', async () => {
     const doc = await create();
@@ -240,6 +277,56 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       await db.inventoryTransaction.count({ where: { sourceId: doc.id } }),
     ).toBe(1);
   });
+  it('does not post a second movement for an approved voucher with a legacy issue movement', async () => {
+    const doc = await create();
+    await approve(doc.id).expect(200);
+    await postLegacyIssue(doc.id);
+
+    const result = await confirm(doc.id);
+    const persisted = await db.goodsIssueNote.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    expect({
+      httpStatus: result.status,
+      balance: await balance(),
+      ledgerRows: await db.inventoryTransaction.count({
+        where: { issueId: doc.id },
+      }),
+      documentStatus: persisted.status,
+    }).toEqual({
+      httpStatus: 409,
+      balance: '90.000',
+      ledgerRows: 1,
+      documentStatus: 'APPROVED',
+    });
+    expect(result.body.code).toBe('OUTBOUND_ALREADY_POSTED');
+  });
+  it('does not cancel an approved voucher with a legacy issue movement', async () => {
+    const doc = await create();
+    const approved = await approve(doc.id).expect(200);
+    await postLegacyIssue(doc.id);
+
+    const result = await request(app.getHttpServer())
+      .post('/api/v1/outbound-vouchers/' + doc.id + '/cancel')
+      .auth(warehouseToken, { type: 'bearer' })
+      .send({
+        cancelReason: 'Fixture cancellation',
+        version: approved.body.version,
+      });
+    const persisted = await db.goodsIssueNote.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    expect({
+      httpStatus: result.status,
+      balance: await balance(),
+      documentStatus: persisted.status,
+    }).toEqual({
+      httpStatus: 409,
+      balance: '90.000',
+      documentStatus: 'APPROVED',
+    });
+    expect(result.body.code).toBe('OUTBOUND_ALREADY_POSTED');
+  });
   it('does not permit two different documents to overdraw one balance', async () => {
     const a = await create('60.000'),
       b = await create('60.000');
@@ -273,6 +360,51 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       (await db.goodsIssueNote.findUniqueOrThrow({ where: { id: doc.id } }))
         .status,
     ).toBe('APPROVED');
+  });
+  it('reports a failed confirm audit and rolls back the posting before allowing a retry', async () => {
+    const doc = await create();
+    expect(doc.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    await approve(doc.id).expect(200);
+    const name = 'tv4_audit_fail_' + randomUUID().replace(/-/g, '');
+    try {
+      await db.$executeRawUnsafe(`
+        CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.entity_id = '${doc.id}' AND NEW.action = 'OUTBOUND_CONFIRM' THEN
+            RAISE EXCEPTION 'TV4 forced audit failure';
+          END IF;
+          RETURN NEW;
+        END;
+        $$;
+      `);
+      await db.$executeRawUnsafe(
+        `CREATE TRIGGER ${name} BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION ${name}();`,
+      );
+      const result = await confirm(doc.id);
+      const persisted = await db.goodsIssueNote.findUniqueOrThrow({
+        where: { id: doc.id },
+      });
+      expect({
+        httpStatus: result.status,
+        balance: await balance(),
+        ledgerRows: await db.inventoryTransaction.count({
+          where: { issueId: doc.id },
+        }),
+        documentStatus: persisted.status,
+      }).toEqual({
+        httpStatus: 500,
+        balance: '100.000',
+        ledgerRows: 0,
+        documentStatus: 'APPROVED',
+      });
+    } finally {
+      await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${name} ON audit_logs`);
+      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}()`);
+    }
+    await confirm(doc.id).expect(200);
+    expect(await balance()).toBe('90.000');
   });
   it('rejects insufficient balance without partial movement', async () => {
     const doc = await create('101.000');
