@@ -57,6 +57,7 @@ function fixture() {
       update: jest.fn().mockImplementation(async ({ data }: any) => Object.assign({}, record, data)),
     },
     stockTakeDetail: { update: jest.fn() },
+    auditLog: { create: jest.fn().mockResolvedValue({}) },
     inventory: { update: jest.fn(), upsert: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
     inventoryTransaction: { create: jest.fn(), createMany: jest.fn() },
   };

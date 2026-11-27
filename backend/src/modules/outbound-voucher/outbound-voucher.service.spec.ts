@@ -66,6 +66,9 @@ function fixture() {
     auditLog: {
       create: jest.fn().mockResolvedValue({ id: 'audit-test' }),
     },
+    inventoryTransaction: {
+      count: jest.fn().mockResolvedValue(0),
+    },
   };
   // This mock serializes transactions to model a row lock. It is not proof of
   // PostgreSQL locking/rollback semantics; those require an authorized test DB.
