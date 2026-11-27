@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../common/prisma.service';
 import type {
   CreateInboundVoucherDto,
+  InboundReceiptType,
   InboundVoucherResponseDto,
 } from './inbound-voucher.dto';
 import type { Actor, Transaction } from './inbound-voucher.ports';
@@ -71,6 +72,7 @@ export class PrismaInboundRepositoryAdapter {
     const confirmer = (row as unknown as { confirmedBy?: { username?: string; fullName?: string } | null }).confirmedBy;
     const result: InboundVoucherResponseDto = {
       id: row.id,
+      ...(row.receiptType ? { receiptType: row.receiptType as InboundReceiptType } : {}),
       warehouseId: warehouse?.warehouseCode ?? row.warehouseId,
       receivedDate,
       supplierId: supplier?.code ?? row.supplierId,
@@ -187,6 +189,7 @@ export class PrismaInboundRepositoryAdapter {
         note: data.note ?? null,
         createdById: actor.userId,
         status: 'DRAFT',
+        receiptType: data.receiptType ?? null,
         version: 1,
         details: { create: details },
       } as unknown as Prisma.GoodsReceiptNoteUncheckedCreateInput,
@@ -325,6 +328,8 @@ export class PrismaInboundRepositoryAdapter {
         projectId: header.projectId,
         receivedDate: new Date(data.receivedDate),
         note: data.note ?? null,
+        // Client cũ chưa gửi loại nhập: giữ dữ liệu đã lưu thay vì xóa.
+        ...(data.receiptType !== undefined ? { receiptType: data.receiptType } : {}),
         version: version + 1,
       } as unknown as Prisma.GoodsReceiptNoteUncheckedUpdateInput,
     });

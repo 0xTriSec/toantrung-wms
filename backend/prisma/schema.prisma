@@ -279,6 +279,7 @@ model Warehouse {
 
 model GoodsReceiptNote {
   id                    String                 @id @default(uuid())
+  receiptType           String?                @map("receipt_type") @db.VarChar(30)
   receiptNumber         String?                @unique @map("receipt_number") @db.VarChar(50)
   createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamp
   warehouseId           String                 @map("warehouse_id")

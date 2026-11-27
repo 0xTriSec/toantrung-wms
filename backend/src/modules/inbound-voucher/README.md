@@ -116,6 +116,59 @@ Nhà cung cấp bắt buộc là giả định cần chốt nếu có đối tư
 Test transaction giả chỉ chứng minh luồng gọi và validation; chưa chứng minh khóa và transaction thật trên PostgreSQL. IN-002 còn chờ LEAD-007 và DB-005. Chưa đánh dấu hoàn tất tích hợp trước khi chạy các kiểm thử trên.
 
 
+## Sửa dữ liệu nguồn loại nhập (BE-RPT-06, mục 6 — 27/11/2026)
+
+API tạo và sửa phiếu nhận thêm trường tùy chọn `receiptType`:
+
+| Giá trị | Loại nhập |
+|---|---|
+| `purchase` | Nhập mua |
+| `production` | Nhập thành phẩm |
+| `return` | Nhập vật tư dư trả lại |
+| `recovered` | Nhập vật tư thu hồi |
+| `warranty` | Nhập hàng bảo hành thay thế |
+| `other` | Nhập khác |
+
+Trường này được lưu trong `goods_receipt_notes.receipt_type` và trả lại ở API tạo, sửa, danh sách, chi tiết và các thao tác đổi trạng thái. Giá trị ngoài danh sách hoặc `null` bị từ chối. Client cũ có thể bỏ qua trường này; khi sửa, việc bỏ qua không xóa loại nhập đã lưu. Phiếu cũ chưa có loại nhập giữ `NULL` trong database và response không tự gán `purchase`.
+
+Trước khi chạy bản backend mới:
+
+~~~powershell
+npx prisma generate
+npx prisma migrate deploy
+npm run build
+~~~
+
+### Phần frontend cần nối để hoàn tất mục 6
+
+- Gửi `receiptType` từ form trong payload tạo/sửa phiếu.
+- Khi tải danh sách, chi tiết hoặc nhấn Tiếp tục, đọc `receiptType` từ API và ánh xạ nhãn tương ứng; bỏ giá trị cố định `Mua hàng`.
+- Với phiếu cũ thiếu loại nhập, hiển thị chưa xác định để người dùng cập nhật theo chứng từ gốc.
+
+Kiểm tra mã hiện tại cho thấy kho được gửi bằng mã và resolve sang ID ở backend; chưa có bằng chứng kho bị lưu sai. Không suy loại nhập từ kho.
+
+Mục 7: giao diện đang gán `projectCode = projectId` khi tải lại phiếu. `projectId` là ID cơ sở dữ liệu hợp lệ; frontend cần tra mã công trình tương ứng. Phần sửa này không đổi ý nghĩa `projectId`.
+
+Phạm vi bản sửa: dữ liệu nguồn loại nhập ở backend. Các mục đã ghi “đã fix”, công thức báo cáo, module xuất và kiểm kê giữ nguyên.
+
+### Kiểm thử bản sửa
+
+Đã chạy đạt 22 ca DTO/repository và 10 ca tích hợp PostgreSQL trên database riêng: đủ 6 loại nhập, tạo/đọc/danh sách/sửa phiếu, giữ loại nhập khi client cũ bỏ trường, giữ NULL với phiếu chưa xác định loại nhập, kiểm tra ràng buộc database. Các ca PostgreSQL gọi service/repository thật; không phải kiểm thử giao diện.
+
+Chạy ở thư mục backend:
+
+~~~powershell
+npm test -- --runInBand --runTestsByPath src/modules/inbound-voucher/inbound-voucher.dto.spec.ts src/modules/inbound-voucher/prisma-inbound-repository.adapter.spec.ts
+~~~
+
+Để chạy tích hợp, đặt NODE_ENV=test và INBOUND_TEST_DATABASE_URL trỏ tới database kiểm thử đã áp dụng migration, tên kết thúc bằng _test. Suite cũng nhận INVENTORY_QUERY_TEST_DATABASE_URL để tương thích workflow CI hiện có.
+
+~~~powershell
+npm run test:e2e -- --runInBand --runTestsByPath test/inbound-voucher.e2e-spec.ts
+~~~
+
+Lint các file TypeScript nguồn đã thay đổi và build backend đã đạt. Kiểm tra web cục bộ xác nhận Swagger có receiptType; phần hiển thị frontend vẫn cần nối như mô tả bên trên.
+
 ## BE-RPT-06: Ghi sổ và reversal (27/11/2026)
 
 Phạm vi: Phiếu nhập -> Inventory Core -> movement -> nguồn InventoryQueryService.report. Giữ nguyên công thức và mã của inventory-query, stock-report, ai-report.

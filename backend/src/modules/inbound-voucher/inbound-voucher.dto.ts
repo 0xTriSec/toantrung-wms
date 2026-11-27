@@ -1,6 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsISO8601, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsISO8601, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+
+export const INBOUND_RECEIPT_TYPES = [
+  'purchase', 'production', 'return', 'recovered', 'warranty', 'other',
+] as const;
+export type InboundReceiptType = (typeof INBOUND_RECEIPT_TYPES)[number];
 
 export class InboundLineDto {
   @ApiProperty({ example: 'material-demo' })
@@ -39,6 +44,11 @@ export class InboundLineDto {
 }
 
 export class CreateInboundVoucherDto {
+  @ApiPropertyOptional({ enum: INBOUND_RECEIPT_TYPES, description: 'Loại nhập do người dùng chọn; phiếu cũ chưa có thông tin này có thể bỏ qua' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString() @IsIn(INBOUND_RECEIPT_TYPES)
+  receiptType?: InboundReceiptType;
+
   @ApiPropertyOptional({ example: 'PNK2026000001', description: 'Số chứng từ do người dùng nhập (MH/PNK + số)' })
   @ValidateIf((_, value) => value !== undefined)
   @IsString() @Matches(/\S/) @MaxLength(50)
