@@ -38,10 +38,23 @@ export class PrismaInboundRepositoryAdapter {
   }
 
   async transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(
-      async (tx) => work({ context: tx }),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => work({ context: tx }),
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    } catch (error) {
+      // FOR UPDATE can surface PostgreSQL serialization conflicts as raw-query errors.
+      if (error instanceof Prisma.PrismaClientKnownRequestError
+        && error.code === 'P2010' && error.meta?.code === '40001') {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'TRANSACTION_CONFLICT',
+          message: 'Giao dịch xung đột, vui lòng tải lại phiếu và thử lại',
+        });
+      }
+      throw error;
+    }
   }
 
   private toResponse(row: ReceiptWithDetails): InboundVoucherResponseDto {
@@ -493,13 +506,22 @@ export class PrismaInboundRepositoryAdapter {
     // Phiếu CONFIRMED nhưng chưa có bút toán (dữ liệu cũ / ghi sổ lỗi):
     // cho hủy trạng thái, không cần đảo tồn.
     if (!originals.length) return;
-    // Chặn đảo 2 lần: phiếu đã có REVERSE_IN thì không tạo thêm.
-    if (originals.some((row) => row.transactionType === 'REVERSE_IN')) return;
     // Chỉ đảo các bút toán IN gốc của phiếu; các loại khác (nếu có do
     // dữ liệu lệch) giữ nguyên để không ảnh hưởng sổ cái ngoài phạm vi.
     const inboundOnly = originals.filter(
       (row) => row.transactionType === 'IN',
     );
+    const expectedReversals = new Set(inboundOnly.map((row) =>
+      JSON.stringify([row.sourceType, row.sourceId, `REVERSAL-${row.sourceLineKey}`.slice(0, 100)]),
+    ));
+    if (originals.some((row) => row.transactionType === 'REVERSE_IN'
+      && !expectedReversals.has(JSON.stringify([row.sourceType, row.sourceId, row.sourceLineKey])))) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'INBOUND_REVERSAL_MISMATCH',
+        message: 'Bút toán đảo không có dòng nhập gốc tương ứng, cần đối chiếu dữ liệu nguồn',
+      });
+    }
     if (!inboundOnly.length) return;
     const now = new Date();
     for (const src of inboundOnly) {
@@ -512,9 +534,30 @@ export class PrismaInboundRepositoryAdapter {
             sourceLineKey: reversalKey,
           },
         },
-        select: { id: true },
+        select: {
+          transactionType: true, warehouseId: true, materialCode: true,
+          batchId: true, projectId: true, quantity: true, receiptId: true,
+          issueId: true, returnId: true,
+        },
       });
-      if (existed) continue;
+      if (existed) {
+        if (existed.transactionType !== 'REVERSE_IN'
+          || existed.warehouseId !== src.warehouseId
+          || existed.materialCode !== src.materialCode
+          || existed.batchId !== src.batchId
+          || existed.projectId !== src.projectId
+          || !existed.quantity.equals(src.quantity)
+          || existed.receiptId !== (src.receiptId ?? id)
+          || existed.issueId !== null || existed.returnId !== null) {
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'INBOUND_REVERSAL_MISMATCH',
+            message: 'Bút toán đảo không khớp giao dịch nhập gốc, cần đối chiếu dữ liệu nguồn',
+          });
+        }
+        // A valid reversal covers only this source line, not the whole receipt.
+        continue;
+      }
       await client.inventoryTransaction.create({
         data: {
           sourceType: src.sourceType,
@@ -576,23 +619,20 @@ export class PrismaInboundRepositoryAdapter {
       after: InboundVoucherResponseDto;
     },
   ): Promise<void> {
-    // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ phiếu nhập.
-    try {
-      const client = this.client(tx);
-      const detail = JSON.parse(
-        JSON.stringify({ before: event.before, after: event.after }),
-      ) as Prisma.InputJsonValue;
-      await client.auditLog.create({
-        data: {
-          actorId: event.actor.userId,
-          action: `INBOUND_${event.action}`,
-          entity: 'inbound-voucher',
-          entityId: event.after.id,
-          detail,
-        },
-      });
-    } catch {
-      return;
-    }
+    // Audit belongs to the voucher transaction: SQL failures must propagate.
+    // Swallowing an error can let COMMIT roll back while the service returns success.
+    const client = this.client(tx);
+    const detail = JSON.parse(
+      JSON.stringify({ before: event.before, after: event.after }),
+    ) as Prisma.InputJsonValue;
+    await client.auditLog.create({
+      data: {
+        actorId: event.actor.userId,
+        action: `INBOUND_${event.action}`,
+        entity: 'inbound-voucher',
+        entityId: event.after.id,
+        detail,
+      },
+    });
   }
 }

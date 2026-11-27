@@ -114,3 +114,41 @@ Nhà cung cấp bắt buộc là giả định cần chốt nếu có đối tư
 - Review, CI và merge PR theo quy định chung.
 
 Test transaction giả chỉ chứng minh luồng gọi và validation; chưa chứng minh khóa và transaction thật trên PostgreSQL. IN-002 còn chờ LEAD-007 và DB-005. Chưa đánh dấu hoàn tất tích hợp trước khi chạy các kiểm thử trên.
+
+
+## BE-RPT-06: Ghi sổ và reversal (27/11/2026)
+
+Phạm vi: Phiếu nhập -> Inventory Core -> movement -> nguồn InventoryQueryService.report. Giữ nguyên công thức và mã của inventory-query, stock-report, ai-report.
+
+### Lỗi đã tái hiện và cách sửa
+
+| Trường hợp thử | Trước khi sửa | Sau khi sửa |
+|---|---|---|
+| SQL audit lỗi lúc xác nhận | Service vẫn trả snapshot CONFIRMED do nuốt lỗi | Lỗi truyền ra ngoài; transaction rollback, phiếu còn DRAFT, không có movement/tăng tồn |
+| Phiếu nhiều dòng đã có một reversal hợp lệ | Dừng đảo cả phiếu, còn dòng chưa đảo nhưng vẫn CANCELLED | Kiểm tra và đảo từng dòng còn thiếu, không đảo lại dòng đã xử lý |
+| Reversal cũ sai số lượng hoặc không có dòng nhập tương ứng | Có thể chấp nhận hủy và tiếp tục trừ tồn | 409 INBOUND_REVERSAL_MISMATCH, không tự sửa bút toán cũ |
+| Phiếu DRAFT legacy đã có movement nhưng bị sửa ngày/lô/số lượng | Chứng từ thay đổi trong khi movement giữ nội dung cũ | 409 INBOUND_ALREADY_POSTED, giữ nguyên cả chứng từ và sổ |
+| Hai yêu cầu xác nhận cùng lúc | Một yêu cầu có thể nhận lỗi raw PostgreSQL 40001 | 409 TRANSACTION_CONFLICT; thử lại không tạo movement trùng |
+
+Bộ test dùng dữ liệu giả trên database riêng. Chưa có mã chứng từ thực tế bị sai báo cáo được cung cấp để đối chiếu trực tiếp; các kết luận trên là lỗi tái hiện bằng fixture kiểm thử, không phải kết luận về dữ liệu production.
+
+### Kết quả kiểm tra
+
+- Trước sửa: 5/16 ca lỗi (audit, partial reversal, reversal sai số lượng, sửa DRAFT đã ghi sổ, serialization). Sau đó bổ sung ca HTTP và reversal không có dòng gốc; ca reversal không có dòng gốc cũng tái hiện lỗi trước khi thêm guard.
+- Sau sửa: 18/18 ca PostgreSQL/HTTP đạt; bao gồm nhiều kho/lô, Decimal lớn, ngày đầu/cuối kỳ, tồn đầu trước kỳ, xác nhận lại/đồng thời, hủy lại, hủy khác kỳ và rollback khi không đủ tồn.
+- HTTP test đi qua controller/validation/service/Core/PostgreSQL và GET /stock-reports; actor được cấp bằng middleware thử. JWT/permission guard không nằm trong ca kiểm thử HTTP này.
+- ESLint phần Inbound và file kiểm thử mới đạt; npm run build đạt.
+
+Chạy tại thư mục backend. Đặt NODE_ENV=test và INBOUND_TEST_DATABASE_URL hoặc INVENTORY_QUERY_TEST_DATABASE_URL trỏ đến database thử riêng có tên kết thúc _test, đã áp dụng migration:
+
+~~~powershell
+npm run test:e2e -- --runInBand --runTestsByPath test/inbound-posting.e2e-spec.ts
+npx eslint src/modules/inbound-voucher/inbound-voucher.service.ts src/modules/inbound-voucher/prisma-inbound-repository.adapter.ts
+npm run build
+~~~
+
+Mỗi dòng chứng từ đã ghi sổ có đúng một IN theo sourceType/sourceId/sourceLineKey. Báo cáo có thể gộp nhiều movement thành một dòng kho/vật tư/lô; số dòng báo cáo không phải số movement.
+
+### Bằng chứng chuyển cho owner inventory-query/ai-report
+
+Lần kiểm tra web cục bộ trước sửa: GET /api/v1/stock-reports và GET /api/v1/inventory-journals trả 503 INVENTORY_SOURCE_UNAVAILABLE; backend/.env chưa có INVENTORY_QUERY_POLICY. Đây là vấn đề cấu hình nguồn đọc, không chứng minh movement nhập bị sai. Bộ test xác nhận cùng movement nguồn được đọc đúng một lần khi dùng policy đã khai báo cho fixture. Cần owner nguồn xác nhận policy cho môi trường web; không tự suy mapping kho hoặc số dư khởi tạo.

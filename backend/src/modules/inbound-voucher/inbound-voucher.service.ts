@@ -85,6 +85,12 @@ export class InboundVoucherService {
             'Phiếu đã xác nhận hoặc đã thay đổi, vui lòng tải lại',
           );
         }
+        if (await this.repo().hasPostings(tx, id)) {
+          fail(
+            'INBOUND_ALREADY_POSTED',
+            'Phiếu đã có giao dịch ghi sổ, không thể sửa nội dung',
+          );
+        }
         const after = await this.repo().replace(tx, id, version, {
           ...data,
           lines: data.lines!,
