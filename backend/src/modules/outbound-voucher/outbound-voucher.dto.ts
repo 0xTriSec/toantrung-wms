@@ -96,6 +96,33 @@ export class CancelOutboundVoucherDto {
   version!: number;
 }
 
+/**
+ * Từ chối phiếu xuất (Giám đốc) — Giai đoạn 2 (P0.1).
+ *
+ * Lý do từ chối là BẮT BUỘC (>= 5 ký tự, <= 500 ký tự): nội dung này được
+ * gửi tới chuông realtime của Kế toán tổng hợp + Kế toán kho và ghi vào
+ * Nhật ký hoạt động để truy vết.
+ */
+export class RejectOutboundVoucherDto {
+  @ApiProperty({
+    example: 'Số lượng xuất vượt quá biên bản kiểm kê, vui lòng đối chiếu lại',
+    minLength: 5,
+    maxLength: 500,
+  })
+  @IsString()
+  @Matches(/\S/)
+  @MinLength(5)
+  @MaxLength(500)
+  rejectReason!: string;
+
+  @ApiProperty({ example: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  version!: number;
+}
+
 export class VoucherQueryDto {
   @ApiPropertyOptional({ default: 1 })
   @Type(() => Number)
@@ -143,6 +170,8 @@ export class OutboundVoucherResponseDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt!: Date | null;
   @ApiProperty({ type: String, nullable: true }) cancelReason!: string | null;
+  /** Lý do Giám đốc từ chối phiếu xuất (chỉ có khi status = REJECTED). */
+  @ApiProperty({ type: String, nullable: true }) rejectedReason!: string | null;
   @ApiProperty({ example: 1, minimum: 1 }) version!: number;
   @ApiProperty({ type: [OutboundLineResponseDto] })
   lines!: OutboundLineResponseDto[];

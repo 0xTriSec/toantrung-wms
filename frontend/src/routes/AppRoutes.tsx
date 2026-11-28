@@ -143,7 +143,7 @@ export function AppRoutes() {
         <Route path={ROUTES.reports} element={<RequirePermission code="stock:view"><LazyModule><StockReport /></LazyModule></RequirePermission>} />
         <Route path={ROUTES.inventory} element={<RequirePermission code="stock:view"><InventoryPage view="materials" /></RequirePermission>} />
         <Route path={ROUTES.inventoryTools} element={<RequirePermission code="stock:view"><InventoryPage view="tools" /></RequirePermission>} />
-        <Route path={ROUTES.inventoryLots} element={<RequirePermission code="stock:view"><InventoryPage view="lots" /></RequirePermission>} />
+        <Route path={ROUTES.inventoryLots} element={<Navigate to={ROUTES.inventory} replace />} />
         <Route path={ROUTES.inventoryFinished} element={<Navigate to={`${ROUTES.inventory}?warehouse=KHOTP`} replace />} />
         <Route path={ROUTES.inventoryRecovered} element={<RequirePermission code="stock:view"><InventoryPage view="recovered" /></RequirePermission>} />
         <Route path={ROUTES.inventoryJournal} element={<RequirePermission code="journal:view"><InventoryJournalPage /></RequirePermission>} />

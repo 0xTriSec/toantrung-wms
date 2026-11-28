@@ -348,6 +348,8 @@ model GoodsIssueNote {
   approvedById          String?                @map("approved_by_id")
   approvedAt            DateTime?              @map("approved_at") @db.Timestamp
   status                String                 @default("PENDING") @db.VarChar(30)
+  // Giai đoạn 2 (P0.1): Giám đốc TỪ CHỐI phiếu xuất -> REJECTED + lý do.
+  rejectedReason        String?                @map("rejected_reason") @db.Text
   // Giai đoạn 2 (P0.1): số thứ tự nội bộ để chống ghi đè phiếu đã được người khác sửa/duyệt.
   version               Int                    @default(1)
   cancelReason          String?                @map("cancel_reason") @db.Text
@@ -602,6 +604,30 @@ model AuditLog {
   @@index([action, createdAt], map: "idx_audit_logs_action_created")
   @@index([entity, entityId], map: "idx_audit_logs_entity")
   @@map("audit_logs")
+}
+
+// Thông báo nội bộ (chuông realtime) — Giai đoạn 2 (P0.1).
+// Dùng để báo "Giám đốc từ chối phiếu xuất" cho Kế toán tổng hợp và Kế toán kho.
+// recipient_id = NULL + recipient_role != NULL nghĩa là gửi tới nhóm tài khoản theo vai trò.
+model InternalNotification {
+  id            String   @id @default(uuid())
+  type          String   @default("OUTBOUND_REJECTED") @db.VarChar(50)
+  title         String   @db.VarChar(200)
+  body          String?  @db.Text
+  entity        String?  @db.VarChar(50)
+  entityId      String?  @map("entity_id") @db.VarChar(100)
+  reason        String?  @db.Text
+  actorId       String?  @map("actor_id")
+  recipientId   String?  @map("recipient_id")
+  recipientRole String?  @map("recipient_role") @db.VarChar(50)
+  status        String   @default("UNREAD") @db.VarChar(20)
+  readAt        DateTime? @map("read_at") @db.Timestamp
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([recipientId, createdAt], map: "idx_internal_notifications_recipient_created")
+  @@index([recipientRole, createdAt], map: "idx_internal_notifications_role_created")
+  @@index([status, createdAt], map: "idx_internal_notifications_status_created")
+  @@map("internal_notifications")
 }
 
 // Recipient registry owned by Outbound; records entered by authorized catalog users.

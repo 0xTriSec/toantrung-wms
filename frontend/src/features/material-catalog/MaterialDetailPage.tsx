@@ -87,9 +87,9 @@ export default function MaterialDetailPage() {
                 size="small"
                 layout="vertical"
                 items={[
-                  { key: 'code', label: 'Mã vật tư', children: item.code },
-                  { key: 'name', label: 'Tên vật tư', children: item.name },
-                  { key: 'category', label: 'Nhóm vật tư', children: item.category },
+                  { key: 'category', label: 'Loại vật tư', children: item.category },
+                  { key: 'code', label: 'Mã VT', children: item.code },
+                  { key: 'name', label: 'Tên VT', children: item.name },
                   { key: 'unit', label: 'Đơn vị tính', children: item.unit },
                   { key: 'spct', label: 'Mã SPCT', children: item.spctCode || '—' },
                   { key: 'status', label: 'Trạng thái', children: resolveMaterialStatusLabel(item) },

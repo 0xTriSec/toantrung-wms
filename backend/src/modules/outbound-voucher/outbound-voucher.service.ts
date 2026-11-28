@@ -20,10 +20,16 @@ import {
   CancelOutboundVoucherDto,
   CreateOutboundVoucherDto,
   CreateRecipientDto,
+  RejectOutboundVoucherDto,
   UpdateOutboundVoucherDto,
   UpdateRecipientDto,
   VoucherQueryDto,
 } from './outbound-voucher.dto';
+// Import GIÁ TRỊ (không dùng `import type`): NestJS cần metadata
+// `design:paramtypes` để inject được `InternalNotificationService`. Với
+// `import type`, metadata ra `Function` và `@Optional()` khiến `notifier`
+// luôn là `undefined` → thông báo từ chối KHÔNG được ghi (fail-safe nuốt lỗi).
+import { InternalNotificationService } from '../internal-notification/internal-notification.service';
 import {
   OUTBOUND_ADAPTERS,
   type OutboundAdapters,
@@ -41,9 +47,15 @@ import {
 
 @Injectable()
 export class OutboundVoucherService {
+  /**
+   * `notifier` là BẮT BUỘC: nếu thiếu, thông báo "phiếu bị từ chối" sẽ không
+   * tới chuông của KTT/KHO mà không có dấu hiệu lỗi rõ ràng. Module luôn
+   * import `InternalNotificationModule` nên DI luôn resolve được.
+   */
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryCoreService,
+    private readonly notifier: InternalNotificationService,
     @Optional()
     @Inject(OUTBOUND_ADAPTERS)
     private readonly adapters?: OutboundAdapters,
@@ -562,6 +574,12 @@ export class OutboundVoucherService {
           include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
         if (!doc) missing('OUTBOUND_NOT_FOUND');
+        // IDEMPOTENT: bam "Duyet" 2 lan (hoac double-click) phai cho cung mot
+        // ket qua, khong bao loi 409. Neu phiieu da APPROVED va CHINH NGUOI NAY
+        // da duyet -> tra ve nguyen trang thai hien tai (khong ghi audit lai).
+        if (doc.status === 'APPROVED' && doc.approvedById === actor.id) {
+          return this.response(doc);
+        }
         // FULL QUYỀN KTT/GĐ (quyết định vận hành 2026-11-18 theo yêu cầu):
         // Kế toán tổng hợp và Giám đốc được duyệt mọi phiếu nháp kể cả
         // phiếu do chính mình tạo. Bỏ chặn SELF_APPROVAL để 1 KTT duy nhất
@@ -621,6 +639,111 @@ export class OutboundVoucherService {
     );
   }
 
+  /**
+   * TỪ CHỐI phiếu xuất — Giai đoạn 2 (P0.1), dành cho GIÁM ĐỐC.
+   *
+   * Vòng đời: `DRAFT` → `REJECTED` (kèm `rejectedReason` bắt buộc).
+   *
+   * Quy tắc nghiệp vụ:
+   * - Chỉ Giám đốc (`DIRECTOR`) được từ chối, và phải có quyền `outbound:reject`.
+   * - Chỉ từ chối được phiếu còn `DRAFT` (chưa duyệt, chưa ghi sổ tồn kho).
+   *   Phiếu đã `APPROVED`/`CONFIRMED` không từ chối được ở đây — vì đã có
+   *   vết duyệt/ghi sổ, phải dùng luồng hủy hoặc phiếu điều chỉnh.
+   * - Lý do từ chối bắt buộc (>= 5 ký tự): nội dung này được gửi tới chuông
+   *   realtime của Kế toán tổng hợp + Kế toán kho và ghi vào Nhật ký hoạt động.
+   * - Không đụng tới tồn kho (phiếu nháp chưa ghi sổ) -> không có bút toán nào
+   *   bị đảo, không cần chạy Inventory Core.
+   * - Khóa lạc quan `version` chặn ghi đè khi phiếu đã bị người khác sửa/duyệt.
+   */
+  async reject(
+    actor: AuthUser,
+    id: string,
+    input: RejectOutboundVoucherDto,
+  ) {
+    authorize(actor, 'outbound:reject');
+    // Giám đốc là vai trò duy nhất được từ chối (KTT/KHO không có quyền này).
+    if (actor.role !== 'DIRECTOR') denied();
+    const dto = validated(RejectOutboundVoucherDto, input);
+    const reason = dto.rejectReason.trim();
+    if (reason.length < 5)
+      fail(
+        'INVALID_REJECT_REASON',
+        'Lý do từ chối phiếu phải có ít nhất 5 ký tự',
+      );
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM goods_issue_notes WHERE id = ${id} FOR UPDATE`,
+        );
+        const current = await tx.goodsIssueNote.findUnique({
+          where: { id },
+          include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
+        });
+        if (!current) missing('OUTBOUND_NOT_FOUND');
+        if (current.status !== 'DRAFT')
+          fail(
+            'OUTBOUND_NOT_DRAFT',
+            'Chỉ từ chối được phiếu đang ở trạng thái nháp',
+          );
+        if (current.version !== dto.version)
+          fail(
+            'OUTBOUND_CHANGED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        const updated = await tx.goodsIssueNote.updateMany({
+          where: { id, status: 'DRAFT', version: dto.version },
+          data: {
+            status: 'REJECTED',
+            rejectedReason: reason,
+            version: dto.version + 1,
+          },
+        });
+        if (!updated.count)
+          fail(
+            'OUTBOUND_CHANGED',
+            'Phiếu đã thay đổi, vui lòng tải lại',
+          );
+        const afterReject = this.response(
+          await tx.goodsIssueNote.findUniqueOrThrow({
+            where: { id },
+            include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
+          }),
+        );
+        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ từ chối phiếu xuất.
+        try {
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: 'OUTBOUND_REJECT',
+              entity: 'outbound-voucher',
+              entityId: id,
+              detail: JSON.parse(
+                JSON.stringify({
+                  before: this.response(current as never),
+                  after: afterReject,
+                  reason,
+                }),
+              ) as never,
+            },
+          });
+        } catch {
+          // bỏ qua
+        }
+        // Thông báo realtime tới chuông của KTT + KHO.
+        // Ghi TRONG cùng transaction của việc chuyển trạng thái phiếu để
+        // không xảy ra tình trạng "phiếu đã bị từ chối nhưng chuông im".
+        await this.notifier.notifyOutboundRejected({
+          actorId: actor.id,
+          voucherId: id,
+          voucherNumber: current.issueNumber,
+          reason,
+          client: tx,
+        });
+        return afterReject;
+      }),
+    );
+  }
+
   private response(document: OutboundDocument) {
     const creator = (document as unknown as { createdBy?: { username?: string; fullName?: string } | null }).createdBy;
     return {
@@ -644,6 +767,7 @@ export class OutboundVoucherService {
       approvedById: document.approvedById,
       approvedAt: document.approvedAt,
       cancelReason: document.cancelReason,
+      rejectedReason: document.rejectedReason ?? null,
       version: document.version,
       lines: document.details.map((line) => ({
         id: line.id,

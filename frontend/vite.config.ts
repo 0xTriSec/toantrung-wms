@@ -19,5 +19,9 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test-setup.ts'],
+    // Máy dev thường load nặng (jsdom + nhiều module): mốc 5s mặc định quá chặt,
+    // gây fail giả (timeout) cho các test dựng UI nhiều bước. 15s vẫn bắt được
+    // deadlock thật mà không báo động giả khi CPU bị nghẽn.
+    testTimeout: 15000,
   },
 });

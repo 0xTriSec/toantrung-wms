@@ -36,8 +36,9 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `inbound:manage` | Tạo đơn nhập, ghi nhập, cập nhật trạng thái đơn nhập | Có | Có | | | | UC02, câu 5 |
 | `outbound:view` | Xem đơn và phiếu xuất | Có | Có | Có | Có (chờ xác nhận, câu 27) | | UC03, câu 18 |
 | `outbound:create` | Tạo phiếu xuất (trường hợp tự tạo) | Có | Có | | | | Câu 6 |
-| `outbound:confirm` | Xác nhận xuất kho theo phiếu | Có | Có | | | | UC03, câu 8 |
+| `outbound:confirm` | Xác nhận xuất kho theo phiếu (ghi sổ tồn kho). Chỉ xác nhận được phiếu đã ở trạng thái `APPROVED` | Có | Có | Có (Giám đốc tự duyệt thì tự xác nhận, không bắt buộc chờ Kế toán) | | | UC03, câu 8; quyết định vận hành 2026-11-28: Giám đốc xác nhận được như Kế toán tổng hợp |
 | `outbound:approve` | Duyệt lệnh xuất | | Có | Có (song duyệt full quyền cùng Kế toán tổng hợp, được duyệt cả phiếu do chính mình tạo) | | | Quyết định vận hành 2026-11-18: Kế toán tổng hợp và Giám đốc đều duyệt được mọi phiếu nháp |
+| `outbound:reject` | Từ chối phiếu xuất kèm lý do (bắt buộc ≥5 ký tự). Chuyển `DRAFT → REJECTED`, ghi `rejectedReason`, sinh thông báo nội bộ tới chuông của Kế toán tổng hợp và Kế toán kho, ghi nhật ký `OUTBOUND_REJECT` | | | Có (chỉ Giám đốc) | | | Quyết định vận hành 2026-11-28: Giám đốc từ chối phiếu xuất; Kế toán tổng hợp và Kế toán kho chỉ nhận thông báo, không được từ chối |
 | `journal:view` | Xem và tra cứu nhật ký, bảng kê phiếu nhập và xuất | Có | Có | Có | | | UC04, UC05 |
 | `journal:update` | Sửa dòng nhật ký | | Có | | | | UC09 |
 | `journal:cancel` | Hủy dòng nhật ký, bắt buộc lý do | | Có | | | | UC09, câu 13 |
@@ -53,7 +54,7 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `user:manage` | Quản lý tài khoản: tạo, sửa, đổi vai trò, khóa, mở khóa, ngừng sử dụng, kích hoạt lại, duyệt yêu cầu quên mật khẩu, xem lịch sử đăng nhập, xem và đánh dấu đã đọc cảnh báo an ninh đăng nhập thất bại theo IP (`GET/PATCH /security-alerts`, chỉ Kế toán tổng hợp) | | Có | | | | UC13, câu 20 |
 | `ai:use` | Hỏi đáp và gợi ý bằng AI | Có | Có | Có | | | UC14 |
 
-Tổng cộng 21 quyền. Kế toán tổng hợp có toàn bộ quyền của Kế toán kho (Chương 5), triển khai bằng cách gán đủ danh sách quyền trong seed, không làm cơ chế thừa kế vai trò.
+Tổng cộng 22 quyền. Kế toán tổng hợp có toàn bộ quyền của Kế toán kho (Chương 5), triển khai bằng cách gán đủ danh sách quyền trong seed, không làm cơ chế thừa kế vai trò.
 
 Đã loại khỏi ma trận so với bản trước:
 
@@ -72,12 +73,44 @@ Phân quyền theo vai trò chưa đủ cho các trường hợp sau.
 | Bộ phận kinh doanh | DESIGN DECISION (Q27 chưa chốt, đã triển khai 2026-11-18): chỉ xem phiếu xuất đã qua duyệt (`APPROVED`/`CONFIRMED`), ẩn `DRAFT` nội bộ và `CANCELLED`; response đã không trả giá/digest nên không lộ giá vốn. Khi BA chốt Q27 (scope theo hợp đồng phụ trách) thay filter bằng quan hệ hợp đồng cụ thể | Guard + `OutboundApprovalPolicy.salesReadScope()` ở backend |
 | Kế toán kho hủy phiếu nháp do mình tạo | DESIGN DECISION (đã triển khai 2026-11-18): `POST /inbound-vouchers/:id/cancel` mở endpoint `inbound:manage`; service kiểm tra `journal:cancel` (KTT hủy mọi DRAFT) hoặc `inbound:manage + createdBy === actor.id` (KHO chỉ hủy DRAFT do mình tạo); chỉ DRAFT chưa ghi sổ, lý do ≥5 ký tự, idempotent khi gọi lặp, ghi `INBOUND_CANCEL` | `InboundVoucherService.cancel()` ở backend (nơi thực thi cuối cùng), FE chỉ ẩn nút theo chủ sở hữu |
 | Kế toán tổng hợp hủy phiếu nhập ở mọi trạng thái | DESIGN DECISION 2026-11-18 (đã triển khai, chờ kiểm chứng API thật): KTT (`journal:cancel`) hủy cả DRAFT lẫn CONFIRMED đã ghi sổ — CONFIRMED được đảo tồn bằng bút toán `REVERSE_IN` trong cùng transaction (`INVENTORY_QUERY_POLICY` phải ánh xạ `REVERSE_IN -> OUT`), chuyển `CONFIRMED -> CANCELLED`, lý do ≥5 ký tự, ghi `INBOUND_CANCEL` nên nhật ký/thẻ kho/báo cáo đều hiện vết; hết tồn để đảo thì 409 `INSUFFICIENT_STOCK`; KHO vẫn chỉ tự hủy DRAFT của mình | `InboundVoucherService.cancel()` + `reverseConfirmedPostings()` ở backend, FE mở nút Hủy mọi trạng thái cho KTT |
-| Giám đốc | Đọc mở rộng (quyết định vận hành 2026-11-18): xem danh mục (`catalog:view`), nhật ký (`journal:view`), lịch sử (`history:view`), tồn kho/thẻ kho (`stock:view`), quản lý đợt kiểm kê + duyệt chênh lệch (`stocktake:manage`, `stocktake:approve`), duyệt lệnh xuất (`outbound:approve`), xuất báo cáo (`report:export`), dùng AI (`ai:use`); các endpoint ghi khác vẫn 403 | Guard phân quyền ở backend |
+| Giám đốc | Đọc mở rộng (quyết định vận hành 2026-11-18): xem danh mục (`catalog:view`), nhật ký (`journal:view`), lịch sử (`history:view`), tồn kho/thẻ kho (`stock:view`), quản lý đợt kiểm kê + duyệt chênh lệch (`stocktake:manage`, `stocktake:approve`), duyệt lệnh xuất (`outbound:approve`), xuất báo cáo (`report:export`), dùng AI (`ai:use`); các endpoint ghi khác vẫn 403. Quyết định vận hành 2026-11-28: thêm `outbound:reject` — Giám đốc từ chối được phiếu xuất nháp kèm lý do bắt buộc; hệ thống tự sinh thông báo nội bộ tới chuông của Kế toán tổng hợp + Kế toán kho và ghi nhật ký `OUTBOUND_REJECT` (lọc được ở `/audit-log` bằng bộ lọc "Từ chối"). Quyết định vận hành 2026-11-28 (lần 2): thêm `outbound:confirm` — **Giám đốc xác nhận được phiếu xuất đã duyệt** để tự hoàn tất vòng duyệt + ghi sổ tồn kho, không bắt buộc chờ Kế toán tổng hợp/Kho bấm | Guard phân quyền ở backend + `OutboundVoucherService.reject()` + `InternalNotificationService.notifyOutboundRejected()` + `OutboundVoucherService.confirm()` |
+
+#### Luồng từ chối phiếu xuất — LUÔN thủ công (chốt 2026-11-28)
+
+Từ chối phiếu xuất là hành động **bắt buộc do con người thực hiện**. Hệ thống **không** có bất kỳ đường tự động nào (không scheduler, không `@Cron`/`@Interval`, không job nền). Chuỗi bảo vệ 4 lớp:
+
+| Lớp | Nơi thực thi | Điều kiện bắt buộc |
+|---|---|---|
+| 1. Quyền | `@RequirePermissions('outbound:reject')` trên `POST /outbound-vouchers/:id/reject` | Chỉ vai trò có quyền này (`DIRECTOR`) |
+| 2. Vai trò | `OutboundVoucherService.reject()` — `authorize(actor, 'outbound:reject')` **và** `actor.role !== 'DIRECTOR'` → `denied()` | Phòng trường hợp bảng quyền bị chỉnh tay ngoài ý muốn |
+| 3. Trạng thái | `status !== 'DRAFT'` → 409 `OUTBOUND_NOT_DRAFT` | Chỉ phiếu **nháp** mới từ chối được (đã duyệt/ghi sổ thì phải dùng luồng hủy/điều chỉnh) |
+| 4. Lý do | `rejectReason` 5..500 ký tự, phải có ký tự không trắng (`class-validator` + kiểm tra lại trong service) | Không có lý do → không được từ chối |
+
+Ngoài ra có khóa lạc quan `version` (đọc kèm `SELECT … FOR UPDATE` trong transaction) để chặn ghi đè khi phiếu đã bị người khác sửa/duyệt trong lúc Giám đốc đang nhập lý do.
+
+**Giao diện bắt buộc:** nút "Từ chối" → modal yêu cầu lý do → chỉ khi lý do hợp lệ mới gọi API. Bấm "Xác nhận từ chối" khi textarea rỗng bị chặn ở FE (hiện lỗi inline, modal **không** đóng, phiếu **không** đổi trạng thái) và ở BE (400 `VALIDATION_ERROR`).
+
+**Ghi chú vận hành:** nếu thấy phiếu tự nhiên ở trạng thái "Đã từ chối" mà không có thao tác bấm → đó là dữ liệu do **script kiểm thử CLI** tạo, không phải hành vi hệ thống. Mọi script CLI ghi dữ liệu tiếng Việt phải ép UTF-8 (`[System.Text.Encoding]::UTF8.GetBytes($json)`), nếu không sẽ ghi thẳng ký tự `?` vào DB (lỗi kí tự trên chuông + nhật ký hoạt động).
 | Nhà cung cấp | Không dùng AI, không lọc thêm, không xuất Excel | Guard phân quyền ở backend |
 
 ### Phạm vi quyền của Kế toán tổng hợp
 
-Tài liệu BA mô tả Kế toán tổng hợp có "toàn bộ quyền của Kế toán kho" cộng thêm sửa và hủy dòng nhật ký, xem lịch sử, điều chỉnh giá, quản lý tài khoản (Chương 5, mục 5.1.3 và sơ đồ Đăng nhập), cộng thêm duyệt lệnh xuất theo quyết định song duyệt. Ma trận cho Kế toán tổng hợp 20 trên 21 quyền, chỉ không có `supplier-order:view-own` (của Nhà cung cấp). Giám đốc mở rộng đọc + duyệt (quyết định vận hành 2026-11-18): `catalog:view`, `journal:view`, `history:view`, `stock:view`, `stocktake:manage`, `stocktake:approve`, `outbound:view`, `outbound:approve`, `report:export`, `ai:use` — đủ dùng Nhật ký, Tồn kho, Thẻ kho, Danh mục, Duyệt xuất, Kiểm kê, Báo cáo mà không trắng trang 403.
+Tài liệu BA mô tả Kế toán tổng hợp có "toàn bộ quyền của Kế toán kho" cộng thêm sửa và hủy dòng nhật ký, xem lịch sử, điều chỉnh giá, quản lý tài khoản (Chương 5, mục 5.1.3 và sơ đồ Đăng nhập), cộng thêm duyệt lệnh xuất theo quyết định song duyệt. Ma trận cho Kế toán tổng hợp 20 trên 22 quyền, chỉ không có `supplier-order:view-own` (của Nhà cung cấp) và `outbound:reject` (dành riêng cho Giám đốc). Giám đốc mở rộng đọc + duyệt + từ chối + xác nhận (quyết định vận hành 2026-11-18 và 2026-11-28): `catalog:view`, `journal:view`, `history:view`, `stock:view`, `stocktake:manage`, `stocktake:approve`, `outbound:view`, `outbound:approve`, `outbound:reject`, `outbound:confirm`, `report:export`, `ai:use` — đủ dùng Nhật ký, Tồn kho, Thẻ kho, Danh mục, Duyệt xuất, Xác nhận xuất, Từ chối xuất, Kiểm kê, Báo cáo mà không trắng trang 403.
+
+#### Giám đốc tự XÁC NHẬN phiếu đã duyệt (chốt 2026-11-28)
+
+Trước đây vai trò `DIRECTOR` chỉ có `outbound:approve` + `outbound:reject`. Hệ quả: Giám đốc duyệt phiếu xuất xong, phiếu rơi vào trạng thái `APPROVED` và **phải chờ** Kế toán tổng hợp hoặc Kế toán kho bấm "Xác nhận" thì mới ghi sổ tồn kho — vòng nghiệp vụ bị đứt ở giữa.
+
+Quyết định vận hành: cấp thêm `outbound:confirm` cho `DIRECTOR`. Giám đốc **duyệt và xác nhận độc lập**, giống hệt Kế toán tổng hợp — vẫn cho phép KTT/KHO xác nhận phiếu do Giám đốc duyệt (song duyệt, không loại trừ ai).
+
+| Lớp | Nơi thực thi | Điều kiện bắt buộc |
+|---|---|---|
+| 1. Quyền | `@RequirePermissions('outbound:confirm')` trên `POST /outbound-vouchers/:id/confirm` | Vai trò có quyền này: KTT, KHO, **Giám đốc** |
+| 2. Trạng thái | `status !== 'APPROVED'` → 409 `OUTBOUND_NOT_APPROVED` | Chỉ xác nhận phiếu **đã duyệt** |
+| 3. Vết duyệt | `OutboundApprovalPolicy.canConfirm()` — `approvedById` phải là KTT hoặc Giám đốc, có quyền `outbound:approve`, `approvalDigest` phải khớp nội dung hiện tại | Phiếu bị sửa sau khi duyệt → không xác nhận được (409 `APPROVAL_UNVERIFIED`) |
+| 4. Idempotent | `status === 'CONFIRMED'` → trả về nguyên trạng thái, **không** ghi sổ tồn kho lần 2 | Xác nhận lặp không tạo giao dịch tồn kho trùng |
+
+**Ghi chú hành vi:** vì `outbound:confirm` là quyền *thực thi*, không phải quyền *xem*, nên Kế toán tổng hợp vẫn xác nhận được phiếu Giám đốc duyệt (không thay đổi luồng cũ), còn Giám đốc giờ có thể tự hoàn tất vòng duyệt của mình.
 
 Quản lý tài khoản (UC13) được hiểu như sau:
 

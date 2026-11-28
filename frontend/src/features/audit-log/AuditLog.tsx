@@ -44,6 +44,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   edit: "Sửa",
   confirm: "Xác nhận",
   cancel: "Hủy",
+  reject: "Từ chối",
   adjust: "Điều chỉnh",
   "stocktake-create": "Tạo đợt kiểm kê",
   "stocktake-count": "Nhập số kiểm",
@@ -322,7 +323,8 @@ function PermissionMatrix({ data }: AuditPageProps) {
             }}
           />
           <div className="al-permission-note">
-            Nguồn chuẩn: <b>authorization-matrix.md</b> + <b>backend/prisma/seed.ts</b> (5 vai trò cố định, 21 quyền, chỉ Kế toán tổng hợp có <b>user:manage</b>).
+            Nguồn chuẩn: <b>authorization-matrix.md</b> + <b>backend/prisma/seed.ts</b> (5 vai trò cố định, 22 quyền, chỉ Kế toán tổng hợp có <b>user:manage</b>).
+            Giám đốc có thể <b>Duyệt</b> và <b>Từ chối</b> phiếu xuất; lý do từ chối được gửi tới chuông realtime của Kế toán tổng hợp và Kế toán kho.
             Kinh doanh chỉ xem phiếu xuất đã duyệt, không thấy giá vốn. Nhà cung cấp chỉ xem đơn của chính mình theo Mã KH.
             Mela AI beta: Kế toán kho · Kế toán tổng hợp · Giám đốc.
           </div>
@@ -370,6 +372,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
       : actionFilter === "edit" ? "UPDATE"
       : actionFilter === "confirm" ? "CONFIRM"
       : actionFilter === "cancel" ? "CANCEL"
+      : actionFilter === "reject" ? "REJECT"
       : actionFilter === "stocktake-create" ? "STOCKTAKE_CREATE"
       : actionFilter === "stocktake-count" ? "STOCKTAKE_COUNT"
       : actionFilter === "stocktake-submit" ? "STOCKTAKE_SUBMIT"
@@ -604,6 +607,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
                   { label: "Sửa", value: "edit" },
                   { label: "Xác nhận", value: "confirm" },
                   { label: "Hủy", value: "cancel" },
+                  { label: "Từ chối", value: "reject" },
                   { label: "Điều chỉnh", value: "adjust" },
                 ],
               },

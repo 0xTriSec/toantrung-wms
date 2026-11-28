@@ -17,7 +17,7 @@ vi.mock('../stocktake/stocktakeApi', () => ({
 }));
 
 const G = globalThis as any;
-function renderInv(view: 'materials' | 'lots' = 'materials') {
+function renderInv(view: 'materials' = 'materials') {
   G.__invUser = { permissions: ['stock:view'] };
   return render(<MemoryRouter><InventoryPage view={view} /></MemoryRouter>);
 }
@@ -64,10 +64,5 @@ describe('InventoryPage live (Bac 1)', () => {
     await waitFor(() => expect(screen.getAllByText('Dữ liệu trực tiếp').length).toBeGreaterThan(0));
     const search = container.querySelector('input[placeholder*="Tìm mã"]') as HTMLInputElement;
     expect(search).not.toBeNull();
-  });
-  it('lot chua quan ly: khong co lotCode thi bao Chua co lo', async () => {
-    G.__invReport = async () => ({ items: [row({ lotCode: null })], asOf: '2026-11-17T00:00:00Z' });
-    renderInv('lots');
-    await waitFor(() => expect(screen.getByText(/Chưa có lô nào trong hệ thống/)).toBeInTheDocument());
   });
 });

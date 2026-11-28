@@ -48,7 +48,7 @@ function parse(html: string) {
 }
 
 describe('Sidebar theo ma tran quyen that', () => {
-  it('WAREHOUSE_ACCOUNTANT: icon Nhat Ky rieng (1 muc) + nhom Ton kho (5 muc), khong trung', () => {
+  it('WAREHOUSE_ACCOUNTANT: icon Nhat Ky rieng (1 muc) + nhom Ton kho (4 muc), khong trung', () => {
     const journal = parse(render(ROUTES.inventoryJournal, WAREHOUSE_PERMS));
     expect(journal.sectionTitle).toBe('Nhật Ký Nhập - Xuất');
     expect(journal.menu.map((m) => m.label)).toEqual([
@@ -62,7 +62,6 @@ describe('Sidebar theo ma tran quyen that', () => {
       'Tồn kho theo mã vật tư',
       'Tồn theo công cụ dụng cụ',
       'Tồn theo vật tư thu hồi',
-      'Tồn theo mã lô',
       'Thẻ kho',
     ]);
     expect(new Set(stock.menu.map((m) => m.label)).size).toBe(stock.menu.length);
@@ -81,14 +80,13 @@ describe('Sidebar theo ma tran quyen that', () => {
         'Nhật Ký Nhập - Xuất',
       ]);
     }
-    for (const path of [ROUTES.inventory, ROUTES.inventoryTools, ROUTES.inventoryRecovered, ROUTES.inventoryLots, ROUTES.inventoryStockCard]) {
+    for (const path of [ROUTES.inventory, ROUTES.inventoryTools, ROUTES.inventoryRecovered, ROUTES.inventoryStockCard]) {
       const { sectionTitle, menu } = parse(render(path, WAREHOUSE_PERMS));
       expect(sectionTitle, path).toBe('Tồn kho');
       expect(menu.map((m) => m.label), path).toEqual([
         'Tồn kho theo mã vật tư',
         'Tồn theo công cụ dụng cụ',
         'Tồn theo vật tư thu hồi',
-        'Tồn theo mã lô',
         'Thẻ kho',
       ]);
     }
@@ -101,7 +99,6 @@ describe('Sidebar theo ma tran quyen that', () => {
       'Tồn kho theo mã vật tư',
       'Tồn theo công cụ dụng cụ',
       'Tồn theo vật tư thu hồi',
-      'Tồn theo mã lô',
       'Thẻ kho',
     ]);
     expect(rail.some((r) => r.label === 'Tồn kho')).toBe(true);

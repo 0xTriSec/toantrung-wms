@@ -83,6 +83,10 @@ function mapRawActionToEntryAction(raw: string): AuditLogEntry["action"] {
   if (upper.includes("STOCKTAKE_SUBMIT")) return "stocktake-submit";
   if (upper.includes("STOCKTAKE_APPROVE")) return "stocktake-approve";
   if (upper.includes("STOCKTAKE_CANCEL")) return "stocktake-cancel";
+  // Từ chối (REJECT) — Giám đốc từ chối phiếu xuất. Kiểm tra TRƯỚC "CANCEL"
+  // vì "OUTBOUND_REJECT" không chứa "CANCEL", nhưng "REJECT" phải được ưu tiên
+  // để không bị gộp nhầm vào "cancel".
+  if (upper.includes("REJECT")) return "reject";
   if (upper.includes("CANCEL")) return "cancel";
   // Duyệt (APPROVE) và xác nhận ghi sổ (CONFIRM) đều là bước xác nhận;
   // gộp về "confirm" để badge hiển thị "Xác nhận" thay vì "Điều chỉnh" gây hiểu nhầm.
@@ -114,6 +118,7 @@ export const STOCK_STATUS_VI: Record<string, string> = {
   CONFIRMED: "Đã xác nhận",
   APPROVED: "Đã duyệt",
   CANCELLED: "Đã hủy",
+  REJECTED: "Đã từ chối",
   IN_PROGRESS: "Đang kiểm",
   PENDING_APPROVAL: "Chờ duyệt",
 };
@@ -152,6 +157,13 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     detailText(detail, ["after", "cancelReason"]) ||
     detailText(detail, ["cancelReason"]) ||
     "";
+  // Lý do từ chối (Giám đốc từ chối phiếu xuất) — nằm ở `after.rejectedReason`
+  // hoặc `reason` do BE ghi kèm trong detail của OUTBOUND_REJECT.
+  const rejectReason =
+    detailText(detail, ["after", "rejectedReason"]) ||
+    detailText(detail, ["rejectedReason"]) ||
+    detailText(detail, ["reason"]) ||
+    "";
   const note = detailText(detail, ["after", "note"]) || detailText(detail, ["note"]) || "";
   // G5: hiển thị giá trị cũ/mới bằng tiếng Việt nghiệp vụ.
   const oldValue = beforeStatus
@@ -161,10 +173,11 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
       : "—";
   const newValue = afterStatus
     ? `Trạng thái: ${viStatus(afterStatus)}`
-    : cancelReason || note || "—";
+    : cancelReason || rejectReason || note || "—";
   const upperRaw = String(item.action || "").toUpperCase();
   const reason =
     cancelReason ||
+    rejectReason ||
     note ||
     (upperRaw === "STOCKTAKE_CREATE"
       ? "Tạo đợt kiểm kê"
@@ -190,6 +203,10 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
                     : entity === "stocktake"
                       ? "Duyệt đợt kiểm kê"
                       : "Xác nhận nhập kho, ghi tăng tồn"
+                  : action === "reject"
+                    ? entity === "outbound-voucher"
+                      ? "Giám đốc từ chối phiếu xuất"
+                      : "Từ chối"
                   : action === "create"
                     ? entity === "outbound-voucher"
                       ? "Tạo phiếu xuất nháp"

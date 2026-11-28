@@ -18,8 +18,9 @@ const PERMISSIONS = [
   { code: 'inbound:manage', resource: 'inbound', action: 'manage', description: 'Tạo đơn nhập, ghi nhập, cập nhật trạng thái' },
   { code: 'outbound:view', resource: 'outbound', action: 'view', description: 'Xem đơn và phiếu xuất' },
   { code: 'outbound:create', resource: 'outbound', action: 'create', description: 'Tạo phiếu xuất (tự tạo)' },
-  { code: 'outbound:confirm', resource: 'outbound', action: 'confirm', description: 'Xác nhận xuất kho' },
+  { code: 'outbound:confirm', resource: 'outbound', action: 'confirm', description: 'Xác nhận xuất kho theo phiếu đã duyệt (KTT, KHO, Giám đốc)' },
   { code: 'outbound:approve', resource: 'outbound', action: 'approve', description: 'Duyệt lệnh xuất (chờ xác nhận Q25,26)' },
+  { code: 'outbound:reject', resource: 'outbound', action: 'reject', description: 'Từ chối phiếu xuất kèm lý do (Giám đốc)' },
   { code: 'journal:view', resource: 'journal', action: 'view', description: 'Xem và tra cứu nhật ký' },
   { code: 'journal:update', resource: 'journal', action: 'update', description: 'Sửa dòng nhật ký' },
   { code: 'journal:cancel', resource: 'journal', action: 'cancel', description: 'Hủy dòng nhật ký' },
@@ -39,7 +40,7 @@ const PERMISSIONS = [
 const MATRIX: Record<string, string[]> = {
   WAREHOUSE_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'],
   GENERAL_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','outbound:approve','journal:view','journal:update','journal:cancel','history:view','stock:view','stocktake:manage','stocktake:approve','recovery:manage','ccdc:manage','costing:adjust','report:export','user:manage','ai:use'],
-  DIRECTOR: ['catalog:view','outbound:view','outbound:approve','journal:view','history:view','stock:view','stocktake:manage','stocktake:approve','report:export','ai:use'],
+  DIRECTOR: ['catalog:view','outbound:view','outbound:approve','outbound:reject','outbound:confirm','journal:view','history:view','stock:view','stocktake:manage','stocktake:approve','report:export','ai:use'],
   SALES: ['outbound:view'],
   SUPPLIER: ['supplier-order:view-own'],
 };
@@ -123,7 +124,7 @@ async function main() {
       });
     }
   }
-  console.log('Seed OK: 5 roles, 21 permissions. Chạy lại seed sẽ đặt lại toàn bộ ma trận quyền theo seed.ts');
+  console.log('Seed OK: 5 roles, 22 permissions. Chạy lại seed sẽ đặt lại toàn bộ ma trận quyền theo seed.ts');
   const demo = await seedDemoCatalog(prisma);
   console.log(
     `Seed demo catalog OK: ${demo.materials} materials, ${demo.warehouses} warehouses, ${demo.suppliers} suppliers, ${demo.projectSites} project-sites, ${demo.recipients} recipients. Chạy lại seed không tạo trùng (upsert theo code).`,

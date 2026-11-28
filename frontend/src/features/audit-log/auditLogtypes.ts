@@ -1,4 +1,4 @@
-export type AuditAction = "create" | "edit" | "confirm" | "cancel" | "adjust" | "stocktake-create" | "stocktake-count" | "stocktake-submit" | "stocktake-approve" | "stocktake-cancel";
+export type AuditAction = "create" | "edit" | "confirm" | "cancel" | "reject" | "adjust" | "stocktake-create" | "stocktake-count" | "stocktake-submit" | "stocktake-approve" | "stocktake-cancel";
 
 export interface AuditLogEntry {
   id: string;

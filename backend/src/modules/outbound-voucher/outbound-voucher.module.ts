@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { PrismaModule } from '../../common/prisma.module';
 import { InventoryCoreModule } from '../inventory-core';
+import { InternalNotificationModule } from '../internal-notification/internal-notification.module';
+import { InternalNotificationService } from '../internal-notification/internal-notification.service';
 import {
   OUTBOUND_ADAPTERS,
   type OutboundAdapters,
@@ -19,7 +21,7 @@ export class OutboundVoucherModule {
   static unconfigured(): DynamicModule {
     return {
       module: OutboundVoucherModule,
-      imports: [PrismaModule, InventoryCoreModule],
+      imports: [PrismaModule, InventoryCoreModule, InternalNotificationModule],
       controllers: [OutboundVoucherController],
       providers: [OutboundVoucherService],
       exports: [OutboundVoucherService],
@@ -36,7 +38,12 @@ export class OutboundVoucherModule {
   }): DynamicModule {
     return {
       module: OutboundVoucherModule,
-      imports: [PrismaModule, InventoryCoreModule, ...(options.imports ?? [])],
+      imports: [
+        PrismaModule,
+        InventoryCoreModule,
+        InternalNotificationModule,
+        ...(options.imports ?? []),
+      ],
       controllers: [OutboundVoucherController],
       providers: [
         ...(options.providers ?? []),

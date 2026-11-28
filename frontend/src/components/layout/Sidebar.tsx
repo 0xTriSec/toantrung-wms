@@ -86,7 +86,6 @@ export default function Sidebar() {
     { label: 'Tồn kho theo mã vật tư', to: ROUTES.inventory, end: true, permission: 'stock:view' },
     { label: 'Tồn theo công cụ dụng cụ', to: ROUTES.inventoryTools, end: true, permission: 'stock:view' },
     { label: 'Tồn theo vật tư thu hồi', to: ROUTES.inventoryRecovered, end: true, permission: 'stock:view' },
-    { label: 'Tồn theo mã lô', to: ROUTES.inventoryLots, end: true, permission: 'stock:view' },
     { label: 'Thẻ kho', to: ROUTES.inventoryStockCard, end: true, permission: 'stock:view' },
   ] : inboundActive ? [
     { label: 'Danh sách phiếu nhập', to: ROUTES.inbound, end: true, permission: 'inbound:manage' },
@@ -104,7 +103,7 @@ export default function Sidebar() {
   ] : catalogActive ? [
     { label: 'Danh mục vật tư', to: ROUTES.materialCatalog, end: true, permission: 'catalog:view' },
     { label: 'Danh mục công trình', to: ROUTES.materialCatalogProjects, permission: 'catalog:view' },
-    { label: 'Danh mục đối tác', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
+    { label: 'Nhà cung cấp', to: ROUTES.materialCatalogSuppliers, permission: 'catalog:view' },
     { label: 'Đối tượng nhận', to: ROUTES.materialCatalogRecipients, permission: 'catalog:view' },
   ] : supplierActive ? [
     { label: 'Đơn hàng của tôi', to: ROUTES.supplierOrders, end: true, permission: 'supplier-order:view-own' },
@@ -138,7 +137,7 @@ export default function Sidebar() {
 
   function isRailGroupActive(to: string) {
     if (to === ROUTES.inventoryJournal) return journalActive;
-    if (to === ROUTES.inventory || to === ROUTES.inventoryTools || to === ROUTES.inventoryRecovered || to === ROUTES.inventoryLots || to === ROUTES.inventoryStockCard || to === ROUTES.inventoryFinished) return stockActive;
+    if (to === ROUTES.inventory || to === ROUTES.inventoryTools || to === ROUTES.inventoryRecovered || to === ROUTES.inventoryStockCard || to === ROUTES.inventoryFinished) return stockActive;
     if (to === ROUTES.inbound) return inboundActive;
     if (to === ROUTES.outbound) return outboundActive;
     if (to === ROUTES.materialCatalog) return catalogActive;

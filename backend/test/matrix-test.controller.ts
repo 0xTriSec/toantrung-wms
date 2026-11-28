@@ -33,6 +33,10 @@ export class MatrixTestController {
   @RequirePermissions('outbound:approve')
   outboundApprove() { return { ok: true }; }
 
+  @Get('outbound-reject')
+  @RequirePermissions('outbound:reject')
+  outboundReject() { return { ok: true }; }
+
   @Get('journal-view')
   @RequirePermissions('journal:view')
   journalView() { return { ok: true }; }

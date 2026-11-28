@@ -31,6 +31,7 @@ import {
   type InboundApiLine,
   type InboundVoucher,
 } from './inboundVoucherApi';
+import { notifyInventoryChanged } from '../inventory/inventoryRealtime';
 
 import type {
   ReceiptFormValues,
@@ -539,6 +540,7 @@ export default function PurchaseOrderFormPage() {
         });
         await transitionInboundVoucher(updated.id, updated.version, 'ORDERED');
         messageApi.success('Đã gửi đơn cho NCC — chờ NCC xác nhận & giao hàng');
+        notifyInventoryChanged('inbound-changed');
         navigate(INBOUND_PATH);
       } catch (err) {
         messageApi.error(describeInboundError(err));
@@ -553,6 +555,7 @@ export default function PurchaseOrderFormPage() {
       const created = await createInboundVoucher(payload);
       await transitionInboundVoucher(created.id, created.version, 'ORDERED');
       messageApi.success('Đã gửi đơn cho NCC — chờ NCC xác nhận & giao hàng');
+      notifyInventoryChanged('inbound-changed');
       navigate(INBOUND_PATH);
     } catch (err) {
       if (!isNetworkFallbackError(err)) {

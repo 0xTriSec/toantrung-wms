@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import InventoryJournalPage from './InventoryJournalPage';
+
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({ user: (globalThis as any).__jUser ?? null }),
+}));
+vi.mock('./journalApi', () => ({
+  fetchInventoryJournal: (...a: unknown[]) => (globalThis as any).__jFetch(...a),
+}));
+
+const G = globalThis as any;
+function renderJ(perms: string[] = ['journal:view']) {
+  G.__jUser = { permissions: perms };
+  return render(<MemoryRouter><InventoryJournalPage /></MemoryRouter>);
+}
+
+const mv = (over: Record<string, unknown> = {}) => ({
+  id: '1', documentDate: '2026-11-10', sequence: '1', documentNumber: 'PNK001',
+  operationType: 'PURCHASE_RECEIPT', direction: 'IN', quantity: '5',
+  materialCode: 'N_A35', materialName: 'Bo xu ly', unit: 'Cai',
+  lotCode: null, warehouseCode: 'KCTY', projectCode: null,
+  stockType: 'MATERIAL', partnerCode: null, spctCode: null,
+  description: 'Nhap mua', status: 'POSTED', ...over,
+});
+
+const ok = (items: unknown[]) => async () => ({
+  items, total: items.length, page: 1, pageSize: 20,
+  from: null, to: '2026-11-17', asOf: '2026-11-17T00:00:00Z',
+});
+
+describe('Cot "Trang thai" cua Nhat ky Nhap - Xuat dong bo voi phieu goc', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('phieu NHAP: hien 6 nhan theo vong doi (Nhap / NCC da nhan don / Cho kiem nhan / Da ghi nhan / Hoan thanh / Da huy)', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'a1', documentNumber: 'PNK-DRAFT', sourceType: 'RECEIPT', sourceStatus: 'DRAFT' }),
+      mv({ id: 'a2', documentNumber: 'PNK-ORDERED', sourceType: 'RECEIPT', sourceStatus: 'ORDERED' }),
+      mv({ id: 'a3', documentNumber: 'PNK-DELIV', sourceType: 'RECEIPT', sourceStatus: 'DELIVERING' }),
+      mv({ id: 'a4', documentNumber: 'PNK-REC', sourceType: 'RECEIPT', sourceStatus: 'CONFIRMED' }),
+      mv({
+        id: 'a5', documentNumber: 'PNK-DONE', sourceType: 'RECEIPT',
+        sourceStatus: 'CONFIRMED', lotCode: 'LOT-1', sourceConfirmedBy: 'u1',
+      }),
+      mv({ id: 'a6', documentNumber: 'PNK-CANC', sourceType: 'RECEIPT', sourceStatus: 'CANCELLED' }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('PNK-DRAFT')).toBeInTheDocument());
+    expect(screen.getByText('NCC đã nhận đơn')).toBeInTheDocument();
+    expect(screen.getByText('Chờ kiểm nhận')).toBeInTheDocument();
+    expect(screen.getByText('Đã ghi nhận')).toBeInTheDocument();
+    expect(screen.getByText('Hoàn thành')).toBeInTheDocument();
+    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
+    // "Nháp" xuất hiện cho phiếu nhập DRAFT.
+    expect(screen.getAllByText('Nháp').length).toBeGreaterThan(0);
+  });
+
+  it('phieu XUAT: hien 4 nhan theo vong doi (Nhap / Da duyet / Hoan thanh / Da huy)', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'b1', documentNumber: 'PXK-DRAFT', direction: 'OUT', operationType: 'ISSUE', sourceType: 'ISSUE', sourceStatus: 'DRAFT' }),
+      mv({ id: 'b2', documentNumber: 'PXK-APPR', direction: 'OUT', operationType: 'ISSUE', sourceType: 'ISSUE', sourceStatus: 'APPROVED' }),
+      mv({ id: 'b3', documentNumber: 'PXK-DONE', direction: 'OUT', operationType: 'ISSUE', sourceType: 'ISSUE', sourceStatus: 'CONFIRMED' }),
+      mv({ id: 'b4', documentNumber: 'PXK-CANC', direction: 'OUT', operationType: 'ISSUE', sourceType: 'ISSUE', sourceStatus: 'CANCELLED' }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('PXK-APPR')).toBeInTheDocument());
+    expect(screen.getByText('Đã duyệt')).toBeInTheDocument();
+    expect(screen.getByText('Hoàn thành')).toBeInTheDocument();
+    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
+    expect(screen.getAllByText('Nháp').length).toBeGreaterThan(0);
+  });
+
+  it('KHONG con hien nhan chung "Da ghi so" o cot trang thai khi co phieu goc', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'c1', documentNumber: 'PNK-1', sourceType: 'RECEIPT', sourceStatus: 'ORDERED' }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('PNK-1')).toBeInTheDocument());
+    // "Đã ghi sổ" chỉ còn trong phụ đề mô tả, KHÔNG còn trong cột trạng thái.
+    const cells = document.querySelectorAll('td');
+    const statusCells = Array.from(cells).map((c) => c.textContent ?? '');
+    expect(statusCells.some((t) => t.includes('Đã ghi sổ'))).toBe(false);
+  });
+
+  it('but toan khong gan phieu goc -> nhan trung tinh, khong bia trang thai', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'd1', documentNumber: 'OPEN-1', sourceType: 'LEDGER', sourceStatus: null }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('OPEN-1')).toBeInTheDocument());
+    expect(screen.getByText('Đã ghi sổ')).toBeInTheDocument();
+  });
+
+  it('mo modal chi tiet cung hien trang thai phieu goc, khong phai "Da ghi so"', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'e1', documentNumber: 'PNK-OPEN', sourceType: 'RECEIPT', sourceStatus: 'DELIVERING' }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('PNK-OPEN')).toBeInTheDocument());
+    await waitFor(() => {
+      screen.getByRole('button', { name: /PNK-OPEN/ }).click();
+    });
+    await waitFor(() => expect(screen.getAllByText('Chờ kiểm nhận').length).toBeGreaterThan(0));
+  });
+});

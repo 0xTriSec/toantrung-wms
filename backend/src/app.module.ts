@@ -30,6 +30,7 @@ import { AuditLogModule } from './modules/audit-log/audit-log.module';
 import { SupplierOrderModule } from './modules/supplier-order/supplier-order.module';
 import { SupplierPortalModule } from './modules/supplier-portal/supplier-portal.module';
 import { OutboundVoucherModule } from './modules/outbound-voucher/outbound-voucher.module';
+import { InternalNotificationModule } from './modules/internal-notification/internal-notification.module';
 import { OutboundCatalogAdapter } from './modules/outbound-voucher/prisma-catalog.adapter';
 import { OutboundApprovalPolicy } from './modules/outbound-voucher/outbound-approval.policy';
 import { StocktakeModule } from './modules/stocktake/stocktake.module';
@@ -90,9 +91,11 @@ const inventoryQueryModule = InventoryJournalModule.registerAsync({
     AiAssistantModule,
     InboundVoucherModule,
     AuditLogModule,
+    InternalNotificationModule,
     SupplierOrderModule,
     SupplierPortalModule,
     OutboundVoucherModule.registerAsync({
+      imports: [InternalNotificationModule],
       providers: [OutboundCatalogAdapter, OutboundApprovalPolicy],
       inject: [OutboundCatalogAdapter, OutboundApprovalPolicy],
       useFactory: (catalog: OutboundCatalogAdapter, policy: OutboundApprovalPolicy) => ({

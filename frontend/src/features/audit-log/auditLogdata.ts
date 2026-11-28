@@ -3,7 +3,7 @@ import type { AuditLogData } from "./auditLogtypes";
 /**
  * Ma trận phân quyền hiển thị tại tab "Vai trò & phân quyền".
  * Nguồn chuẩn: docs/02-design/authorization-matrix.md + backend/prisma/seed.ts (MATRIX).
- * 5 vai trò cố định, 21 quyền. Chỉ dùng để hiển thị — không sửa quyền ở đây.
+ * 5 vai trò cố định, 22 quyền. Chỉ dùng để hiển thị — không sửa quyền ở đây.
  */
 export const auditLogMockData: AuditLogData = {
   roles: [
@@ -23,7 +23,7 @@ export const auditLogMockData: AuditLogData = {
       key: "board",
       name: "Giám đốc",
       description:
-        "Xem báo cáo, đồng duyệt lệnh xuất, duyệt chênh lệch, dùng AI",
+        "Xem báo cáo, đồng duyệt và từ chối lệnh xuất, duyệt chênh lệch, dùng AI",
     },
     {
       key: "sales",
@@ -92,11 +92,11 @@ export const auditLogMockData: AuditLogData = {
     },
     {
       key: "outbound-confirm",
-      functionName: "Xác nhận xuất kho theo phiếu",
+      functionName: "Xác nhận xuất kho theo phiếu (KTT / KHO / Giám đốc)",
       group: "Xuất kho",
       warehouseAccountant: true,
       generalAccountant: true,
-      boardOfDirectors: false,
+      boardOfDirectors: true,
       sales: false,
       supplier: false,
     },
@@ -106,6 +106,16 @@ export const auditLogMockData: AuditLogData = {
       group: "Xuất kho",
       warehouseAccountant: false,
       generalAccountant: true,
+      boardOfDirectors: true,
+      sales: false,
+      supplier: false,
+    },
+    {
+      key: "outbound-reject",
+      functionName: "Từ chối phiếu xuất kèm lý do (gửi chuông KTT + KHO)",
+      group: "Xuất kho",
+      warehouseAccountant: false,
+      generalAccountant: false,
       boardOfDirectors: true,
       sales: false,
       supplier: false,

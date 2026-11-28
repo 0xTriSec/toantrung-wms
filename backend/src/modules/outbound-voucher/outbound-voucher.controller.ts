@@ -33,6 +33,7 @@ import {
   OutboundVoucherResponseDto,
   RecipientPageDto,
   RecipientResponseDto,
+  RejectOutboundVoucherDto,
   UpdateOutboundVoucherDto,
   UpdateRecipientDto,
   VoucherQueryDto,
@@ -139,6 +140,27 @@ export class OutboundVoucherController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.service.approve(actor, id);
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  @RequirePermissions('outbound:reject')
+  @ApiOkResponse({ type: OutboundVoucherResponseDto })
+  @ApiOperation({
+    summary:
+      'Giám đốc từ chối phiếu xuất; bắt buộc có lý do, gửi thông báo realtime tới KTT + KHO',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'OUTBOUND_NOT_DRAFT / OUTBOUND_CHANGED / INVALID_REJECT_REASON',
+  })
+  reject(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: RejectOutboundVoucherDto,
+  ) {
+    return this.service.reject(actor, id, dto);
   }
 
   @Get(':id')

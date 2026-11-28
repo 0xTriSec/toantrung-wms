@@ -199,12 +199,80 @@ Khi module `audit-log` sẵn sàng, Backend Lead quyết định gộp `auth_eve
 | Mật khẩu tạm không được lưu dạng đọc được | Chỉ băm vào `password_hash`, hiển thị một lần khi duyệt (xem câu hỏi 28) |
 | `partner_id` tham chiếu bảng đối tượng nhập | Thêm khóa ngoại khi module `supplier` có bảng, hiện để cột không ràng buộc |
 
+### 4.1 Bảng nghiệp vụ sinh ra từ module phiếu xuất (Giai đoạn 2 — P0.1, 2026-11-28)
+
+Hai thay đổi lưu trữ phát sinh từ luồng "Giám đốc từ chối & xác nhận phiếu xuất". Chi tiết nghiệp vụ tại [authorization-matrix.md](../authorization-matrix.md) và [outbound-notification-api.md](../api-spec/outbound-notification-api.md).
+
+#### Cột bổ sung trên `goods_issue_notes`
+
+```prisma
+// Giai đoạn 2 (P0.1): Giám đốc TỪ CHỐI phiếu xuất -> REJECTED + lý do.
+// Cột nullable để các phiếu tạo trước tính năng này không bị ảnh hưởng.
+rejectedReason  String?  @map("rejected_reason") @db.Text
+```
+
+#### Bảng `internal_notifications`
+
+```prisma
+// Thông báo nội bộ (chuông realtime) — Giai đoạn 2 (P0.1).
+// Dùng để báo "Giám đốc từ chối phiếu xuất" cho Kế toán tổng hợp và Kế toán kho.
+// recipient_id = NULL + recipient_role != NULL nghĩa là gửi tới nhóm tài khoản theo vai trò.
+model InternalNotification {
+  id            String   @id @default(uuid())
+  type          String   @default("OUTBOUND_REJECTED") @db.VarChar(50)
+  title         String   @db.VarChar(200)
+  body          String?  @db.Text
+  entity        String?  @db.VarChar(50)
+  entityId      String?  @map("entity_id") @db.VarChar(100)
+  reason        String?  @db.Text
+  actorId       String?  @map("actor_id")
+  recipientId   String?  @map("recipient_id")
+  recipientRole String?  @map("recipient_role") @db.VarChar(50)
+  status        String   @default("UNREAD") @db.VarChar(20)
+  readAt        DateTime? @map("read_at") @db.Timestamp
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([recipientId, createdAt], map: "idx_internal_notifications_recipient_created")
+  @@index([recipientRole, createdAt], map: "idx_internal_notifications_role_created")
+  @@index([status, createdAt], map: "idx_internal_notifications_status_created")
+  @@map("internal_notifications")
+}
+```
+
+| Cột | Ý nghĩa | Ràng buộc |
+|---|---|---|
+| `id` | Khóa chính UUID | `@id @default(uuid())` |
+| `type` | Loại thông báo | `OUTBOUND_REJECTED` (mở rộng được) |
+| `title` | Tiêu đề hiển thị trên chuông | ≤ 200 ký tự |
+| `body` / `reason` | Nội dung, lý do từ chối | `Text`, nullable |
+| `entity` / `entity_id` | Loại + định danh đối tượng nghiệp vụ | `outbound-voucher` + id phiếu |
+| `actor_id` | Người **gây ra** thông báo (Giám đốc từ chối) | Nullable; **không** thuộc điều kiện nhận |
+| `recipient_id` | Gửi riêng cho một tài khoản | Nullable; dùng cho thông báo cá nhân |
+| `recipient_role` | Gửi cho **nhóm** tài khoản theo vai trò | `GENERAL_ACCOUNTANT` / `WAREHOUSE_ACCOUNTANT` |
+| `status` | `UNREAD` / `READ` | Mặc định `UNREAD` |
+| `read_at` | Thời điểm đánh dấu đã đọc | Nullable |
+
+**Ràng buộc nghiệp vụ (thực thi ở tầng service, không chỉ ở giao diện):**
+
+| Ràng buộc | Cách thực thi |
+|---|---|
+| Mỗi thông báo phải có **một** đích nhận: `recipient_id` hoặc `recipient_role` | Service luôn tạo theo vai trò; truy vấn lọc theo `recipient_id = tôi HOẶC recipient_role = vai trò của tôi` |
+| Người gây ra thông báo không tự nhận được thông báo của mình | `actor_id` **không** nằm trong điều kiện nhận → Giám đốc không thấy thông báo do chính mình tạo |
+| Không lộ thông báo của người khác | Mọi truy vấn đều gắn điều kiện nhận; `markOneRead` trả `updated = 0` cho thông báo không thuộc về mình (không phân biệt "không tồn tại" với "không thuộc về tôi") |
+| Ghi thông báo không được làm hỏng nghiệp vụ từ chối | Lỗi ghi thông báo được **nuốt** (fail-safe) — phiếu đã chuyển `REJECTED` vẫn giữ nguyên; người dùng xem lý do ở Nhật ký hoạt động |
+| Thông báo và chuyển trạng thái phiếu cùng nhất quán | Ghi bằng client `tx` của **cùng transaction** với việc chuyển trạng thái → không có tình trạng "phiếu đã từ chối nhưng chuông im" |
+| Không xóa cứng thông báo | Giữ lịch sử; chỉ đổi `status` sang `READ` |
+
+**Migration:** `backend/prisma/migrations/20261128000000_outbound_reject_and_internal_notifications/` — tạo bảng `internal_notifications` với 3 chỉ mục nêu trên và thêm cột `goods_issue_notes.rejected_reason`. Migration `20261128010000_director_outbound_confirm/` chỉ thêm **1** dòng vào `role_permissions` (cấp `outbound:confirm` cho `DIRECTOR`), idempotent, không đổi schema.
+
+**Quyền đọc:** `outbound:view` — người nhận thông báo là Kế toán tổng hợp + Kế toán kho (đều có quyền này). Endpoint dùng `@AuthenticatedOnly()` (không gắn quyền cứng ở controller) vì phạm vi nhận phải do service quyết định theo người đang gọi.
+
 ## 5. Dữ liệu khởi tạo (seed)
 
 | Dữ liệu | Nội dung |
 |---|---|
 | Role | 5 vai trò ở `authorization-matrix.md` |
-| Permission | 21 quyền ở `authorization-matrix.md` |
+| Permission | 22 quyền ở `authorization-matrix.md` (21 quyền gốc + `outbound:reject` cấp riêng cho Giám đốc, thêm 2026-11-28) |
 | RolePermission | Gán theo ma trận. Xóa và tạo lại trong một transaction. Chạy lại seed sẽ đặt lại toàn bộ ma trận theo `seed.ts` |
 | Tài khoản đầu tiên | Một tài khoản Kế toán tổng hợp, tên đăng nhập và mật khẩu đọc từ biến môi trường, `must_change_password = true`. Seed từ chối chạy ở môi trường production nếu thiếu biến này |
 | Tài khoản thử (chỉ khi `NODE_ENV` là `development` hoặc `test`, hoặc `SEED_DEV_ACCOUNTS=true`) | Mỗi vai trò một tài khoản. Riêng Nhà cung cấp có hai tài khoản thuộc hai `partner_id` khác nhau để kiểm thử việc cách ly dữ liệu |

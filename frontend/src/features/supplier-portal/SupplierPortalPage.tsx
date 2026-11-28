@@ -17,6 +17,40 @@ import {
 } from './supplierOrderApi';
 import './supplier-portal.css';
 import { notifyInventoryChanged, subscribeInventoryChanged } from '../inventory/inventoryRealtime';
+import { useStablePolling } from '../notifications/polling';
+/**
+ * So sánh nội dung 2 danh sách đơn NCC (API luôn trả object MỚI mỗi lần
+ * poll -> so sánh tham chiếu luôn thấy "khác" -> giao diện rung/dựt).
+ */
+function sameSupplierOrders(a: SupplierOrder[], b: SupplierOrder[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (left.id !== right.id) return false;
+    if (left.status !== right.status) return false;
+    if (left.version !== right.version) return false;
+    if (left.receiptNumber !== right.receiptNumber) return false;
+    if (left.lines.length !== right.lines.length) return false;
+    for (let j = 0; j < left.lines.length; j += 1) {
+      const l = left.lines[j];
+      const r = right.lines[j];
+      if (l.materialCode !== r.materialCode) return false;
+      if (l.quantity !== r.quantity) return false;
+      if (l.lotCode !== r.lotCode) return false;
+    }
+  }
+  return true;
+}
+
+/** So sánh nội dung 2 object tóm tắt NCC (tránh setState thừa). */
+function sameSummary(a: SupplierPortalSummary | null, b: SupplierPortalSummary | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 function formatDate(iso: string): string {
   if (!iso) return '—';
@@ -149,61 +183,70 @@ export default function SupplierPortalPage() {
   }, [loadSummary]);
 
   // Realtime nhẹ 2 chiều NCC <-> kế toán: dùng chung kênh wms-inbound-lifecycle
-  // (BroadcastChannel cross-tab tức thì + window event cùng-tab + poll 5s +
-  // tab focus lại). Silent để không nháy loading, lỗi nền giữ dữ liệu cũ.
+  // (BroadcastChannel cross-tab tức thì + window event cùng-tab) + poll nền.
   // Backend là nguồn thật duy nhất.
+  //
+  // BUG-DỰT-02 (2026-11-28): trước đây `setInterval(..., 5000)` + `focus`
+  // /`visibilitychange` **không debounce** -> dồn request khi chuyển tab; và
+  // mỗi vòng poll `setState` vô điều kiện (API trả object MỚI) -> re-render
+  // toàn bộ trang -> giao diện rung/dựt. Sửa: `useStablePolling` + so sánh
+  // nội dung trước khi `setState`.
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
   const pageRef = useRef(page);
   pageRef.current = page;
   const detailIdRef = useRef(detailId);
   detailIdRef.current = detailId;
-  useEffect(() => {
-    const poll = async () => {
-      try {
-        const [s, o] = await Promise.all([
-          fetchSupplierSummary(),
-          fetchSupplierOrders(pageRef.current, pageSize, filtersRef.current),
-        ]);
+  const summaryRef = useRef<SupplierPortalSummary | null>(null);
+  const itemsRef = useRef<SupplierOrder[]>([]);
+  const totalRef = useRef(0);
+
+  const poll = useCallback(async () => {
+    try {
+      const [s, o] = await Promise.all([
+        fetchSupplierSummary(),
+        fetchSupplierOrders(pageRef.current, pageSize, filtersRef.current),
+      ]);
+      if (!sameSummary(summaryRef.current, s)) {
+        summaryRef.current = s;
         setSummary(s);
-        setSummaryError(null);
+      }
+      setSummaryError(null);
+      if (!sameSupplierOrders(itemsRef.current, o.items)) {
+        itemsRef.current = o.items;
         setItems(o.items);
+      }
+      if (totalRef.current !== o.total) {
+        totalRef.current = o.total;
         setTotal(o.total);
-        setPage(o.page);
-        setOrdersError(null);
-        if (detailIdRef.current) {
-          try {
-            const d = await fetchSupplierOrder(detailIdRef.current);
-            setDetail(d);
-          } catch {
-            // giữ chi tiết cũ khi poll lỗi
-          }
-        }
-      } catch {
-        // giữ dữ liệu cũ, không báo ồn
       }
-    };
-    const unsubscribe = subscribeInventoryChanged(() => void poll());
-    const timer = setInterval(() => void poll(), 5000);
-    const onFocus = () => {
-      void loadSummary(true);
-      void loadOrders(pageRef.current, filtersRef.current, true);
+      if (pageRef.current !== o.page) setPage(o.page);
+      setOrdersError(null);
       if (detailIdRef.current) {
-        void fetchSupplierOrder(detailIdRef.current).then(setDetail).catch(() => {});
+        try {
+          const d = await fetchSupplierOrder(detailIdRef.current);
+          setDetail(d);
+        } catch {
+          // giữ chi tiết cũ khi poll lỗi
+        }
       }
-    };
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') onFocus();
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisible);
+    } catch {
+      // giữ dữ liệu cũ, không báo ồn
+    }
+  }, [pageSize]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeInventoryChanged(() => void poll());
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisible);
       unsubscribe();
     };
-  }, [loadOrders, loadSummary, pageSize]);
+  }, [poll]);
+
+  useStablePolling(true, poll, () => undefined, {
+    intervalMs: 5000,
+    debounceMs: 800,
+    immediate: false,
+  });
 
   useEffect(() => {
     void loadOrders(1, filters);

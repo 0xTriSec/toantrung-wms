@@ -159,6 +159,11 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     request(app.getHttpServer())
       .post('/api/v1/outbound-vouchers/' + id + '/confirm')
       .auth(token, { type: 'bearer' });
+  const reject = (id: string, token: string, body: Record<string, unknown>) =>
+    request(app.getHttpServer())
+      .post('/api/v1/outbound-vouchers/' + id + '/reject')
+      .auth(token, { type: 'bearer' })
+      .send(body);
   const balance = async () =>
     (
       await db.inventory.findUniqueOrThrow({
@@ -189,8 +194,8 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       where: { id: doc.id },
     });
     expect(approved.approvalDigest).toHaveLength(64);
-    await confirm(doc.id, directorToken).expect(403);
-    await confirm(doc.id).expect(200);
+    // BA 2026-11-28: Giám đốc có `outbound:confirm` nên tự xác nhận được phiếu đã duyệt.
+    await confirm(doc.id, directorToken).expect(200);
     await confirm(doc.id).expect(200);
     expect(await balance()).toBe('90.000');
     expect(
@@ -209,6 +214,37 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     expect(approved.approvalDigest).toHaveLength(64);
     await confirm(doc.id).expect(200);
     expect(await balance()).toBe('90.000');
+  });
+  it('lets only the director reject a draft, requires a reason and notifies the accountants', async () => {
+    const doc = await create();
+    const reason = 'Số lượng xuất vượt quá biên bản kiểm kê';
+    // Kế toán tổng hợp KHÔNG có `outbound:reject` -> 403.
+    await reject(doc.id, generalToken, { rejectReason: reason, version: 1 }).expect(403);
+    await reject(doc.id, directorToken, { rejectReason: reason, version: 1 }).expect(200);
+    const rejected = await db.goodsIssueNote.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    expect(rejected.status).toBe('REJECTED');
+    expect(rejected.rejectedReason).toBe(reason);
+    // Lý do rỗng / quá ngắn bị chặn ở tầng validation.
+    const doc2 = await create();
+    await reject(doc2.id, directorToken, { rejectReason: 'abc', version: 1 }).expect(400);
+    // Phiếu đã từ chối thì không duyệt/xác nhận lại được.
+    await approve(doc.id, directorToken).expect(409);
+    await confirm(doc.id, directorToken).expect(409);
+    // Chuông nhận thông báo: 1 bản ghi cho KTT + 1 bản ghi cho KHO.
+    const notifications = await db.internalNotification.findMany({
+      where: { entityId: doc.id },
+    });
+    expect(notifications).toHaveLength(2);
+    expect(
+      notifications.map((n) => n.recipientRole).sort(),
+    ).toEqual(['GENERAL_ACCOUNTANT', 'WAREHOUSE_ACCOUNTANT']);
+    for (const n of notifications) {
+      expect(n.type).toBe('OUTBOUND_REJECTED');
+      expect(n.reason).toBe(reason);
+      expect(n.status).toBe('UNREAD');
+    }
   });
   it('allows self-approval for authorized approvers (FULL QUYỀN KTT/GĐ 2026-11-18)', async () => {
     const selfDocRes = await request(app.getHttpServer())

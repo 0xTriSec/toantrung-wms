@@ -128,6 +128,7 @@ export default function GoodsReceivingCheckPage() {
     try {
       await transitionInboundVoucher(voucher.id, voucher.version, target);
       messageApi.success('Đã trả phiếu về nháp để xử lý tiếp — chưa ghi tồn');
+      notifyInventoryChanged('inbound-changed');
       navigate(INBOUND_PATH);
     } catch (err) {
       const resp = (err as { response?: { data?: { message?: unknown } } })?.response;

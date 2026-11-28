@@ -521,6 +521,12 @@
   color: #e5484d;
 }
 
+/* Từ chối (Giám đốc từ chối phiếu xuất) — nổi bật hơn Hủy để dễ tra cứu. */
+.al-action-reject {
+  background: #fff2e1;
+  color: #b45309;
+}
+
 .al-action-adjust {
   background: #fff2e1;
   color: #b7690c;
