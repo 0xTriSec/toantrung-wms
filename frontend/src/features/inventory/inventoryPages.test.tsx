@@ -22,7 +22,6 @@ describe('inventory pages', () => {
     ['materials', 'Tồn kho theo mã vật tư'],
     ['tools', 'Tồn theo công cụ dụng cụ'],
     ['recovered', 'Tồn theo vật tư thu hồi'],
-    ['lots', 'Tồn kho theo mã lô'],
   ];
 
   it.each(inventoryViews)('renders the %s inventory view', (view, title) => {
@@ -291,7 +290,6 @@ describe('inventory pages', () => {
   it('keeps inventory routes under one module prefix', () => {
     expect([
       ROUTES.inventory,
-      ROUTES.inventoryLots,
       ROUTES.inventoryFinished,
       ROUTES.inventoryRecovered,
       ROUTES.inventoryJournal,

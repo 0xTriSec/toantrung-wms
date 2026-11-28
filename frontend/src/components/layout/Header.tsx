@@ -25,6 +25,9 @@ export default function Header() {
 
   const canManageUser = !!user?.permissions.includes('user:manage');
   const canUseAi = !!user?.permissions.includes('ai:use');
+  // Giai đoạn 2 (P0.1): thông báo nội bộ (phiếu xuất bị Giám đốc từ chối) cho
+  // Kế toán tổng hợp + Kế toán kho (đều có `outbound:view`).
+  const canViewInternal = !!user?.permissions.includes('outbound:view');
   // GĐ2 vá rò rỉ NCC + G2 SALES: ẩn tìm kiếm toàn cục và chuông nội bộ với
   // vai trò giới hạn (NCC chỉ xem đơn mình / SALES chỉ xem phiếu xuất).
   // SALES chỉ có outbound:view nên không có nguồn tìm kiếm toàn cục hay
@@ -98,7 +101,7 @@ export default function Header() {
             </button>
           )}
           {!isRestrictedShell && (
-          <NotificationBell canManageUser={canManageUser} username={user?.username} />
+          <NotificationBell canManageUser={canManageUser} username={user?.username} canViewInternal={canViewInternal} />
           )}
           <div className="user-menu-wrap" ref={wrapRef}>
             <button

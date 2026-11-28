@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../../routes/paths';
 import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransaction } from './inventoryData';
 import { fetchInventoryJournal, type JournalMovement } from './journalApi';
+import { resolveJournalStatusDisplay } from './journalStatus';
 import { subscribeInventoryChanged } from './inventoryRealtime';
-import { DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
+import { useStablePolling } from '../notifications/polling';
+import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
 import VoucherPrint02VT from '../../components/VoucherPrint02VT';
 import { Button, Modal, Space } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
@@ -13,6 +15,49 @@ import { PrinterOutlined } from '@ant-design/icons';
 type JournalOperationType = 'all' | StockTransaction['operationType'] | string;
 type JournalStockType = 'all' | StockTransaction['stockType'];
 type JournalTransactionType = 'all' | StockTransaction['type'];
+
+/**
+ * So sánh NỘI DUNG hai danh sách dòng nhật ký.
+ *
+ * Poll nền (10s) trả về mảng MỚI mỗi lần dù dữ liệu y hệt. `setApiItems`
+ * vô điều kiện -> React re-render toàn bộ bảng -> giao diện "dựt dựt" mỗi
+ * chu kỳ poll. So sánh nội dung giữ nguyên mảng cũ -> React bỏ qua render.
+ */
+function sameJournalItems(
+  a: readonly JournalMovement[] | null,
+  b: readonly JournalMovement[],
+): boolean {
+  if (a === b) return true;
+  if (!a) return false;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (
+      left.id !== right.id ||
+      left.documentDate !== right.documentDate ||
+      left.documentNumber !== right.documentNumber ||
+      left.operationType !== right.operationType ||
+      left.direction !== right.direction ||
+      left.quantity !== right.quantity ||
+      left.materialCode !== right.materialCode ||
+      left.materialName !== right.materialName ||
+      left.unit !== right.unit ||
+      left.lotCode !== right.lotCode ||
+      left.warehouseCode !== right.warehouseCode ||
+      left.projectCode !== right.projectCode ||
+      left.stockType !== right.stockType ||
+      left.partnerCode !== right.partnerCode ||
+      left.status !== right.status ||
+      left.sourceStatus !== right.sourceStatus ||
+      left.sourceConfirmedBy !== right.sourceConfirmedBy
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 const operationLabels: Record<StockTransaction['operationType'], string> = {
   PURCHASE_RECEIPT: 'Nhập mua',
@@ -45,6 +90,8 @@ function operationLabel(code: string): string {
 
 interface JournalRecord {
   transaction: StockTransaction;
+  /** Dòng sổ cái gốc khi dữ liệu đến từ API (null với dữ liệu mẫu). */
+  movement: JournalMovement | null;
   searchText: string;
   materialName: string;
   unit: string;
@@ -85,6 +132,7 @@ function buildJournalRecords(transactions: StockTransaction[]): JournalRecord[] 
     const material = getMaterial(transaction.materialCode);
     return {
       transaction,
+      movement: null,
       searchText: [
         transaction.voucher,
         transaction.materialCode,
@@ -136,6 +184,7 @@ function toApiRecord(m: JournalMovement): JournalRecord {
   const rawLabel = operationLabel(m.operationType);
   return {
     transaction: { ...tx, description: tx.description },
+    movement: m,
     searchText: [
       m.documentNumber,
       m.materialCode,
@@ -215,6 +264,12 @@ export default function InventoryJournalPage() {
   const [apiIsFallback, setApiIsFallback] = useState(false);
   const [apiLoading, setApiLoading] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  // Ref giữ dữ liệu hiện tại để SO SÁNH NỘI DUNG trước khi setState.
+  // Poll nền 10s trả về mảng MỚI mỗi lần dù dữ liệu y hệt -> setState vô
+  // điều kiện -> React re-render toàn bộ bảng -> giao diện "dựt dựt".
+  const apiItemsRef = useRef<JournalMovement[] | null>(null);
+  // Đánh dấu đã tải lần đầu -> poll nền sau KHÔNG bật spinner.
+  const loadedOnceRef = useRef(false);
   const invalidPeriod = Boolean(from && to && from > to);
 
   useEffect(() => {
@@ -228,29 +283,32 @@ export default function InventoryJournalPage() {
 
   // Realtime: phiếu nhập/xuất vừa CONFIRMED ở tab khác hiện ngay, không cần F5.
   // BroadcastChannel cross-tab + window event cùng-tab + focus/visibility + poll 10s.
-  // Chỉ refetch, không đổi filter/page nên không ảnh hưởng nghiệp vụ.
+  // Dùng hook poll dùng chung: chỉ chạy khi tab hiển thị, focus/visibility
+  // được debounce (không bắn một loạt request khi chuyển tab).
+  useStablePolling(
+    canViewJournal && !invalidPeriod,
+    async () => {
+      setRefreshTick((t) => t + 1);
+    },
+    () => undefined,
+    { intervalMs: 10000, immediate: false },
+  );
+
   useEffect(() => {
     if (!canViewJournal || invalidPeriod) return;
-    const bump = () => setRefreshTick((t) => t + 1);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') bump();
-    };
-    const unsubscribe = subscribeInventoryChanged(bump);
-    const timer = setInterval(bump, 10000);
-    window.addEventListener('focus', bump);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', bump);
-      document.removeEventListener('visibilitychange', onVisible);
-      unsubscribe();
-    };
+    const unsubscribe = subscribeInventoryChanged(() =>
+      setRefreshTick((t) => t + 1)
+    );
+    return () => unsubscribe();
   }, [canViewJournal, invalidPeriod]);
 
   useEffect(() => {
     if (!canViewJournal || invalidPeriod) return;
     let cancelled = false;
-    setApiLoading(true);
+    // LẦN TẢI ĐẦU: hiện "Đang tải..."; LẦN ĐỒNG BỘ NỀN: KHÔNG bật
+    // spinner -> chữ "Đang tải nhật ký trực tiếp..." không nhấp nháy mỗi 10s.
+    const isBackground = loadedOnceRef.current;
+    if (!isBackground) setApiLoading(true);
     setApiError('');
     setApiIsFallback(false);
     void fetchInventoryJournal({
@@ -269,9 +327,14 @@ export default function InventoryJournalPage() {
     })
       .then((res) => {
         if (cancelled) return;
-        setApiItems(res.items);
-        setApiTotal(res.total);
-        setApiAsOf(res.asOf);
+        loadedOnceRef.current = true;
+        // CHỈ setState khi nội dung thực sự khác -> không re-render thừa.
+        if (!sameJournalItems(apiItemsRef.current, res.items)) {
+          apiItemsRef.current = res.items;
+          setApiItems(res.items);
+        }
+        setApiTotal((prev) => (prev === res.total ? prev : res.total));
+        setApiAsOf((prev) => (prev === res.asOf ? prev : res.asOf));
         setApiIsFallback(false);
       })
       .catch((err: unknown) => {
@@ -283,6 +346,7 @@ export default function InventoryJournalPage() {
           // BUG-R17-01: loi nghiep vu (400/404/500...): KHONG roi ve du lieu mau.
           // Hien trang thai rong + bao loi that, khong gan nhan "du lieu mau".
           setApiError(`Không tải được nhật ký trực tiếp (mã ${http ?? 'lỗi mạng'}). Vui lòng thử lại.`);
+          apiItemsRef.current = [];
           setApiItems([]);
           setApiTotal(0);
           setApiIsFallback(false);
@@ -298,6 +362,7 @@ export default function InventoryJournalPage() {
           setApiError('Không tải được nhật ký trực tiếp. Đang hiển thị dữ liệu mẫu.');
         }
         setApiIsFallback(true);
+        apiItemsRef.current = null;
         setApiItems(null);
       })
       .finally(() => {
@@ -395,8 +460,19 @@ export default function InventoryJournalPage() {
 
   const rows = records.map((record) => {
     const transaction = record.transaction;
-    const apiRow = useApi ? apiItems?.find((m) => m.documentNumber === transaction.voucher && m.materialCode === transaction.materialCode) : undefined;
-    const statusLabel = useApi ? (apiRow?.status === 'POSTED' ? 'Đã ghi sổ' : (apiRow?.status ?? 'Đã ghi sổ')) : '—';
+    const apiRow = record.movement;
+    // BA 2026-11-27: cột "Trạng thái" đồng bộ với trạng thái vòng đời của PHIẾU
+    // GỐC (BE join sẵn trong snapshot sổ cái) thay cho nhãn chung "Đã ghi sổ".
+    // Ánh xạ nhãn nằm trong `journalStatus.ts` — dùng chung với Bảng kê phiếu
+    // nhập và Danh sách phiếu xuất để không lệch nhãn giữa các màn hình.
+    const statusDisplay = apiRow
+      ? resolveJournalStatusDisplay({
+        sourceType: apiRow.sourceType,
+        sourceStatus: apiRow.sourceStatus,
+        hasLot: Boolean(apiRow.lotCode || apiRow.lotId),
+        confirmedBy: apiRow.sourceConfirmedBy,
+      })
+      : null;
     return [
       transaction.date,
       <button className="table-link" type="button" onClick={() => {
@@ -419,7 +495,7 @@ export default function InventoryJournalPage() {
       '—',
       transaction.type === 'in' ? <b className="positive">+{transaction.quantity}</b> : '—',
       transaction.type === 'out' ? <b className="negative">−{transaction.quantity}</b> : '—',
-      statusLabel,
+      statusDisplay ? <Badge tone={statusDisplay.tone}>{statusDisplay.label}</Badge> : '—',
     ];
   });
 
@@ -540,6 +616,17 @@ export default function InventoryJournalPage() {
         const creatorLabel = accountName || '—';
         const auditDescription = selectedApi?.description ?? selectedRecord.transaction.description;
         const closeDetail = () => { setSelectedRecord(null); setSelectedApi(null); };
+        // BA 2026-11-27: badge trạng thái trong modal dùng CHUNG hàm ánh xạ với
+        // cột "Trạng thái" của bảng -> không còn nhãn chung "Đã ghi sổ".
+        const detailStatus = selectedRecord.movement
+          ? resolveJournalStatusDisplay({
+            sourceType: selectedRecord.movement.sourceType,
+            sourceStatus: selectedRecord.movement.sourceStatus,
+            hasLot: Boolean(selectedRecord.movement.lotCode || selectedRecord.movement.lotId),
+            confirmedBy: selectedRecord.movement.sourceConfirmedBy,
+          })
+          : null;
+        const detailStatusLabel = detailStatus?.label ?? 'Chưa có trạng thái nguồn';
         return (
           <Modal
             title={
@@ -554,7 +641,7 @@ export default function InventoryJournalPage() {
                 </div>
                 <Space className="voucher-no-print">
                   <span style={{ padding: '5px 12px', borderRadius: 999, background: useApi ? '#e7f6ee' : '#eef1f4', color: useApi ? '#10815b' : '#64748b', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                    {useApi ? 'Đã ghi sổ' : 'Chưa có trạng thái nguồn'}
+                    {detailStatusLabel}
                   </span>
                   <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
                     In phiếu

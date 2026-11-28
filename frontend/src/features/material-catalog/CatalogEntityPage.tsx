@@ -27,7 +27,7 @@ import {
 } from './catalogApi';
 
 /**
- * Danh mục đối tác (nhà cung cấp) ghi qua API BE (Giai đoạn 2, P0.2).
+ * Nhà cung cấp (suppliers) ghi qua API BE (Giai đoạn 2, P0.2).
  *
  * Kho là danh mục hệ thống do migration quản lý nên chỉ đọc.
  * Đơn vị tính không có bảng riêng — BE lưu trực tiếp trên vật tư.
@@ -35,9 +35,9 @@ import {
 
 const labels: Record<EntityKind, { title: string; singular: string; subtitle: string }> = {
   suppliers: {
-    title: 'Danh mục đối tác',
-    singular: 'đối tác',
-    subtitle: 'Quản lý nhà cung cấp, khách hàng và tổ theo mã đối tượng dùng chung.',
+    title: 'Nhà cung cấp',
+    singular: 'nhà cung cấp',
+    subtitle: 'Quản lý nhà cung cấp theo mã dùng chung.',
   },
   warehouses: {
     title: 'Danh mục kho',
@@ -137,8 +137,8 @@ export default function CatalogEntityPage({ kind }: { kind: EntityKind }) {
 
   async function deactivate(item: SupplierApi) {
     Modal.confirm({
-      title: 'Ngừng sử dụng đối tác?',
-      content: `Đối tác ${item.code} sẽ bị ẩn khỏi danh sách chọn. Dữ liệu đã liên kết vẫn được giữ nguyên.`,
+      title: 'Ngừng sử dụng nhà cung cấp?',
+      content: `Nhà cung cấp ${item.code} sẽ bị ẩn khỏi danh sách chọn. Dữ liệu đã liên kết vẫn được giữ nguyên.`,
       okText: 'Ngừng sử dụng',
       cancelText: 'Hủy',
       onOk: async () => {
@@ -315,7 +315,7 @@ export default function CatalogEntityPage({ kind }: { kind: EntityKind }) {
       </div>
 
       <Drawer
-        title={editing ? `Sửa đối tác · ${editing.code}` : 'Thêm đối tác mới'}
+        title={editing ? `Sửa nhà cung cấp · ${editing.code}` : 'Thêm nhà cung cấp mới'}
         open={editing !== undefined}
         onClose={close}
         width="min(460px, 100vw)"
@@ -419,7 +419,7 @@ export default function CatalogEntityPage({ kind }: { kind: EntityKind }) {
                 {detail.code.slice(0, 2).toUpperCase()}
               </div>
               <div className="mc-detail-hero-main">
-                <span>Đối tác · {detail.code}</span>
+                <span>Nhà cung cấp · {detail.code}</span>
                 <b>{detail.name}</b>
                 <Tag bordered={false} color={detail.isActive ? 'success' : 'default'}>
                   {detail.isActive ? 'Đang sử dụng' : 'Ngừng sử dụng'}

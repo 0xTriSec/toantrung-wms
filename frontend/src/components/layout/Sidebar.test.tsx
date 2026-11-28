@@ -80,7 +80,6 @@ describe('Sidebar nhóm nhật ký và tồn kho tách riêng (BA 2026-11-24 15h
       '/inventory',
       '/inventory/tools',
       '/inventory/recovered',
-      '/inventory/lots',
       '/inventory/stock-card',
     ];
 
@@ -103,7 +102,6 @@ describe('Sidebar nhóm nhật ký và tồn kho tách riêng (BA 2026-11-24 15h
         'Tồn kho theo mã vật tư',
         'Tồn theo công cụ dụng cụ',
         'Tồn theo vật tư thu hồi',
-        'Tồn theo mã lô',
         'Thẻ kho',
       ]);
       expect(document.querySelector('.side-group-title')?.textContent, path).toBe('Tồn kho');
@@ -117,7 +115,7 @@ describe('Sidebar nhóm nhật ký và tồn kho tách riêng (BA 2026-11-24 15h
       expect(document.querySelector('.side-group-title')?.textContent, path).toBe('Nhật Ký Nhập - Xuất');
       unmount();
     }
-    for (const path of ['/inventory', '/inventory/lots', '/inventory/stock-card']) {
+    for (const path of ['/inventory', '/inventory/stock-card']) {
       const { unmount } = renderSidebar(ALL_PERMS, path);
       expect(document.querySelector('.side-group-title')?.textContent, path).toBe('Tồn kho');
       unmount();

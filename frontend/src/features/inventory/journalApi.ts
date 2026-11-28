@@ -23,6 +23,10 @@ export interface JournalMovement {
   sourceType?: string;
   sourceId?: string;
   performedById?: string;
+  /** Trạng thái vòng đời của phiếu gốc (nguồn sự thật cho cột "Trạng thái"). */
+  sourceStatus?: string | null;
+  /** Người xác nhận phiếu nhập gốc (phân biệt "Đã ghi nhận" vs "Hoàn thành"). */
+  sourceConfirmedBy?: string | null;
 }
 
 export interface JournalQuery {

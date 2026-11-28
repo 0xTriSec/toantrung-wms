@@ -11,8 +11,10 @@ import { CATALOG_BASE } from './CatalogLayout';
 /**
  * Danh mục vật tư đọc từ API BE (Giai đoạn 2, P0.2).
  *
- * Các cột chỉ hiển thị trường có thật trong bảng `materials`:
- * code, name, category (nhóm vật tư), unit (đơn vị tính), spctCode, description.
+ * Thứ tự cột hiển thị theo file chuẩn BA (DANH MỤC VẬT TƯ.xlsx):
+ * LOẠI VẬT TƯ (category) - MÃ VT (code) - TÊN VT (name) - ĐVT (unit) - GHI CHÚ
+ * (description), sau đó là TRẠNG THÁI suy ra và THAO TÁC. Cột MÃ SPCT không
+ * nằm trong file chuẩn nên chỉ nhập/xem ở form Thêm/Sửa và trang chi tiết.
  *
  * Quy ước trạng thái hiển thị (BA 2026-11-19, FE suy ra, không đổi API/BE):
  * - `isActive = false` -> "Ngưng sử dụng" (BE `is_active = false`).
@@ -68,6 +70,7 @@ export default function MaterialCatalogPage() {
   );
 
   const columns: TableColumnsType<MaterialApi> = [
+    { title: 'LOẠI VẬT TƯ', dataIndex: 'category', width: 170 },
     {
       title: 'MÃ VT',
       dataIndex: 'code',
@@ -78,15 +81,8 @@ export default function MaterialCatalogPage() {
         </Link>
       ),
     },
-    { title: 'TÊN VẬT TƯ', dataIndex: 'name', width: 260 },
-    { title: 'ĐVT', dataIndex: 'unit', width: 80 },
-    { title: 'NHÓM VẬT TƯ', dataIndex: 'category', width: 160 },
-    {
-      title: 'MÃ SPCT',
-      dataIndex: 'spctCode',
-      width: 180,
-      render: (value: string | null) => value || '—',
-    },
+    { title: 'TÊN VT', dataIndex: 'name', width: 260 },
+    { title: 'ĐƠN VỊ TÍNH', dataIndex: 'unit', width: 110 },
     {
       title: 'GHI CHÚ',
       dataIndex: 'description',
@@ -189,8 +185,8 @@ export default function MaterialCatalogPage() {
           <Select
             allowClear
             showSearch
-            aria-label="Nhóm vật tư"
-            placeholder="Nhóm vật tư"
+            aria-label="Loại vật tư"
+            placeholder="Loại vật tư"
             value={category}
             onChange={setCategory}
             options={groups.map((group) => ({ value: group, label: group }))}

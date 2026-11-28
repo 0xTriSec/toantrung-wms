@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../../common/current-user.decorator';
 import type { PrismaService } from '../../common/prisma.service';
 import type { InventoryCoreService } from '../inventory-core';
+import type { InternalNotificationService } from '../internal-notification/internal-notification.service';
 import { OutboundVoucherService } from './outbound-voucher.service';
 import type {
   OutboundAdapters,
@@ -98,12 +99,16 @@ function fixture() {
   const policy = { canConfirm: jest.fn().mockResolvedValue(true) };
   const adapters: OutboundAdapters = { catalog, policy };
   const inventory = { postOutbound: jest.fn().mockResolvedValue(undefined) };
+  const notifier = {
+    notifyOutboundRejected: jest.fn().mockResolvedValue(undefined),
+  } as unknown as InternalNotificationService;
   const service = new OutboundVoucherService(
     prisma as unknown as PrismaService,
     inventory as unknown as InventoryCoreService,
+    notifier,
     adapters,
   );
-  return { record, tx, prisma, catalog, policy, inventory, service, adapters };
+  return { record, tx, prisma, catalog, policy, inventory, service, adapters, notifier };
 }
 
 describe('OutboundVoucherService', () => {

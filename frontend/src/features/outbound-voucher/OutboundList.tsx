@@ -1,5 +1,5 @@
 import VoucherPrint02VT from "../../components/VoucherPrint02VT";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Button, Modal, Space } from "antd";
 import { PrinterOutlined } from "@ant-design/icons";
@@ -8,15 +8,17 @@ import { PrinterOutlined } from "@ant-design/icons";
  * Trạng thái phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
  *
  * `DRAFT` → `APPROVED` → `CONFIRMED`; `CANCELLED` chỉ dùng cho phiếu chưa
- * ghi sổ. Nhãn hiển thị bám đúng quy ước BA 2026-11-19:
- * Nháp / Đã duyệt / Hoàn thành / Đã hủy.
+ * ghi sổ; `REJECTED` là trạng thái Giám đốc TỪ CHỐI (kèm lý do bắt buộc).
+ * Nhãn hiển thị bám đúng quy ước BA 2026-11-19:
+ * Nháp / Đã duyệt / Hoàn thành / Đã hủy / Đã từ chối.
  * KHÔNG đổi status BE — chỉ đổi nhãn hiển thị của `CONFIRMED`.
  */
 export type OutboundStatus =
   | "DRAFT"
   | "APPROVED"
   | "CONFIRMED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "REJECTED";
 
 export interface OutboundItem {
   id?: string;
@@ -49,6 +51,8 @@ export interface OutboundVoucher {
   createdBy: string;
   createdByName?: string | null;
   cancelReason?: string | null;
+  /** Lý do Giám đốc từ chối phiếu xuất (chỉ có khi status = REJECTED). */
+  rejectedReason?: string | null;
   /** Khóa lạc quan — bắt buộc gửi lại khi sửa/hủy phiếu. */
   version: number;
   items: OutboundItem[];
@@ -61,12 +65,21 @@ interface OutboundListProps {
   currentUserName?: string;
   loading?: boolean;
   error?: string | null;
+  /**
+   * Id phiếu đang xử lý (duyệt / xác nhận / hủy / từ chối).
+   * Dùng để KHOÁ các nút hành động của đúng dòng đó trong lúc request đang
+   * bay -> chống double-click gửi 2 request (request thứ 2 luôn 409 vì phiếu
+   * đã chuyển trạng thái, khiến người dùng tưởng thao tác thất bại).
+   */
+  busyId?: string | null;
   onRetry?: () => void;
   onCreate?: () => void;
   onEdit?: (voucher: OutboundVoucher) => void;
   onCancel?: (voucher: OutboundVoucher) => void;
   onApprove?: (voucher: OutboundVoucher) => void;
   onConfirm?: (voucher: OutboundVoucher) => void;
+  /** Giám đốc từ chối phiếu — mở hộp thoại nhập lý do. */
+  onReject?: (voucher: OutboundVoucher) => void;
 }
 
 const STATUS: Record<
@@ -92,6 +105,11 @@ const STATUS: Record<
     label: "Đã hủy",
     bg: "#fdebed",
     color: "#c72b36",
+  },
+  REJECTED: {
+    label: "Đã từ chối",
+    bg: "#fff1e0",
+    color: "#b45309",
   },
 };
 
@@ -144,19 +162,21 @@ const localDate = (date: string) =>
 const number = (value: number) =>
   value.toLocaleString("vi-VN");
 
-export default function OutboundList({
+function OutboundList({
   vouchers = [],
   permissions = [],
   currentUserId = "",
   currentUserName = "",
   loading = false,
   error = null,
+  busyId = null,
   onRetry,
   onCreate,
   onEdit,
   onCancel,
   onApprove,
   onConfirm,
+  onReject,
 }: OutboundListProps) {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -512,10 +532,10 @@ export default function OutboundList({
                     {[
                       "NGÀY CT",
                       "SỐ CT",
+                      "MÃ LÔ",
                       "MÃ VT",
                       "TÊN VẬT TƯ",
                       "SỐ LƯỢNG",
-                      "MÃ LÔ",
                       "KHO",
                       "MÃ CÔNG TRÌNH",
                       "ĐỐI TƯỢNG NHẬN",
@@ -555,6 +575,18 @@ export default function OutboundList({
                         </td>
 
                         <td style={td}>
+                          {item.batchId || (
+                            <span
+                              style={{
+                                color: "#b45309",
+                              }}
+                            >
+                              —
+                            </span>
+                          )}
+                        </td>
+
+                        <td style={td}>
                           {item.materialCode}
                         </td>
 
@@ -570,18 +602,6 @@ export default function OutboundList({
                         >
                           {number(item.quantity)}{" "}
                           {item.unit}
-                        </td>
-
-                        <td style={td}>
-                          {item.batchId || (
-                            <span
-                              style={{
-                                color: "#b45309",
-                              }}
-                            >
-                              —
-                            </span>
-                          )}
                         </td>
 
                         <td style={td}>
@@ -663,14 +683,46 @@ export default function OutboundList({
                                   onClick={() =>
                                     onApprove(voucher)
                                   }
+                                  disabled={busyId === voucher.id}
                                   style={{
                                     ...btn,
                                     padding: "5px 6px",
                                     border: 0,
                                     color: "#0756a6",
+                                    opacity:
+                                      busyId === voucher.id
+                                        ? 0.55
+                                        : 1,
+                                    cursor:
+                                      busyId === voucher.id
+                                        ? "progress"
+                                        : "pointer",
                                   }}
                                 >
-                                  Duyệt
+                                  {busyId === voucher.id
+                                    ? "Đang duyệt..."
+                                    : "Duyệt"}
+                                </button>
+                              )}
+
+                            {/* Từ chối — chỉ Giám đốc (quyền outbound:reject). */}
+                            {permissions.includes(
+                              "outbound:reject"
+                            ) &&
+                              voucher.status === "DRAFT" &&
+                              onReject && (
+                                <button
+                                  onClick={() =>
+                                    onReject(voucher)
+                                  }
+                                  style={{
+                                    ...btn,
+                                    padding: "5px 6px",
+                                    border: 0,
+                                    color: "#b45309",
+                                  }}
+                                >
+                                  Từ chối
                                 </button>
                               )}
 
@@ -683,14 +735,25 @@ export default function OutboundList({
                                   onClick={() =>
                                     onConfirm(voucher)
                                   }
+                                  disabled={busyId === voucher.id}
                                   style={{
                                     ...btn,
                                     padding: "5px 6px",
                                     border: 0,
                                     color: "#10815b",
+                                    opacity:
+                                      busyId === voucher.id
+                                        ? 0.55
+                                        : 1,
+                                    cursor:
+                                      busyId === voucher.id
+                                        ? "progress"
+                                        : "pointer",
                                   }}
                                 >
-                                  Xác nhận
+                                  {busyId === voucher.id
+                                    ? "Đang xác nhận..."
+                                    : "Xác nhận"}
                                 </button>
                               )}
 
@@ -779,7 +842,8 @@ export default function OutboundList({
                 Hoàn thành (ghi sổ tồn kho). Chỉ
                 phiếu chưa ghi sổ mới được Sửa/Hủy;
                 phiếu đã hoàn thành phải lập phiếu điều
-                chỉnh.
+                chỉnh. Giám đốc có thể Từ chối phiếu nháp
+                kèm lý do.
               </span>
             </div>
             )}
@@ -960,9 +1024,90 @@ export default function OutboundList({
                 <strong>Lý do hủy: </strong>{selected.cancelReason}
               </div>
             )}
+            {selected.rejectedReason && (
+              <div className="voucher-no-print" style={{ marginTop: 10, fontSize: 13, color: '#8a4a06', background: '#fff7e8', border: '1px solid #ffd591', borderRadius: 8, padding: '8px 12px' }}>
+                <strong>Lý do từ chối: </strong>{selected.rejectedReason}
+              </div>
+            )}
           </div>
         )}
       </Modal>
     </main>
   );
 }
+
+/**
+ * Bọc `OutboundList` bằng `memo` + so sánh props theo NỘI DUNG.
+ *
+ * Vì sao: bảng phiếu xuất là cây DOM rất lớn (hàng chục dòng × 11 cột, mỗi
+ * dòng có 4-5 nút hành động). Mỗi lần poll nền trả về mảng phiếu MỚI (dù
+ * nội dung giống hệt) -> `OutboundList` re-render toàn bộ -> trình duyệt vẽ
+ * lại hàng loạt DOM -> người dùng thấy giao diện "dựt dựt".
+ *
+ * `memo` + so sánh theo nội dung giữ cho bảng chỉ vẽ lại khi dữ liệu thật
+ * sự thay đổi (thêm/sửa/duyệt/từ chối phiếu) hoặc khi bộ lọc trong bảng đổi.
+ */
+export default memo(OutboundList, (prev, next) => {
+  if (
+    prev.loading !== next.loading ||
+    prev.error !== next.error ||
+    prev.currentUserId !== next.currentUserId ||
+    prev.currentUserName !== next.currentUserName ||
+    prev.permissions !== next.permissions ||
+    prev.busyId !== next.busyId
+  ) {
+    return false;
+  }
+  // Callback: so sánh theo tham chiếu (component cha dùng useCallback nên ổn định).
+  if (
+    prev.onRetry !== next.onRetry ||
+    prev.onCreate !== next.onCreate ||
+    prev.onEdit !== next.onEdit ||
+    prev.onCancel !== next.onCancel ||
+    prev.onApprove !== next.onApprove ||
+    prev.onConfirm !== next.onConfirm ||
+    prev.onReject !== next.onReject
+  ) {
+    return false;
+  }
+  // Danh sách phiếu: so sánh nội dung (id/status/version/lý do/số dòng).
+  const prevVouchers = prev.vouchers ?? [];
+  const nextVouchers = next.vouchers ?? [];
+  if (prevVouchers.length !== nextVouchers.length) return false;
+  for (let i = 0; i < prevVouchers.length; i += 1) {
+    const a = prevVouchers[i];
+    const b = nextVouchers[i];
+    if (a === b) continue;
+    if (
+      a.id !== b.id ||
+      a.code !== b.code ||
+      a.status !== b.status ||
+      a.version !== b.version ||
+      a.date !== b.date ||
+      a.receiver !== b.receiver ||
+      a.warehouse !== b.warehouse ||
+      a.projectCode !== b.projectCode ||
+      a.cancelReason !== b.cancelReason ||
+      a.rejectedReason !== b.rejectedReason ||
+      a.items.length !== b.items.length
+    ) {
+      return false;
+    }
+    for (let j = 0; j < a.items.length; j += 1) {
+      const l = a.items[j];
+      const r = b.items[j];
+      if (
+        l.id !== r.id ||
+        l.materialCode !== r.materialCode ||
+        l.materialName !== r.materialName ||
+        l.batchId !== r.batchId ||
+        l.quantity !== r.quantity ||
+        l.unit !== r.unit ||
+        l.materialGroup !== r.materialGroup
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+});

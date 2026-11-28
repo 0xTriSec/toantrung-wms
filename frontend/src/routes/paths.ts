@@ -17,6 +17,8 @@ export const ROUTES = {
   aiReport: '/ai-report',
   inventory: '/inventory',
   inventoryTools: '/inventory/tools',
+  /** @deprecated Trang "Tồn kho theo mã lô" đã bị gỡ (2026-11-27). Giữ hằng để
+   *  route cũ redirect về /inventory thay vì 404 — không còn màn hình lô riêng. */
   inventoryLots: '/inventory/lots',
   inventoryFinished: '/inventory/finished',
   inventoryRecovered: '/inventory/recovered',

@@ -922,10 +922,10 @@ tbody tr:hover td { background: #f9fbfd; }
 .outbound-page table thead th { font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: .25px !important; text-shadow: 0 1px 0 #fff; background: linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%) !important; border-bottom: 1px solid #dde8f1 !important; padding: 10px 12px !important; }
 .outbound-page table thead th:not(:last-child) { border-right: 1px solid #e8eef4 !important; }
 .outbound-page table thead th:nth-child(1), .outbound-page table thead th:nth-child(2) { color: #162f45 !important; }
-.outbound-page table thead th:nth-child(3), .outbound-page table thead th:nth-child(4) { color: #14568c !important; }
-.outbound-page table thead th:nth-child(5) { color: #05603a !important; }
-.outbound-page table thead th:nth-child(6), .outbound-page table thead th:nth-child(7) { color: #3846a0 !important; }
-.outbound-page table thead th:nth-child(8), .outbound-page table thead th:nth-child(9) { color: #5846a6 !important; }
+.outbound-page table thead th:nth-child(3), .outbound-page table thead th:nth-child(4), .outbound-page table thead th:nth-child(5) { color: #14568c !important; }
+.outbound-page table thead th:nth-child(6) { color: #05603a !important; }
+.outbound-page table thead th:nth-child(7), .outbound-page table thead th:nth-child(8) { color: #3846a0 !important; }
+.outbound-page table thead th:nth-child(9) { color: #5846a6 !important; }
 .outbound-page table thead th:nth-child(10) { color: #0f6b7a !important; }
 .outbound-page table thead th:nth-child(11) { color: #33566e !important; }
 .outbound-page table tbody tr { transition: background-color .25s ease; }

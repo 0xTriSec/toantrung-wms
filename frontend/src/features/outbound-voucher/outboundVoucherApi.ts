@@ -14,7 +14,9 @@ export type OutboundApiStatus =
   | 'DRAFT'
   | 'APPROVED'
   | 'CONFIRMED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  /** Giám đốc từ chối — có lý do bắt buộc trong `rejectedReason`. */
+  | 'REJECTED';
 
 export interface OutboundLineApi {
   id: string;
@@ -47,6 +49,8 @@ export interface OutboundVoucherApi {
   approvedById: string | null;
   approvedAt: string | null;
   cancelReason: string | null;
+  /** Lý do Giám đốc từ chối (chỉ có khi status = REJECTED). */
+  rejectedReason: string | null;
   /** Khóa lạc quan: bắt buộc gửi lại khi sửa hoặc hủy phiếu. */
   version: number;
   lines: OutboundLineApi[];
@@ -199,6 +203,17 @@ export async function approveOutboundVoucher(
   return res.data as OutboundVoucherApi;
 }
 
+/**
+ * Từ chối phiếu xuất (chỉ Giám đốc) — bắt buộc gửi lý do + `version`.
+ */
+export async function rejectOutboundVoucher(
+  id: string,
+  payload: { rejectReason: string; version: number },
+): Promise<OutboundVoucherApi> {
+  const res = await api.post(`/outbound-vouchers/${id}/reject`, payload);
+  return res.data as OutboundVoucherApi;
+}
+
 export async function confirmOutboundVoucher(
   id: string,
 ): Promise<OutboundVoucherApi> {
@@ -220,6 +235,10 @@ export function describeApiError(error: unknown): string {
     if (typeof apiMessage === 'string' && apiMessage.trim()) return apiMessage;
     if (Array.isArray(apiMessage) && apiMessage.length) return apiMessage.join('; ');
     if (code === 'OUTBOUND_NOT_DRAFT') return 'Phiếu không còn ở trạng thái nháp.';
+    if (code === 'INVALID_REJECT_REASON')
+      return 'Lý do từ chối phải có ít nhất 5 ký tự.';
+    if (code === 'OUTBOUND_CHANGED')
+      return 'Phiếu đã thay đổi, vui lòng tải lại danh sách.';
     if (status === 429)
       return 'Thử quá nhiều lần. Vui lòng đợi khoảng 1 phút rồi thử lại.';
     if (status === 403)

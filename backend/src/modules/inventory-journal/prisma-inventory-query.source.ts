@@ -153,7 +153,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             t.material_code AS "materialCode", m.name AS "materialName", m.unit,
             b.batch_code AS "lotCode", t.batch_id AS "lotId", w.warehouse_code AS "warehouseCode",
             w.warehouse_type AS "warehouseType", p.code AS "projectCode", s.code AS "partnerCode",
-            m.spct_code AS "spctCode", mr.note AS description, 'POSTED'::text AS status,
+            m.spct_code AS "spctCode", mr.note AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
             t.performed_by_id AS "performedById",
             CASE WHEN t.receipt_id IS NOT NULL THEN 'RECEIPT' WHEN t.issue_id IS NOT NULL THEN 'ISSUE'
               WHEN t.return_id IS NOT NULL THEN 'RETURN' ELSE 'LEDGER' END AS "sourceType",

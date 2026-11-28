@@ -7,6 +7,7 @@ import {
   saveSeenIds,
   type ResetNotification,
 } from './notification.types';
+import { sameRecords, useStablePolling } from './polling';
 
 interface UseResetNotificationsResult {
   notifications: ResetNotification[];
@@ -22,7 +23,9 @@ interface UseResetNotificationsResult {
  * - Chỉ fetch khi enabled (người có quyền user:manage).
  * - Badge = số yêu cầu PENDING chưa xem (so theo id, bền theo từng username trong localStorage).
  * - Bấm mở chuông -> gọi markAllSeen() để tự tắt badge.
- * - Poll lại mỗi 10s + refetch khi focus/chuyển tab để gần realtime mà không cần reload.
+ * - Poll lại định kỳ + refetch khi focus/chuyển tab để gần realtime mà không cần reload.
+ *
+ * CHỐNG RUNG GIAO DIỆN: chỉ `setState` khi nội dung thực sự khác (xem `polling.ts`).
  */
 export function useResetNotifications(enabled: boolean, username?: string | null): UseResetNotificationsResult {
   const [notifications, setNotifications] = useState<ResetNotification[]>([]);
@@ -30,52 +33,56 @@ export function useResetNotifications(enabled: boolean, username?: string | null
   const [loading, setLoading] = useState(false);
   const usernameRef = useRef(username);
   usernameRef.current = username;
+  const notificationsRef = useRef<ResetNotification[]>([]);
 
   // Đổi tài khoản -> nạp lại danh sách đã xem của tài khoản đó.
   useEffect(() => {
     setSeenIds(loadSeenIds(username));
   }, [username]);
 
+  const applyData = useCallback((rows: ResetNotification[]) => {
+    // So sánh theo GIÁ TRỊ: API trả object mới ở mỗi lần poll.
+    if (!sameRecords(notificationsRef.current, rows)) {
+      notificationsRef.current = rows;
+      setNotifications(rows);
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     if (!enabled) {
-      setNotifications([]);
+      applyData([]);
       return;
     }
     setLoading(true);
     try {
       const rows = await fetchPendingResetRequests();
-      setNotifications(rows);
+      applyData(rows);
     } catch {
       // Không có quyền / mất mạng: giữ danh sách cũ, không chặn header.
     } finally {
       setLoading(false);
     }
-  }, [enabled]);
+  }, [enabled, applyData]);
+
+  // Poll dùng chung: chỉ chạy khi tab hiển thị, focus/visibility debounce,
+  // bỏ qua request đang chạy -> không dồn request, không re-render thừa.
+  useStablePolling(
+    enabled,
+    async () => fetchPendingResetRequests(),
+    applyData,
+    { intervalMs: 20000, debounceMs: 800 },
+  );
 
   useEffect(() => {
     if (!enabled) {
-      setNotifications([]);
+      applyData([]);
       return;
     }
     void refresh();
-    // Gần realtime mà không cần websocket: poll 10s + refetch khi tab focus.
-    const timer = setInterval(() => {
-      void refresh();
-    }, 10000);
-    const onFocus = () => {
-      void refresh();
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibility);
+      /* poll tự dọn trong useStablePolling */
     };
-  }, [enabled, refresh]);
+  }, [enabled, refresh, applyData]);
 
   const markAllSeen = useCallback(() => {
     setNotifications((prev) => {

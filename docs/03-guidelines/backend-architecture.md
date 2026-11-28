@@ -18,6 +18,8 @@ Trạng thái: quy ước dùng cho các module Backend mới và khi sửa code
 - DTO khai báo rõ trường nhận vào/đầu ra và validation. Từ chối trường lạ; danh tính, quyền và trạng thái giao dịch lấy từ server, không tin body của client.
 - Service thực thi quy tắc nghiệp vụ và kiểm soát transaction. Giao dịch nhập/xuất phải nhận transaction do module chứng từ sở hữu; service dùng chung không tự commit.
 - Module công khai những provider/interface mà module khác cần dùng; không dùng import đường dẫn sâu vào implementation nội bộ.
+- Module có ghi thông báo cho người khác dùng chung `transaction client` của module chứng từ sở hữu, để trạng thái chứng từ và thông báo luôn nhất quán (ví dụ `InternalNotificationService.notifyOutboundRejected()` nhận `client?: Prisma.TransactionClient`).
+- Module chỉ-đọc không ghi thông báo "vì tiện" — thông báo là một dòng dữ liệu có chủ thể, phải sinh từ hành động nghiệp vụ cụ thể.
 
 ## Response và lỗi
 
@@ -32,6 +34,8 @@ Trạng thái: quy ước dùng cho các module Backend mới và khi sửa code
 - Global guards từ chối mặc định. Route phải khai báo đúng một trong `@Public()`, `@AuthenticatedOnly()` hoặc `@RequirePermissions(...)`.
 - Lấy danh tính qua `@CurrentUser()`; không nhận `userId`, role hoặc permissions từ request body.
 - Module có dữ liệu theo đối tác phải giới hạn ở tầng truy vấn theo `partnerId`, không dựa vào lọc giao diện.
+- Dữ liệu thuộc về "tôi" (thông báo nội bộ, thông báo cá nhân) phải lọc theo người đang gọi **ở tầng truy vấn** (`recipientId = tôi HOẶC recipientRole = vai trò của tôi`), không gắn quyền cứng ở controller rồi trả về toàn bộ.
+- Thao tác trạng thái phải **idempotent** khi nghiệp vụ cho phép gọi lặp: gọi lại trên trạng thái đã đạt trả về nguyên trạng thái hiện tại thay vì lỗi `409`, và **không** ghi thêm vết kiểm toán.
 - Contract liên module được ghi trong `docs/02-design/backend/auth-integration-contract.md`; thay đổi contract cần nhóm Auth xác nhận trước khi tích hợp.
 
 ## Cấu hình và giao dịch tồn kho

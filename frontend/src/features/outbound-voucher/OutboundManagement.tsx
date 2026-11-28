@@ -19,10 +19,17 @@ import {
   fetchOutboundRecipients,
   fetchOutboundVouchers,
   fetchProjectSites,
+  rejectOutboundVoucher,
   updateOutboundVoucher,
   type OutboundVoucherApi,
 } from "./outboundVoucherApi";
-import { notifyInventoryChanged } from "../inventory/inventoryRealtime";
+import {
+  notifyInventoryChanged,
+  subscribeInventoryChanged,
+} from "../inventory/inventoryRealtime";
+import { useStablePolling } from "../notifications/polling";
+import { createReloadQueue } from "../notifications/reloadQueue";
+import type { ReloadQueue } from "../notifications/reloadQueue";
 
 import {
   fetchMaterials,
@@ -81,6 +88,53 @@ function toIsoDate(value: string | null): string {
     .slice(0, 10);
 }
 
+/**
+ * So sánh **nội dung** hai danh sách phiếu xuất từ BE.
+ *
+ * Mục đích: poll nền (10-15s) trả về mảng MỚI mỗi lần dù dữ liệu y hệt.
+ * Nếu `setRawVouchers(rows)` vô điều kiện, React thấy identity khác -> re-render
+ * toàn bộ bảng -> bảng "nhảy"/"dựt" mỗi chu kỳ poll dù không có dữ liệu mới.
+ * Hàm này trả `true` khi hai danh sách có cùng nội dung -> caller giữ nguyên
+ * mảng cũ -> React bỏ qua lần render -> giao diện mượt.
+ */
+function sameVoucherRows(
+  a: readonly OutboundVoucherApi[],
+  b: readonly OutboundVoucherApi[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (
+      left.id !== right.id ||
+      left.issueNumber !== right.issueNumber ||
+      left.status !== right.status ||
+      left.version !== right.version ||
+      left.cancelReason !== right.cancelReason ||
+      left.rejectedReason !== right.rejectedReason ||
+      left.createdAt !== right.createdAt ||
+      left.lines.length !== right.lines.length
+    ) {
+      return false;
+    }
+    for (let j = 0; j < left.lines.length; j += 1) {
+      const l = left.lines[j];
+      const r = right.lines[j];
+      if (
+        l.id !== r.id ||
+        l.materialCode !== r.materialCode ||
+        l.batchId !== r.batchId ||
+        Number(l.quantity) !== Number(r.quantity)
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export default function OutboundManagement({
   permissions = [],
   currentUserName = "",
@@ -94,6 +148,11 @@ export default function OutboundManagement({
   // mới bắn hàng chục request dồn dập → BE trả 429 → trắng trang.
   const loadingRef = useRef(false);
   const catalogsLoadedRef = useRef(false);
+  // Queue tai lai: giu yeu cau chay lai thay vi BO QUA (fix bug "bam 2 lan moi duyet").
+  const reloadQueueRef = useRef<ReloadQueue>(createReloadQueue());
+  // Giữ danh sách phiếu hiện tại để so sánh NỘI DUNG trước khi setState
+  // (chống re-render thừa mỗi lần poll).
+  const rawVouchersRef = useRef<OutboundVoucherApi[]>([]);
 
   const [warehouses, setWarehouses] = useState<OutboundWarehouseOption[]>([]);
   const [materials, setMaterials] = useState<OutboundMaterialOption[]>([]);
@@ -111,12 +170,21 @@ export default function OutboundManagement({
   const [cancelError, setCancelError] = useState("");
   const [cancelling, setCancelling] = useState(false);
 
+  // Hộp thoại TỪ CHỐI (chỉ Giám đốc — quyền outbound:reject).
+  const [rejectTarget, setRejectTarget] =
+    useState<OutboundVoucher | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
   const canCreate = permissions.includes("outbound:create");
   const canApprove = permissions.includes("outbound:approve");
   const canConfirm = permissions.includes("outbound:confirm");
+  // Từ chối: chỉ Giám đốc có quyền outbound:reject.
+  const canReject = permissions.includes("outbound:reject");
   // G2 SALES: chi goi catalog khi co catalog:view — SALES chi co outbound:view
   // nen bo qua materials/recipients/projects de khong ban 403 + khong hien banner.
   const canViewCatalog = permissions.includes("catalog:view");
@@ -167,6 +235,7 @@ export default function OutboundManagement({
         createdBy: voucher.createdById,
         createdByName: voucher.createdByName ?? null,
         cancelReason: voucher.cancelReason,
+        rejectedReason: voucher.rejectedReason ?? null,
         version: voucher.version,
         items: voucher.lines.map((line) => {
           const material = materialMap.get(line.materialCode);
@@ -292,21 +361,34 @@ export default function OutboundManagement({
   }, [canViewCatalog]);
 
   const loadVouchers = useCallback(async () => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    try {
-      const rows = await fetchOutboundVouchers();
-      setRawVouchers(rows);
-      setLoadError(null);
-    } catch (error) {
-      // Giữ lại dữ liệu cũ khi lỗi thoáng qua (429/retry thất bại):
-      // không xóa trắng danh sách như trước.
-      setLoadError(describeApiError(error));
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
+    // KHONG bo qua yeu cau khi dang tai (BUG "bam 2 lan moi duyet"):
+    // yeu cau moi duoc giu lai va chay lai ngay khi request hien tai xong,
+    // nen danh sach LUON cap nhat -> nut "Duyet" bien mat ngay.
+    await reloadQueueRef.current.run(async () => {
+      // KHONG bat/tat man hinh "Dang tai..." o moi lan poll nen: bang phiêu xuât
+      // sẽ nhấp nháy (dựt) mỗi 15s dù dữ liệu không đổi. Chỉ hiện spinner ở
+      // LẦN TẢI ĐẦU TIÊN (chưa có dữ liệu nào) — các lần poll sau chỉ cập
+      // nhật dữ liệu ngầm, không thay thế cả bảng.
+      const isInitial = rawVouchersRef.current.length === 0;
+      if (isInitial) setLoading(true);
+      try {
+        const rows = await fetchOutboundVouchers();
+        // CHỈ setState khi nội dung thực sự khác -> React bỏ qua lần render,
+        // bảng không nhấp nháy mỗi lần poll.
+        if (!sameVoucherRows(rawVouchersRef.current, rows)) {
+          rawVouchersRef.current = rows;
+          setRawVouchers(rows);
+        }
+        setLoadError(null);
+      } catch (error) {
+        // Giữ lại dữ liệu cũ khi lỗi thoáng qua (429/retry thất bại):
+        // không xóa trắng danh sách như trước.
+        setLoadError(describeApiError(error));
+      } finally {
+        loadingRef.current = false;
+        if (isInitial) setLoading(false);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -315,8 +397,52 @@ export default function OutboundManagement({
     void loadCatalogs();
   }, [loadCatalogs]);
 
+  // Poll nền (gần realtime) — dùng hook dùng chung:
+  //   • chỉ chạy khi tab đang hiển thị;
+  //   • focus/visibility được debounce (không bắn một loạt request);
+  //   • bỏ qua request đang chạy (không dồn request -> không 429);
+  //   • chỉ setState khi nội dung phiếu thực sự khác.
+  // `immediate: false` vì lần tải đầu tiên đã gọi ở effect bên dưới.
+  useStablePolling(
+    true,
+    async () => fetchOutboundVouchers(),
+    (rows) => {
+      if (!sameVoucherRows(rawVouchersRef.current, rows)) {
+        rawVouchersRef.current = rows;
+        setRawVouchers(rows);
+      }
+    },
+    { intervalMs: 15000, debounceMs: 800, immediate: false },
+  );
+
   useEffect(() => {
     void loadVouchers();
+  }, [loadVouchers]);
+
+  // Giai đoạn 2 (P0.1): realtime cross-role — Kế toán tổng hợp tạo phiếu ở
+  // /outbound thì tài khoản Giám đốc mở cùng trang thấy ngay, không cần F5.
+  // Cơ chế: BroadcastChannel (cross-tab) + CustomEvent (cùng tab) + poll 15s
+  // để bắt cả trường hợp Giám đốc mở tab riêng / tab đã mở từ trước.
+  //
+  // CHỐNG RUNG GIA DIỆN:
+  // - `useStablePolling` chỉ poll khi tab đang hiển thị, gom (debounce) các
+  //   sự kiện focus/visibility, và bỏ qua request đang chạy -> không dồn
+  //   request, không 429, không nhấp nháy.
+  // - `loadVouchers` chỉ `setState` khi nội dung phiếu thực sự khác.
+  useEffect(() => {
+    // Realtime cross-tab: cờ "đang xử lý" chống dồn request khi nhiều sự
+    // kiện về cùng lúc (ví dụ tạo phiếu -> cả 3 tab cùng nhận event).
+    let pending = false;
+    const unsubscribe = subscribeInventoryChanged(() => {
+      if (pending) return;
+      pending = true;
+      void loadVouchers().finally(() => {
+        pending = false;
+      });
+    });
+    return () => {
+      unsubscribe();
+    };
   }, [loadVouchers]);
 
   const refreshAll = useCallback(async () => {
@@ -379,12 +505,35 @@ export default function OutboundManagement({
     // Chỉ tải lại phiếu sau ghi: catalog hầu như không đổi, tải lại cả
     // 4 catalog sau mỗi thao tác là 8-10 request thừa → dễ dính 429.
     await loadVouchers();
+    // Báo realtime cho tab/role khác (Giám đốc) thấy phiếu mới ngay.
+    notifyInventoryChanged("outbound-changed");
     setMessage(
       mode === "EDIT"
         ? "Đã cập nhật phiếu nháp."
         : "Đã tạo phiếu nháp. Chờ duyệt để ghi sổ tồn kho."
     );
   };
+
+  /**
+   * Cập nhật NGAY trạng thái phiếu trong state cục bộ (optimistic).
+   *
+   * Mục đích: sau khi bấm "Duyệt", nút phải BIẾN MẤT ngay lập tức chứ không
+   * đợi round-trip mạng xong mới cập nhật — nếu chờ, người dùng thấy nút
+   * vẫn còn và bấm lần nữa (bug "bấm 2 lần duyệt mới được"). BE cũng đã
+   * được làm idempotent nên bấm lần 2 không còn lỗi 409.
+   */
+  const patchVoucherStatus = useCallback(
+    (id: string, status: OutboundVoucherApi["status"]) => {
+      const current = rawVouchersRef.current;
+      if (!current.some((row) => row.id === id)) return;
+      const next = current.map((row) =>
+        row.id === id ? { ...row, status } : row
+      );
+      rawVouchersRef.current = next;
+      setRawVouchers(next);
+    },
+    []
+  );
 
   const handleApprove = async (
     voucher: OutboundVoucher
@@ -398,7 +547,10 @@ export default function OutboundManagement({
     setBusyId(voucher.id);
     try {
       await approveOutboundVoucher(voucher.id);
+      // Optimistic: chuyen trang thai ngay -> nut "Duyet" bien mat ngay.
+      patchVoucherStatus(voucher.id, "APPROVED");
       await loadVouchers();
+      notifyInventoryChanged('outbound-changed');
       setMessage(`Đã duyệt phiếu ${voucher.code || "xuất"}.`);
     } catch (error) {
       setMessage(describeApiError(error));
@@ -417,6 +569,8 @@ export default function OutboundManagement({
     setBusyId(voucher.id);
     try {
       await confirmOutboundVoucher(voucher.id);
+      // Optimistic: chuyen trang thai ngay -> nut "Xac nhan" bien mat ngay.
+      patchVoucherStatus(voucher.id, "CONFIRMED");
       await loadVouchers();
       notifyInventoryChanged('outbound-changed');
       setMessage(
@@ -484,6 +638,65 @@ export default function OutboundManagement({
       setCancelError(describeApiError(error));
     } finally {
       setCancelling(false);
+    }
+  };
+
+  /** Mở hộp thoại TỪ CHỐI — chỉ Giám đốc (quyền outbound:reject). */
+  const handleOpenReject = (voucher: OutboundVoucher) => {
+    if (!canReject) {
+      setMessage("Bạn không có quyền từ chối phiếu xuất.");
+      return;
+    }
+    if (voucher.status !== "DRAFT") {
+      setMessage("Chỉ từ chối được phiếu đang ở trạng thái nháp.");
+      return;
+    }
+    setRejectTarget(voucher);
+    setRejectReason("");
+    setRejectError("");
+  };
+
+  const closeRejectDialog = () => {
+    if (rejecting) return;
+    setRejectTarget(null);
+    setRejectReason("");
+    setRejectError("");
+  };
+
+  const confirmReject = async () => {
+    if (!rejectTarget || rejecting) return;
+
+    const reason = rejectReason.trim();
+
+    if (reason.length < 5) {
+      setRejectError("Vui lòng nhập lý do từ chối tối thiểu 5 ký tự.");
+      return;
+    }
+
+    if (reason.length > 500) {
+      setRejectError("Lý do từ chối không được vượt quá 500 ký tự.");
+      return;
+    }
+
+    setRejecting(true);
+    setRejectError("");
+
+    try {
+      await rejectOutboundVoucher(rejectTarget.id, {
+        rejectReason: reason,
+        version: rejectTarget.version,
+      });
+      setRejectTarget(null);
+      setRejectReason("");
+      await loadVouchers();
+      notifyInventoryChanged("outbound-changed");
+      setMessage(
+        `Đã từ chối phiếu ${rejectTarget.code || "xuất"}. Kế toán tổng hợp và Kế toán kho đã nhận thông báo.`
+      );
+    } catch (error) {
+      setRejectError(describeApiError(error));
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -572,6 +785,10 @@ export default function OutboundManagement({
             onConfirm={
               canConfirm ? handleConfirm : undefined
             }
+            onReject={
+              canReject ? handleOpenReject : undefined
+            }
+            busyId={busyId}
           />
 
           {busyId && (
@@ -756,6 +973,155 @@ export default function OutboundManagement({
                 {cancelling
                   ? "Đang xử lý..."
                   : "Xác nhận hủy"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* HỘP THOẠI TỪ CHỐI PHIẾU (chỉ Giám đốc) */}
+      {rejectTarget && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1500,
+            background: "rgba(15,23,42,0.5)",
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-dialog-title"
+            style={{
+              background: "#fff",
+              width: "100%",
+              maxWidth: 520,
+              padding: 24,
+              borderRadius: 12,
+              boxShadow: "0 20px 50px #0002",
+              boxSizing: "border-box",
+              color: "#172b4d",
+            }}
+          >
+            <h2
+              id="reject-dialog-title"
+              style={{
+                fontSize: 20,
+                margin: "0 0 12px",
+              }}
+            >
+              Từ chối phiếu xuất
+            </h2>
+
+            <p
+              style={{
+                fontSize: 13,
+                lineHeight: 1.6,
+              }}
+            >
+              Bạn đang từ chối phiếu{" "}
+              <strong>{rejectTarget.code || "xuất"}</strong>.
+              Lý do từ chối là bắt buộc và sẽ được gửi ngay tới chuông thông báo
+              của Kế toán tổng hợp và Kế toán kho, đồng thời ghi vào Nhật ký
+              hoạt động.
+            </p>
+
+            <label
+              htmlFor="reject-reason"
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                display: "block",
+                marginBottom: 8,
+              }}
+            >
+              Lý do từ chối{" "}
+              <span style={{ color: "#dc3545" }}>*</span>
+            </label>
+
+            <textarea
+              id="reject-reason"
+              autoFocus
+              rows={4}
+              maxLength={500}
+              value={rejectReason}
+              onChange={(event) => {
+                setRejectReason(event.target.value);
+                setRejectError("");
+              }}
+              placeholder="Nhập lý do từ chối phiếu xuất kho..."
+              disabled={rejecting}
+              style={{
+                width: "100%",
+                resize: "vertical",
+                boxSizing: "border-box",
+                padding: 12,
+                borderRadius: 7,
+                border: "1px solid #cbd5e1",
+                fontSize: 13,
+                fontFamily: "inherit",
+              }}
+            />
+
+            <div
+              style={{
+                fontSize: 11,
+                color: COLORS.muted,
+                marginTop: 5,
+              }}
+            >
+              {rejectReason.length}/500 ký tự
+            </div>
+
+            {rejectError && (
+              <p
+                role="alert"
+                style={{
+                  padding: 10,
+                  background: "#fef2f2",
+                  borderRadius: 6,
+                  color: "#b91c1c",
+                  fontSize: 12,
+                }}
+              >
+                {rejectError}
+              </p>
+            )}
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+                marginTop: 20,
+              }}
+            >
+              <button
+                type="button"
+                onClick={closeRejectDialog}
+                disabled={rejecting}
+                style={buttonStyle}
+              >
+                Quay lại
+              </button>
+
+              <button
+                type="button"
+                onClick={confirmReject}
+                disabled={rejecting}
+                style={{
+                  ...buttonStyle,
+                  background: "#b45309",
+                  color: "#fff",
+                  borderColor: "#b45309",
+                  opacity: rejecting ? 0.6 : 1,
+                }}
+              >
+                {rejecting ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
           </div>

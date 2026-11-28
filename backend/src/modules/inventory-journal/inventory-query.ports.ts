@@ -34,6 +34,26 @@ export interface InventoryMovement {
   sourceType?: string;
   sourceId?: string;
   performedById?: string;
+  /**
+   * Trạng thái vòng đời của PHIẾU GỐC sinh ra bút toán này. Đây là nguồn sự
+   * thật cho cột "Trạng thái" của Nhật ký nhập – xuất (thay cho nhãn chung
+   * "Đã ghi sổ"), để trạng thái khớp với Bảng kê phiếu nhập và Danh sách
+   * phiếu xuất:
+   * - `goods_receipt_notes.status` (phiếu nhập): DRAFT / ORDERED / DELIVERING / CONFIRMED / CANCELLED
+   * - `goods_issue_notes.status`   (phiếu xuất): DRAFT / APPROVED / CONFIRMED / CANCELLED
+   * - `material_returns.status`    (phiếu thu hồi): chuỗi tự do của module recovery
+   * - null khi bút toán không gắn với phiếu nào (ví dụ tồn đầu kỳ, import Excel cũ).
+   *
+   * Sổ cái chỉ chứa dòng ĐÃ ghi sổ, nhưng phiếu gốc vẫn có thể đã bị hủy
+   * (CANCELLED) nên trạng thái này là thông tin cần thiết để hiển thị đúng.
+   */
+  sourceStatus?: string | null;
+  /**
+   * Người xác nhận phiếu nhập gốc (`goods_receipt_notes.confirmed_by_id`).
+   * Dùng để phân biệt "Đã ghi nhận" (còn thiếu lô/QC) với "Hoàn thành" — đúng
+   * quy tắc hiển thị của Bảng kê phiếu nhập (`resolveApiLineDisplayStatus`).
+   */
+  sourceConfirmedBy?: string | null;
 }
 
 export interface InventorySnapshot {

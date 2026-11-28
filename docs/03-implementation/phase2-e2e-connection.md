@@ -55,7 +55,7 @@ Giai đoạn 2 đóng toàn bộ 4 lỗi P0. Kết quả: hệ thống còn **m�
 
 **Backend**
 
-- `project-site`: mở DTO cho `contractNumber`, `isInternal`, `status` — đây là **cột đã có sẵn** trong `project_sites`, không cần migration. Bắt buộc về nghiệp vụ: `outbound-approval.policy` chỉ cấp digest duyệt khi công trình có `contractNumber` và đang active. Quy ước hiển thị FE (BA 2026-11-19): Đang thi công (`IN_PROGRESS`) / Hoàn thành (`COMPLETED`) / Đã hủy (`CANCELLED`); bản ghi `PLANNED` cũ vẫn đọc được nhưng không cho chọn mới.
+- `project-site`: mở DTO cho `contractNumber`, `isInternal`, `status` — đây là **cột đã có sẵn** trong `project_sites`, không cần migration. Bắt buộc về nghiệp vụ: `outbound-approval.policy` chỉ cấp digest duyệt khi công trình có `contractNumber` và đang active. Quy ước hiển thị FE (BA 2026-11-19): Đang thi công (`IN_PROGRESS`) / Hoàn thành (`COMPLETED`) / Đã hủy (`CANCELLED`); bản ghi `PLANNED` cũ vẫn đọc được nhưng không cho chọn mới. BA 2026-11-25: UI ẩn `isInternal`/`isActive` (bỏ cột NỘI BỘ + ĐANG SỬ DỤNG, bỏ filter "Trạng thái sử dụng", bỏ 2 switch form Thêm/Sửa, bỏ nút "Ngừng dùng") — DB/API giữ nguyên để tương thích dữ liệu cũ.
 
 **Frontend**
 
@@ -167,7 +167,7 @@ Giai đoạn 2 đóng được **4/4 lỗi P0**. Hệ thống hiện ở trạng
 
 | Mục | Nội dung |
 |---|---|
-| Yêu cầu BA | Tách Nhật ký nhập (`/inventory/journal-in`) và Nhật ký xuất (`/inventory/journal-out`); thứ tự menu: Nhật ký nhập → Nhật ký xuất → Tồn theo mã vật tư → Tồn theo công cụ dụng cụ (`stockType=TOOL`) → Tồn theo vật tư thu hồi (`stockType=RECOVERED`) → Tồn theo mã lô → Thẻ kho |
+| Yêu cầu BA | Tách Nhật ký nhập (`/inventory/journal-in`) và Nhật ký xuất (`/inventory/journal-out`); thứ tự menu: Nhật ký nhập → Nhật ký xuất → Tồn theo mã vật tư → Tồn theo công cụ dụng cụ (`stockType=TOOL`) → Tồn theo vật tư thu hồi (`stockType=RECOVERED`) → ~~Tồn theo mã lô~~ *(đã gỡ 2026-11-27, xem mục 8)* → Thẻ kho |
 | Hành vi chuẩn | Route cũ `/inventory/journal` redirect về `journal-in`; tài khoản có `journal:view` vào Nhật ký nhập sau đăng nhập. Nhật ký chỉ hiện dòng `POSTED` từ `GET /inventory-journals` (lọc `direction` phía server + phân trang, mới nhất lên đầu). Phiếu CONFIRMED ghi `postInbound`/`postOutbound` trong cùng transaction với đổi trạng thái |
 | Realtime | `inventoryRealtime.ts`: BroadcastChannel `wms-inbound-lifecycle` (cross-tab) + window event (cùng tab) + poll 10s + refetch khi focus/visibility; `InventoryJournalPage` chỉ refetch, không đổi filter/page nên không ảnh hưởng nghiệp vụ |
 | Khớp SỐ CT | Phiếu nhập cho phép `receipt_number` NULL; SỐ CT Nhật ký dùng `COALESCE(receipt_number, UPPER(LEFT(receipt_id, 8)))` khớp 1-1 với bảng kê (`receiptNumber \|\| id.slice(0, 8).toUpperCase`); tham số `q` gồm thêm `sourceId` nên tra 8 ký tự đầu vẫn trúng |
@@ -183,3 +183,196 @@ Giai đoạn 2 đóng được **4/4 lỗi P0**. Hệ thống hiện ở trạng
 | Thay đổi frontend | `InventoryJournalPage` bỏ `lockedDirection`; sidebar rail + panel chỉ còn 1 mục `Nhật Ký Nhập - Xuất`; `/inventory/journal-in` và `/inventory/journal-out` giữ lại dưới dạng redirect về `/inventory/journal`; `resolveHomeRoute` + `LoginPage` có `journal:view` về thẳng `/inventory/journal` |
 | Tương thích | Không đổi API/BE/số liệu; bookmark và link cũ không 404; quyền `journal:view` giữ nguyên |
 | Kiểm chứng local | `npx tsc --noEmit` xanh; 42/42 test journal/sidebar/routes pass (`Sidebar.test`, `Sidebar.matrix`, `AppRoutes.test`, `inventoryPages.test`); đã rebuild frontend Docker |
+
+## 8. Bổ sung 2026-11-27 — Gỡ trang "Tồn kho theo mã lô" (`/inventory/lots`)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | Gỡ trang "Tồn kho theo mã lô" (`/inventory/lots`) — mô tả "Theo dõi số lượng nhập, xuất và thực kiểm của từng mã lô". Chỉ thực hiện **ở local**, chưa deploy lên VPS. |
+| Thay đổi frontend | `InventoryPage`: bỏ view `'lots'` khỏi `InventoryView` (`'materials' \| 'tools' \| 'recovered'`), bỏ `viewMeta.lots`, bỏ helper `toLiveLotRecords` + interface `LiveLotRecord`, bỏ `useEffect` fetch riêng cho lô, bỏ nhánh `liveLotRecords` trong `baseRecords` và nhánh `view === 'lots'` trong `emptyMessage`. Realtime effect chỉ còn `isStockView`. |
+| Route & menu | `ROUTES.inventoryLots` **giữ lại** (đánh dấu `@deprecated`) và `AppRoutes` trả `<Navigate to={ROUTES.inventory} replace />` — link/bookmark cũ không 404, không trắng màn hình. Sidebar gỡ mục "Tồn theo mã lô"; nhóm "Tồn kho" còn 4 mục: Tồn kho theo mã vật tư → Tồn theo công cụ dụng cụ → Tồn theo vật tư thu hồi → Thẻ kho. `isRailGroupActive` không còn nhận diện `inventoryLots`. |
+| Tương thích API | **Không đổi backend.** `GET /stock-reports` (`StockReportController`) giữ nguyên, vẫn trả `lotCode`/`lotId` và vẫn lọc được theo `lotCode`. Mã lô vẫn hiện ở: tab "Các lô tồn kho" của chi tiết vật tư (`MaterialDetailPage`), cột MÃ LÔ của Nhật ký (`InventoryJournalPage`), Thẻ kho (`StockCardPage`), phiếu nhập/xuất, kiểm kê. Chỉ mất màn hình tra cứu lô độc lập. |
+| Kiểm chứng local | `npx tsc --noEmit` xanh; 66/66 test liên quan pass (`Sidebar.test`, `Sidebar.matrix`, `AppRoutes.test`, `AppRoutesRender.test`, `inventoryPages.test`, `InventoryLive.test`); backend `npm run lint:check` + `npm run build` xanh; backend Jest **50/50 suite, 469/469 test** xanh; trình duyệt: `/inventory/lots` → redirect `/inventory` (tiêu đề "Tồn kho theo mã vật tư"), sidebar còn 4 mục; `/inventory/materials/A200` → tab "Các lô tồn kho" vẫn ra 3 lô (`L_TEST_005669`, `L_TEST_005645`, `L_TEST_001`) với số lượng thật; **không deploy VPS**. Lưu ý: `team4Modules.test.ts` (dashboard 403) và `SupplierPortal.test.tsx` (timeout khi chạy song song) đã đỏ **trước** khi thay đổi — `SupplierPortal` chạy riêng 9/9 pass. |
+
+## 9. Bổ sung 2026-11-27 — Cột "Trạng thái" Nhật ký đồng bộ với trạng thái phiếu gốc (BA)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | Cột "Trạng thái" của `/inventory/journal` trước đây hiện nhãn chung `Đã ghi sổ` cho mọi dòng. Yêu cầu: đồng bộ với trạng thái thật của **Bảng kê phiếu nhập** (`/inbound-voucher`, `/inbound-voucher/create`) và **Danh sách phiếu xuất** (`/outbound`), theo thứ tự nhận – xuất, realtime. |
+| Nhãn chuẩn | **Nhập**: Nháp · NCC đã nhận đơn · Chờ kiểm nhận · Đã ghi nhận · Hoàn thành · Đã hủy. **Xuất**: Nháp · Đã duyệt · Hoàn thành · Đã hủy. |
+| Thay đổi backend (additive) | `prisma-inventory-query.source.ts` chiếu thêm `sourceStatus` = `CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END` và `sourceConfirmedBy` = `r.confirmed_by_id`. Trường `status` của sổ cái **giữ nguyên** `'POSTED'::text` → dashboard / thẻ kho / báo cáo không đổi hành vi. **Không** migration, **không** ghi thêm bút toán, **không** đụng endpoint. |
+| Thay đổi frontend | Module mới `frontend/src/features/inventory/journalStatus.ts` là nguồn sự thật duy nhất (`resolveJournalStatusDisplay`) — hàm thuần, không side-effect, luôn trả nhãn hợp lệ. `InventoryJournalPage` dùng chung hàm này cho cột bảng và modal chi tiết. Bỏ tra cứu O(n²) `apiItems?.find(documentNumber + materialCode)` (dễ gán nhầm trạng thái khi 1 phiếu nhiều dòng cùng vật tư) — mỗi record mang thẳng `movement: JournalMovement`. |
+| Quy tắc ánh xạ | Nhập `CONFIRMED` + có mã lô + có người xác nhận → **Hoàn thành**; `CONFIRMED` còn lại → **Đã ghi nhận** (mirror `resolveApiLineDisplayStatus` của bảng kê nhập). Xuất mirror `STATUS` của `OutboundList.tsx`. Dòng **không gắn phiếu gốc** (tồn đầu kỳ, import Excel legacy) → nhãn trung tính `Đã ghi sổ` (tone gray) — **không bịa** trạng thái phiếu. |
+| Realtime | Bổ sung `notifyInventoryChanged()` ở các điểm chuyển trạng thái còn thiếu: `PurchaseOrderFormPage` (gửi đơn NCC → `ORDERED`), `GoodsReceivingCheckPage` (trả phiếu về nháp), `OutboundManagement` (duyệt phiếu xuất → `'outbound-changed'`). Chỉ là broadcast sự kiện nội bộ (`BroadcastChannel` + window event), **không đụng API/nghiệp vụ**. Nhật ký tự tươi thay vì chờ poll 10s. |
+| Kiểm chứng local | Backend Jest `inventory-journal` **38/38** xanh; FE `journalStatus.test.ts` + `JournalStatusColumn.test.tsx` **18/18** xanh; `npx tsc --noEmit` xanh (backend lỗi TS6059 ở `scripts/ai-eval.ts` là **baseline có sẵn**, không nằm trong `src/modules/inventory-journal/`). API thật `GET /api/v1/inventory-journals` (222 dòng) trả `sourceStatus` đúng: 30 RECEIPT/CONFIRMED, 12 RECEIPT/CANCELLED, 9 ISSUE/CONFIRMED, 171 LEDGER (legacy) → fallback trung tính. Trình duyệt `/inventory/journal` hiện badge động: `Đã ghi nhận`, `Hoàn thành`, `Đã hủy`. **Chưa deploy VPS.** |
+
+## 10. Bổ sung 2026-11-28 — Sắp xếp lại thứ tự cột trang "Danh sách phiếu xuất kho" (`/outbound`)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | Sắp xếp lại thứ tự cột của bảng **Danh sách phiếu xuất kho** (`/outbound`). Thứ tự cũ: `NGÀY CT · SỐ CT · MÃ VT · TÊN VẬT TƯ · SỐ LƯỢNG · MÃ LÔ · KHO · MÃ CÔNG TRÌNH · ĐỐI TƯỢNG NHẬN · TRẠNG THÁI · THAO TÁC`. Thứ tự mới: `NGÀY CT · SỐ CT · **MÃ LÔ** · **MÃ VT** · TÊN VẬT TƯ · SỐ LƯỢNG · KHO · MÃ CÔNG TRÌNH · ĐỐI TƯỢNG NHẬN · TRẠNG THÁI · THAO TÁC` — MÃ LÔ lên trước MÃ VT. |
+| Phạm vi | **Chỉ trang `/outbound`** (`frontend/src/features/outbound-voucher/OutboundList.tsx`). Bảng kê phiếu nhập (`ReceiptTable.tsx`) có cấu trúc cột KHÁC (`ĐỐI TƯỢNG NHẬP`, `LOẠI NHẬP`, `NGƯỜI XÁC NHẬN`) → **không bị đụng**. Các trang Kiểm kê, Nhật ký, Thẻ kho cũng không đổi. |
+| Thay đổi frontend | `OutboundList.tsx`: sắp xếp lại mảng tiêu đề `<thead>` và khối `<td>` trong `<tbody>` theo cùng thứ tự mới. Giá trị hiển thị **không đổi** (chỉ đổi vị trí): `item.batchId` → cột MÃ LÔ, `item.materialCode` → MÃ VT, `item.materialName` → TÊN VẬT TƯ, `number(item.quantity) + item.unit` → SỐ LƯỢNG, `voucher.warehouse` → KHO, `voucher.projectCode` → MÃ CÔNG TRÌNH, `voucher.receiver` → ĐỐI TƯỢNG NHẬN, badge `STATUS[voucher.status]` → TRẠNG THÁI, nhóm nút Xem/Sửa/Duyệt/Xác nhận/Hủy → THAO TÁC. |
+| CSS | `frontend/src/styles.css`: cập nhật nhóm màu tiêu đề `thead th:nth-child(...)` cho khớp thứ tự cột mới (cột 3–5 nhóm xanh dương `MÃ LÔ/MÃ VT/TÊN VẬT TƯ`, cột 6 xanh lá `SỐ LƯỢNG`, cột 7–8 tím `KHO/MÃ CÔNG TRÌNH`, cột 9 tím đậm `ĐỐI TƯỢNG NHẬN`, cột 10 xanh ngọc `TRẠNG THÁI`, cột 11 xám `THAO TÁC`). |
+| Tương thích | **Không đổi API, không đổi BE, không đổi dữ liệu.** `colSpan={11}` của dòng "Không tìm thấy dữ liệu phù hợp" giữ nguyên (số cột không đổi). Bộ lọc tìm kiếm vẫn quét `voucher.code`, `voucher.receiver`, `voucher.projectCode`, `item.materialCode`, `item.materialName`, `item.batchId`, `voucher.warehouse` → không ảnh hưởng tìm kiếm/lọc. Phân trang, KPI, modal chi tiết (mẫu 02-VT), nút Xem/Sửa/Duyệt/Xác nhận/Hủy giữ nguyên. |
+| Kiểm thử | Thêm `frontend/src/features/outbound-voucher/outboundColumnOrder.test.tsx` — render THẬT `OutboundList` và assert: (1) `<thead>` đúng 11 tiêu đề theo thứ tự BA; (2) dữ liệu `<tbody>` khớp từng cột (ngày → số CT → mã lô → mã VT → tên VT → số lượng → kho → mã công trình → đối tượng nhận → trạng thái → thao tác); (3) mã lô rỗng hiện `—` **đúng cột MÃ LÔ** và không làm lệch MÃ VT. **3/3 pass.** |
+| Kiểm chứng local | `npx tsc --noEmit` FE xanh; FE `254/257` test pass (3 lỗi là **baseline có sẵn**: `team4Modules.test.ts` 403 dashboard + `SupplierPortal.test.tsx` timeout khi chạy song song — chạy riêng 9/9 pass); backend **không đổi** nên không cần chạy lại. Trình duyệt `/outbound`: tiêu đề render đúng thứ tự mới; dữ liệu dòng đầu khớp từng cột; tìm kiếm `A100` lọc đúng 8/8 dòng; modal chi tiết mở và hiện đúng phiếu `PX2026000015`. Docker frontend đã rebuild, container healthy. **Chưa deploy VPS.** |
+
+## 11. Bổ sung 2026-11-28 — Giám đốc TỪ CHỐI phiếu xuất + thông báo realtime tới chuông KTT/KHO (BA)
+
+| Mục | Nội dung |
+|---|---|
+| Yêu cầu BA | 1) Phiếu xuất do Kế toán tổng hợp tạo ở `/outbound` phải hiển thị **realtime** trên tài khoản Giám đốc. 2) Cột THAO TÁC của Giám đốc có đủ `Xem - Duyệt - Từ chối` (Giám đốc **vẫn duyệt được** như trước). 3) Bấm "Từ chối" mở modal **bắt buộc nhập lý do**. 4) Khi từ chối → thông báo realtime tới **chuông** của Kế toán tổng hợp **và** Kế toán kho, hiển thị **lý do từ chối**. 5) Sự kiện phải được ghi ở lịch sử trang **Nhật ký hoạt động** (`/audit-log`) và thêm **bộ lọc "Từ chối"**. 6) Tab **Vai trò & phân quyền** phải hiện dấu tích đúng đủ. 7) Cập nhật `docs/`. |
+| Trạng thái mới | Thêm trạng thái `REJECTED` cho phiếu xuất, hiển thị **"Đã từ chối"** (tone cam `#b45309` / nền `#fff1e0`). Chuyển tiếp hợp lệ duy nhất: `DRAFT → REJECTED`. Phiếu đã từ chối **không** được duyệt/xác nhận/hủy tiếp (mọi endpoint đều chặn theo trạng thái). |
+| Quyền mới | `outbound:reject` — "Từ chối phiếu xuất kèm lý do". Chỉ gán cho vai trò `DIRECTOR`. Tổng số quyền: **21 → 22**. Phòng thủ 2 lớp: `@RequirePermissions('outbound:reject')` ở controller **và** kiểm tra `actor.role === 'DIRECTOR'` trong service (phòng trường hợp seed bị chỉnh tay). Kế toán tổng hợp / Kế toán kho **không** có quyền này → chỉ nhận thông báo. |
+| API mới | `POST /api/v1/outbound-vouchers/:id/reject` — body `{ rejectReason: string (5..500 ký tự, bắt buộc có ký tự không trắng), version: number (khóa lạc quan) }`. Trả về phiếu đã cập nhật kèm `rejectedReason`. Lỗi nghiệp vụ trả mã rõ ràng: `INVALID_REJECT_REASON` (lý do quá ngắn/dài), `OUTBOUND_NOT_DRAFT` (phiếu không còn nháp → 409), `OUTBOUND_CHANGED` (phiếu đã bị người khác sửa → 409), `VALIDATION_ERROR` (thiếu/sai `version` → 400), `FORBIDDEN` (thiếu quyền → 403). |
+| Hai lỗi đã phát hiện & sửa khi kiểm chứng thật | (1) **`import type` làm DI rỗng**: khai báo `import type { InternalNotificationService }` khiến metadata `design:paramtypes` là `Function` → `@Optional()` khiến `notifier` **luôn** là `undefined` → thông báo không bao giờ ghi, nhưng lỗi bị nuốt nên **không có dấu hiệu gì cả** (phiếu đã từ chối nhưng chuông im). Sửa: import **giá trị** (bỏ `type`), bỏ `@Optional()` khỏi tham số `notifier` (bắt buộc) và đổi thứ tự tham số để tham số bắt buộc đứng trước tham số optional. (2) **Controller không khai báo quyền** → `PermissionsGuard` chặn mọi request với `403 FORBIDDEN` trước khi tới service. Sửa: dùng `@AuthenticatedOnly()` (đã đăng nhập) và để `InternalNotificationService` tự lọc theo phạm vi nhận (`recipientId`/`recipientRole`) — không gắn quyền cứng vì người nhận là KTT + KHO, mà quyền đọc thông báo phải suy ra từ phạm vi nhận. |
+| Backend — audit log | Ghi `AuditLog` với `action = 'OUTBOUND_REJECT'`, `entity = 'outbound-voucher'`, kèm ảnh chụp `before` (`DRAFT`) / `after` (`REJECTED`, `rejectedReason`) và `reason` = lý do từ chối. Lỗi ghi log được **bắt và nuốt** để không rollback việc từ chối. |
+| Backend — thông báo nội bộ | Module mới `backend/src/modules/internal-notification/` + bảng `internal_notifications` (Prisma model `InternalNotification`, index theo `recipientId/createdAt`, `recipientRole/createdAt`, `status/createdAt`). `InternalNotificationService.notifyOutboundRejected()` tạo **2 bản ghi** — `recipientRole = 'GENERAL_ACCOUNTANT'` và `recipientRole = 'WAREHOUSE_ACCOUNTANT'`, `type = 'OUTBOUND_REJECTED'`, `title` = "Phiếu xuất … bị Giám đốc từ chối", `body`/`reason` = lý do, `actorId` = Giám đốc — và ghi **bằng client `tx` của cùng transaction** với việc chuyển trạng thái phiếu (không xảy ra tình trạng "phiếu đã từ chối nhưng chuông im"). API: `GET /internal-notifications`, `PATCH /internal-notifications/:id/read`, `PATCH /internal-notifications/read-all`. Mọi truy vấn đều gắn điều kiện nhận `recipientId = tôi HOẶC recipientRole = vai trò của tôi`; `actorId` **không** nằm trong điều kiện nhận → Giám đốc không tự thấy thông báo của chính mình. |
+| Realtime (near-realtime) | Hệ thống **không** có WebSocket/SSE; đã chọn mô hình polling + broadcast nội bộ để không đụng hạ tầng: (1) Chuông `NotificationBell` poll `GET /internal-notifications` mỗi **10s**, refresh khi focus/visibility, và nghe `BroadcastChannel('inventory-changed')`; (2) Danh sách `/outbound` poll **15s** + refresh khi focus/visibility → phiếu mới của KTT hiện trên máy Giám đốc trong ≤15s; (3) Khi KTT tạo phiếu, FE gọi `notifyInventoryChanged('outbound-changed')` để **tab Giám đốc** đang mở cập nhật tức thì (cùng máy); (4) sau khi từ chối, server trả kèm sự kiện để chuông hai bên đều nhận. |
+| Frontend — thao tác | `OutboundList.tsx`: thêm prop `onReject`, nút **"Từ chối"** chỉ hiện khi `permissions.includes('outbound:reject') && voucher.status === 'DRAFT' && onReject`. `OutboundManagement.tsx`: modal nhập lý do (validate 5..500 ký tự, hiện lỗi inline, nút "Xác nhận từ chối"), `confirmReject()` gọi API rồi tải lại danh sách + đóng modal + thông báo thành công. Modal chi tiết phiếu hiện khung **"Lý do từ chối"** màu cam khi `rejectedReason` khác null. |
+| Frontend — nhật ký | `auditLogtypes.ts` thêm action `"reject"`; `auditLogservice.ts` map `OUTBOUND_REJECT` → `"reject"` (và bổ sung `REJECTED: "Đã từ chối"` vào bảng nhãn trạng thái); `AuditLog.tsx` thêm nhãn `ACTION_LABELS.reject = "Từ chối"` + **bộ lọc** "Từ chối" (map sang truy vấn backend `action ILIKE '%REJECT%'`); `AuditLog.css` thêm tag `.al-action-reject` (nền `#fff2e1`, chữ `#b45309`). |
+| Frontend — vai trò & phân quyền | `auditLogdata.ts` thêm dòng `outbound-reject` nhóm "Xuất kho": KHO ✗, KTT ✗, **Giám đốc ✓**, Kinh doanh ✗, NCC ✗. Dòng `outbound-approve` giữ nguyên (KTT ✓, Giám đốc ✓) — Giám đốc vẫn duyệt được. Ghi chú "21 quyền" trong UI đổi thành "22 quyền". |
+| Migration | `backend/prisma/migrations/20261128000000_outbound_reject_and_internal_notifications/` — thêm cột `rejected_reason` (TEXT, nullable) vào `goods_issue_notes`; tạo bảng `internal_notifications` + 3 index. Đã apply trên PostgreSQL local (docker `toantrung-wms-db-1`). Seed chạy lại: xác nhận **22 quyền** trong DB, `outbound:reject` chỉ thuộc `DIRECTOR`. |
+| Kiểm thử | Backend: `outbound-voucher.reject.spec.ts` (**9/9**), `internal-notification.service.spec.ts` (**7/7**). Frontend: `outboundRejectAction.test.tsx` (**5/5**) — Giám đốc thấy đủ Xem/Duyệt/Từ chối; KTT **không** thấy "Từ chối"; không hiện nút khi phiếu không còn `DRAFT`; bấm nút gọi `onReject` đúng phiếu; phiếu `REJECTED` hiện nhãn "Đã từ chối". `auditLogReject.test.ts` (**4/4**) — `OUTBOUND_REJECT` → action `reject`, hiện lý do ở cột Lý do, `OUTBOUND_CANCEL`/`OUTBOUND_APPROVE` **không** bị ảnh hưởng. |
+| Kiểm chứng thật (E2E + trình duyệt) | Backend **52/52** suite, **487/487** test xanh; `npx tsc --noEmit` FE xanh, BE `src/` xanh (lỗi TS6059 ở `scripts/**/*` là **baseline có sẵn**). API thật (`POST /api/v1/outbound-vouchers/:id/reject`): KTT gọi → **403 FORBIDDEN**; Giám đốc gọi lý do <5 ký tự → **400 VALIDATION_ERROR**; lý do hợp lệ → `status=REJECTED`, `rejectedReason` trả về, `version` 1→2; duyệt lại phiếu đã từ chối → **409 OUTBOUND_NOT_DRAFT**. Chuông: KTT nhận 2 thông báo (`Phiếu xuất PX… bị Giám đốc từ chối` + `Lý do từ chối: …`), KHO nhận 1, Giám đốc nhận **0** (đúng). Nhật ký hoạt động: dòng `Từ chối` / trước `Trạng thái: Nháp` / sau `Trạng thái: Đã từ chối` / cột Lý do = lý do; bộ lọc `Từ chối` trả đúng 4 dòng từ chối, không lẫn dòng `Tạo`. Trình duyệt: Giám đốc thấy đủ `Xem Duyệt Từ chối` trên phiếu `DRAFT`, phiếu mới của KTT hiện sau chu kỳ poll 15s; modal bắt buộc nhập lý do (0/500 ký tự) và hiện lý do sau khi từ chối. Ma trận "Vai trò & phân quyền": `Từ chối phiếu xuất kèm lý do` có ✓ **chỉ ở cột Giám đốc**, `Duyệt lệnh xuất` có ✓ ở **KTT và Giám đốc**, chú thích "22 quyền · 8 nhóm". |
+| Tương thích | **Không** đổi API cũ, **không** đổi schema bảng cũ (chỉ thêm cột nullable), **không** ghi thêm bút toán tồn kho, **không** ảnh hưởng phân quyền cũ (21 quyền cũ giữ nguyên vị trí, chỉ thêm quyền thứ 22). **Chưa deploy VPS.** |
+
+## 12. Vá 2026-11-28 (nâng cấp sau UAT) — Giao diện "dựt dựt", lỗi kí tự, và làm rõ "tự động từ chối"
+
+Ba phản hồi từ UAT sau khi triển khai mục 11:
+
+| # | Phản hồi | Kết luận kỹ thuật |
+|---|---|---|
+| 1 | "Màn hình 2 bên giám đốc và kế toán tổng hợp bị dựt dựt, không mượt mà, toàn bộ giao diện, kể cả chuông" | **Đúng** — xem mục 12.1 |
+| 2 | "Thông báo bị lỗi kí tự" + "Trang /audit-log cũng bị lỗi kí tự" | **Không phải lỗi code** — xem mục 12.2 |
+| 3 | "Sao nói tự động từ chối vậy?" | **Không có logic tự động nào** — xem mục 12.3 |
+
+### 12.1 Fix giao diện dựt dựt (UI jitter)
+
+| Mục | Nội dung |
+|---|---|
+| Nguyên nhân gốc | Không phải "realtime chậm" mà là **re-render thừa**. Cụ thể: (1) Poll nền (`useInternalNotifications` 10s, `OutboundManagement` 15s) gọi `setState` **vô điều kiện** với mảng/object MỚI mỗi lần (API luôn trả object mới) → React thấy identity khác → re-render toàn bộ cây component (Header → NotificationBell → bảng phiếu xuất ~11 cột × N dòng × 4-5 nút) → trình duyệt vẽ lại DOM → **giao diện nháy/dựt** dù dữ liệu không đổi. (2) Sự kiện `focus` / `visibilitychange` bắn **liên tục, không debounce** khi chuyển tab → một loạt request dồn dập → BE trả 429 → trang nháy giữa các lần tải. (3) `OutboundManagement.loadVouchers()` bật/tắt `loading` **mỗi lần poll** → bảng bị thay bằng màn hình "Đang tải dữ liệu phiếu xuất..." rồi mới vẽ lại → nhấp nháy rõ rệt. (4) `OutboundList` không memo → mỗi lần render cha kéo theo vẽ lại toàn bộ bảng. |
+| Thêm mới | `frontend/src/features/notifications/polling.ts` — tiện ích dùng chung: `sameArray()` (so sánh tham chiếu), `sameRecords()` (so sánh **nội dung** record phẳng — đúng thứ API cần), và hook `useStablePolling()` với: chỉ poll khi `document.visibilityState === 'visible'`; `focus`/`visibilitychange` **debounce 800ms**; bỏ qua request đang chạy (`inFlightRef`); trả về hàm `refresh` có **identity ổn định**. |
+| `useInternalNotifications.ts` | Chuyển sang `useStablePolling` + `sameRecords`. `setNotifications`/`setUnreadCount` **chỉ** chạy khi nội dung thực sự khác. Sự kiện `subscribeInventoryChanged` có cờ `pending` chống dồn request. |
+| `useSecurityAlerts.ts` | Cùng pattern (`useStablePolling` + `sameRecords`). Chuông cảnh báo an ninh cũng hết rung. |
+| `useResetNotifications.ts` | Cùng pattern. Chuông quên mật khẩu hết rung. |
+| `OutboundManagement.tsx` | (1) `loadVouchers()` **không** bật `loading` ở lần poll nền — chỉ hiện spinner ở **lần tải đầu tiên** (`rawVouchersRef.current.length === 0`). (2) `setRawVouchers` chỉ chạy khi `sameVoucherRows()` (so sánh nội dung: id/status/version/lý do/số dòng/số lượng) cho thấy khác. (3) Poll chuyển sang `useStablePolling` (15s, debounce 800ms, chỉ khi tab hiển thị). (4) `subscribeInventoryChanged` có cờ `pending`. |
+| `OutboundList.tsx` | Bọc `memo` + so sánh props **theo nội dung** (id/code/status/version/lý do/danh sách vật tư) → bảng chỉ vẽ lại khi dữ liệu thật sự thay đổi hoặc bộ lọc trong bảng đổi. |
+| `NotificationBell.tsx` | Tách badge số thông báo ra component `BellBadge` bọc `memo` → khi có thông báo mới chỉ badge được vẽ lại, không kéo theo toàn bộ dropdown. |
+| Ảnh hưởng | **Không đổi** endpoint, **không đổi** payload, **không đổi** nghiệp vụ, **không đổi** API. Chỉ thay đổi **cách** lấy và **khi nào** cập nhật state. Chuân lưu realtime vẫn giữ nguyên (poll + BroadcastChannel) → người dùng **vẫn thấy** dữ liệu mới, chỉ là giao diện **không rung nữa**. |
+| Kiểm thử | `frontend/src/features/notifications/polling.test.ts` (**12/12**) — bảo vệ hàng rào `sameArray`/`sameRecords` (cùng nội dung khác identity → phải bằng; khác giá trị / khác độ dài / khác thứ tự → phải khác). |
+| Kiểm chứng thật | `MutationObserver` trên `<tbody>` của `/outbound`: **0 DOM mutation trong 40s** (2+ chu kỳ poll 15s) ở cả tài khoản Giám đốc lẫn KTT, trong khi `performance.getEntriesByType('resource')` xác nhận poll **vẫn chạy** (`outbound-vouchers` + `internal-notifications` xen kẽ đúng chu kỳ). Khi có phiếu mới thật → đúng **1** mutation (chỉ dòng mới được vẽ). Trước fix: mỗi chu kỳ poll đều vẽ lại toàn bộ bảng. |
+
+### 12.2 Lỗi kí tự tiếng Việt — không phải lỗi code
+
+| Mục | Nội dung |
+|---|---|
+| Triệu chứng | Chuông và `/audit-log` hiện `S? lu?ng xu?t vu?t qu� bi�n b?n ki?m k�, d? ngh? d?i chi?u l?i tru?c khi ghi s?` thay vì tiếng Việt có dấu. |
+| Nguyên nhân | **KHÔNG phải lỗi backend/frontend.** Dữ liệu lỗi được ghi thẳng vào PostgreSQL bởi **script kiểm thử CLI bằng PowerShell** (`tmp-e2e-reject.ps1`) chạy trong lúc phát triển. PowerShell mặc định gửi `Invoke-RestMethod` với **encoding ANSI/Windows-1252**, không phải UTF-8 → chuỗi tiếng Việt bị thay bằng `?` **trước khi** tới BE. BE/DB lưu đúng những gì đã nhận. Kiểm chứng: BE dùng `Content-Type: application/json; charset=utf-8`, PostgreSQL `toantrung_wms_e2e_test` có `Encoding = UTF8`, `client_encoding = UTF8`, và `axios` mặc định gửi UTF-8. |
+| Bằng chứng | Gọi API thật bằng PowerShell **có** ép UTF-8 (`[System.Text.Encoding]::UTF8.GetBytes($json)`) → lý do lưu vào DB và hiển thị trên chuông **hoàn hảo**: `Số lượng xuất vượt quá biên bản kiểm kê, đề nghị đối chiếu lại trước khi ghi sổ`. Cùng payload đó nhưng **không** ép UTF-8 → lỗi kí tự y hệt triệu chứng ban đầu. |
+| Dọn dữ liệu | Đã xóa toàn bộ dữ liệu test gây nhiễu trên CSDL `toantrung_wms_e2e_test`: 4 phiếu `PX2026000018`–`PX2026000021`, 6 bản ghi `internal_notifications`, 8 bản ghi `audit_logs` liên quan (kể cả 4 dòng `OUTBOUND_CREATE` mồ côi). Phiếu `PX2026000004` (dùng để kiểm chứng) đã **revert về `DRAFT`**. Kết quả: `internal_notifications = 0`, `audit_logs.action='OUTBOUND_REJECT' = 0`, `goods_issue_notes.rejected_reason IS NOT NULL = 0`. |
+| Bài học | Mọi script kiểm thử CLI viết dữ liệu tiếng Việt **phải** ép UTF-8: `$body = [System.Text.Encoding]::UTF8.GetBytes($json)` **và** đặt `$OutputEncoding`/`[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`. Không dùng script CLI để tạo dữ liệu demo mà không kiểm tra lại encoding. |
+
+### 12.3 Làm rõ "tự động từ chối" — hệ thống KHÔNG tự từ chối
+
+| Mục | Nội dung |
+|---|---|
+| Kết luận | **Hệ thống không có bất kỳ logic tự động từ chối nào.** Đã kiểm tra toàn hệ thống: (1) Backend **không có** `@Cron` / `@Interval` / `@Timeout` / `ScheduleModule` — không có scheduler nào chạy nền; (2) `OutboundVoucherService.reject()` **chỉ** được gọi từ `POST /outbound-vouchers/:id/reject`; (3) Frontend `confirmReject()` **chỉ** được gọi khi Giám đốc bấm nút "Xác nhận từ chối" trong modal. |
+| Nguyên nhân nhầm lẫn | 4 phiếu `PX2026000018`–`PX2026000021` **đã bị từ chối** bởi **script CLI kiểm thử** `tmp-e2e-reject.ps1` chạy tự động trong lúc phát triển (chính script đó cũng tạo ra lỗi kí tự ở mục 12.2). Người dùng nhìn thấy trạng thái "Đã từ chối" trên UI và hiểu là hệ thống tự làm. Đã xóa sạch 4 phiếu này (mục 12.2). |
+| Xác nhận luồng thủ công (kiểm chứng thật) | (1) KTT tạo phiếu qua API → `status = DRAFT`, **không** tự chuyển. (2) KTT gọi `POST /:id/reject` → **403 FORBIDDEN** (thiếu `outbound:reject`). (3) Giám đốc gọi `POST /:id/reject` với `rejectReason = ""` → **400 VALIDATION_ERROR** (`rejectReason must be longer than or equal to 5 characters`). (4) Trên UI: bấm "Từ chối" → modal mở, textarea **rỗng**, bấm "Xác nhận từ chối" → **bị chặn**, hiện lỗi *"Vui lòng nhập lý do từ chối tối thiểu 5 ký tự."*, modal **không** đóng, phiếu **không** đổi trạng thái. (5) Nhập lý do hợp lệ → bấm "Xác nhận từ chối" → phiếu chuyển `REJECTED`, ghi audit `OUTBOUND_REJECT`, chuông KTT + KHO nhận thông báo kèm lý do. |
+| Chốt lại nguyên tắc | Phiếu xuất do KTT tạo **luôn** nằm ở `DRAFT` cho tới khi **Giám đốc bấm** "Từ chối" → nhập lý do → bấm "Xác nhận từ chối". Mọi đường gọi khác đều bị chặn bởi 3 lớp: `@RequirePermissions('outbound:reject')` (controller) → `actor.role === 'DIRECTOR'` (service) → `status === 'DRAFT'` + `version` khớp (transaction, khóa `FOR UPDATE`). |
+| Kiểm chứng thật (realtime) | KTT tạo `PX2026000022` qua API → tab Giám đốc (đang mở `/outbound`) tự hiện phiếu sau chu kỳ poll, đúng **1** DOM mutation. Giám đốc từ chối qua API → chuông tab KTT nhận thông báo kèm lý do, badge nhảy 1→3 (3 thông báo trong đó có 2 từ phiếu test), tiếng Việt chuẩn. |
+
+### 12.4 Tổng kết kiểm thử sau vá
+
+| Hạng mục | Kết quả |
+|---|---|
+| Backend | **52/52** suite, **487/487** test xanh (không thay đổi code backend trong đợt vá này). |
+| Frontend | `npx tsc --noEmit` **xanh**; `npx vitest run --no-file-parallelism` → **280/280** test pass, **47/47** file xanh (sau đợt vá 12.5). Test mới `polling.test.ts` **12/12**. |
+| Docker | `docker compose build frontend` + `up -d frontend` → container healthy, đã phục vụ bản vá. |
+| Dữ liệu | CSDL `toantrung_wms_e2e_test` đã dọn sạch dữ liệu test gây nhiễu. |
+| VPS | **Chưa deploy** (theo yêu cầu chỉ sửa ở local). |
+
+### 12.5 Vá 2 lỗi test baseline (2026-11-28) — đưa CI về 100% xanh
+
+Hai lỗi fail dưới đây **có sẵn từ trước** (xác nhận bằng `git stash`: cả hai vẫn fail khi bỏ toàn bộ thay đổi của đợt vá UI jitter), **không** do fix jitter gây ra. Cả hai đều là **lỗi môi trường kiểm thử**, không phải lỗi nghiệp vụ.
+
+| # | Lỗi | Nguyên nhân gốc | Cách vá |
+|---|---|---|---|
+| 1 | `frontend/src/features/dashboard/team4Modules.test.ts` → *"supports dashboard success, empty and error states"* fail với `Error: Bạn chưa có quyền xem mục này (403)…` | Test **không mock** `api` nên gọi **API thật** qua axios. Khi máy dev không có token đăng nhập hợp lệ → BE trả `401`/`403` → `getDashboardData()` ném lỗi → test fail. Đây là **integration test trộn vào unit test**, phụ thuộc trạng thái phiên đăng nhập của máy dev, nên **không xanh ổn định ở CI**. | Chuyển test sang **mock `api`** (`vi.mock('../../services/api')`) với dữ liệu cố định cho `/stock-reports`, `/warehouses/all`, `/inventory-journals`, `/inbound-vouchers`, `/outbound-vouchers`, `/stocktakes`. Thêm 1 test mới khẳng định nhánh lỗi **403** (đúng tinh thần vá rò rỉ NCC: 403 **không bao giờ** rơi về dữ liệu mẫu). Test không còn phụ thuộc backend. |
+| 2 | `frontend/src/features/supplier-portal/SupplierPortal.test.tsx` → 2 test *"lọc danh sách gửi đúng params…"* và *"NCC bấm 'Xác nhận & giao hàng'…"* timeout ở mốc 5s | Timeout của Vitest mặc định là **5000ms**, quá chặt với test dựng UI nhiều bước trong jsdom trên máy dev bị nghẽn CPU → **fail giả** (không phải deadlock). Chạy lại với `--testTimeout=20000` → **9/9 pass**. | Nâng `testTimeout` toàn cục lên **15000ms** trong `frontend/vite.config.ts` (chỉ ảnh hưởng môi trường test, **không** đụng runtime/API). Vẫn bắt được deadlock thật mà không báo động giả. |
+
+| Hạng mục | Kết quả sau vá |
+|---|---|
+| Backend | **52/52** suite, **487/487** test xanh (không đổi code backend). |
+| Frontend | `npx vitest run --no-file-parallelism` → **47/47 file xanh, 280/280 test xanh** (trước đó 278/279). `npx tsc --noEmit` **xanh**. |
+| Phạm vi ảnh hưởng | Chỉ `frontend/vite.config.ts` (config test) + `frontend/src/features/dashboard/team4Modules.test.ts` (file test). **Không** đổi API, **không** đổi nghiệp vụ, **không** đổi schema. |
+
+## 13. Vá 2026-11-28 (lần 2) — Giám đốc XÁC NHẬN + sửa "bấm 2 lần duyệt" + dựt dựt màn hình Giám đốc
+
+Ba phản hồi từ BA/UAT sau đợt vá mục 12:
+
+1. *"Giám đốc đã có quyền duyệt, nhưng vẫn có thể bấm xác nhận như kế toán tổng hợp được chứ? Tại sao giám đốc duyệt rồi nhưng cần bên kế toán bấm xác nhận nữa?"*
+2. *"Chức năng duyệt bên giám đốc bị lỗi bấm 2 lần duyệt mới được? Bên kế toán nó cần phải tự duyệt lần nữa?"*
+3. *"Màn hình giao diện bên giám đốc nó dựt dựt, cần cải thiện mượt mà mặc dù đã realtime rồi?"*
+
+### 13.1 Cấp quyền `outbound:confirm` cho Giám đốc
+
+| Mục | Nội dung |
+|---|---|
+| Vấn đề | Vai trò `DIRECTOR` chỉ có `outbound:approve` + `outbound:reject`. Hệ quả: Giám đốc duyệt phiếu xuất xong, phiếu rơi vào `APPROVED` và **phải chờ** KTT/KHO bấm "Xác nhận" mới ghi sổ tồn kho — vòng nghiệp vụ bị đứt ở giữa. |
+| Quyết định | Cấp thêm `outbound:confirm` cho `DIRECTOR`. Giám đốc **duyệt và xác nhận độc lập**, giống hệt KTT. KTT/KHO **vẫn** xác nhận được phiếu do Giám đốc duyệt (song duyệt, không loại trừ ai) → **không đổi luồng cũ**. |
+| Backend — seed | `backend/prisma/seed.ts` → `MATRIX['DIRECTOR']` thêm `'outbound:confirm'`. |
+| Backend — migration | `backend/prisma/migrations/20261128010000_director_outbound_confirm/migration.sql` — **chỉ** thêm 1 dòng vào `role_permissions` (không đổi schema, không đổi bảng nào khác). Idempotent (`WHERE NOT EXISTS`) → chạy lại nhiều lần vẫn an toàn. Đã apply trên PostgreSQL local (`toantrung-wms-db-1`, cả `toantrung_wms` và `toantrung_wms_e2e_test`). |
+| Backend — policy | `OutboundApprovalPolicy.canConfirm()` **không đổi** — vẫn yêu cầu `status === 'APPROVED'`, `approvedById` là KTT **hoặc** Giám đốc có `outbound:approve`, `approvalDigest` khớp nội dung. Endpoint `POST /outbound-vouchers/:id/confirm` vẫn gate bằng `@RequirePermissions('outbound:confirm')`. |
+| Frontend | `OutboundList.tsx` — nút "Xác nhận" hiện khi `permissions.includes('outbound:confirm') && voucher.status === 'APPROVED'` → Giám đốc thấy nút ngay. `auditLogdata.ts` — dòng `outbound-confirm` đổi nhãn thành *"Xác nhận xuất kho theo phiếu (KTT / KHO / Giám đốc)"* và `boardOfDirectors: true` → tab "Vai trò & phân quyền" hiện ✓ đúng cột Giám đốc. |
+
+### 13.2 Gốc rễ lỗi "bấm 2 lần duyệt mới được" — và cách sửa
+
+Lỗi **không** nằm ở một chỗ mà là **chuỗi 3 nguyên nhân cộng lại**:
+
+| # | Nguyên nhân | Vị trí | Sửa |
+|---|---|---|---|
+| 1 | `approve()` **không idempotent**: bấm lần 2 trên phiếu đã do chính mình duyệt → 409 `OUTBOUND_NOT_DRAFT`, dù lần 1 đã thành công | `backend/src/modules/outbound-voucher/outbound-voucher.service.ts` | Trả về nguyên trạng thái hiện tại nếu `status === 'APPROVED' && approvedById === actor.id`; **không** ghi audit lại (tránh nhân bản vết duyệt) |
+| 2 | `loadVouchers()` **bỏ qua âm thầm** yêu cầu tải lại khi một request đang chạy (`if (loadingRef.current) return;`) → danh sách giữ trạng thái cũ → nút "Duyệt" **vẫn còn** → người dùng bấm tiếp | `frontend/src/features/outbound-voucher/OutboundManagement.tsx` | Helper mới `frontend/src/features/notifications/reloadQueue.ts` (`createReloadQueue`): yêu cầu mới **được giu lại** và chạy lại **ngay** khi request đang chạy xong; nhiều yêu cầu chen nhau chỉ chạy lại **1 lần** (không spam request) |
+| 3 | Nút hành động **không có trạng thái disabled** → double-click gửi 2 request cùng lúc | `frontend/src/features/outbound-voucher/OutboundList.tsx` | Thêm prop `busyId`; nút "Duyệt"/"Xác nhận" **disabled** khi `busyId === voucher.id`, đổi nhãn thành "Đang duyệt…"/"Đang xác nhận…" |
+
+Bổ sung: **optimistic update** trong `OutboundManagement.tsx` (`patchVoucherStatus`) — đổi trạng thái phiếu trong state **ngay** khi API trả về, nên nút biến mất **tức thì** chứ không phải chờ round-trip mạng.
+
+### 13.3 Gốc rễ lỗi "dựt dựt" ở `/inventory` và `/inventory/journal`
+
+Hai trang này dùng `setInterval(bump, 10000)` + bật/tắt màn hình "Đang tải…" ở **mỗi** lần poll + `setState` **vô điều kiện** (API luôn trả object/mảng mới → identity khác → React re-render toàn bộ bảng). Đây chính là lỗi đã vá ở mục 12 nhưng **hai trang này chưa được vá** → tái hiện đúng triệu chứng "dựt dựt".
+
+| Mục | Nội dung |
+|---|---|
+| Sửa — cơ chế poll | Chuyển sang `useStablePolling` (`frontend/src/features/notifications/polling.ts`): chỉ poll khi tab **đang hiển thị**, `focus`/`visibilitychange` **debounce 800ms**, bỏ qua request đang chạy, **không** bắn một loạt request khi chuyển tab. |
+| Sửa — spinner | Tách **lần tải đầu** (có spinner) vs **lần đồng bộ nền** (**KHÔNG** spinner) qua cờ `loadedOnceRef`. Chữ "Đang cập nhật…"/"Đang tải nhật ký trực tiếp…" không còn nhấp nháy mỗi 10s. |
+| Sửa — so sánh nội dung | `InventoryPage.tsx`: `sameStockRows()` + `sameMap()`; `InventoryJournalPage.tsx`: `sameJournalItems()`. Chỉ gọi `setState` khi nội dung **thực sự** khác → giữ nguyên identity cũ → React bỏ qua lần render. |
+| Ảnh hưởng | **Không** đổi endpoint, **không** đổi payload, **không** đổi nghiệp vụ, **không** đổi API. Realtime vẫn hoạt động (poll + BroadcastChannel) → người dùng **vẫn thấy** dữ liệu mới, chỉ giao diện **không rung nữa**. |
+
+### 13.3b Quét toàn hệ thống — 2 trang còn sót lỗi dựt (2026-11-28, lần 3)
+
+Sau khi vá `/outbound`, `/inventory`, `/inventory/journal`, đã quét **toàn bộ** frontend bằng `rg "setInterval\("` → phát hiện **2 trang** vẫn dùng pattern cũ (poll thô + `setState` vô điều kiện):
+
+| Trang | Pattern cũ | Sửa |
+|---|---|---|
+| `InboundVoucherListPage.tsx` (bảng kê phiếu nhập) | `setInterval(refreshReceipts, 5000)` + `focus`/`visibilitychange` **không debounce** + `setApiVouchers`/`setSavedRows` **vô điều kiện** | `useStablePolling` (5s, debounce 800ms, chỉ khi tab hiển thị) + `sameVoucherList()` (so sánh id/status/version/lô/số lượng/dòng hàng) + `sameReceiptRows()` (so sánh dữ liệu hiển thị) → chỉ `setState` khi nội dung thực sự khác |
+| `SupplierPortalPage.tsx` (cổng nhà cung cấp) | `setInterval(poll, 5000)` + `focus`/`visibilitychange` **không debounce** + `setSummary`/`setItems`/`setTotal`/`setPage` **vô điều kiện** | `useStablePolling` (5s, debounce 800ms) + `sameSummary()` (so sánh JSON nội dung) + `sameSupplierOrders()` (so sánh id/status/version/dòng hàng) + so sánh `total`/`page` **bằng giá trị** |
+
+Kết quả quét sau khi sửa: `rg "setInterval\("` trong `frontend/src` chỉ còn **1** kết quả — bên trong `polling.ts` (bản thân `useStablePolling`). **Không còn trang nào** tự poll thô.
+
+- Kênh realtime `subscribeInventoryChanged` (BroadcastChannel) của 2 trang này **giữ nguyên** → NCC ↔ kế toán vẫn thấy dữ liệu mới tức thì.
+- Test hồi quy mới: `frontend/src/features/pollingJitter.test.tsx` (**2/2**) — chốt hàng rào: bảng kê phiếu nhập và cổng NCC **phải** đi qua `useStablePolling`; nếu ai đó vô tình quay lại `setInterval` thì test đỏ.
+
+### 13.4 Kiểm thử + kiểm chứng thật
+
+| Hạng mục | Kết quả |
+|---|---|
+| Backend | **53/53** suite, **495/495** test xanh. Test mới `backend/src/modules/outbound-voucher/outbound-voucher.director-confirm.spec.ts` (**8/8**): GĐ có `outbound:confirm` → confirm được phiếu đã duyệt; GĐ confirm được phiếu **do KTT duyệt**; thiếu quyền → **403 trước khi đụng DB**; chưa duyệt → **409 `OUTBOUND_NOT_APPROVED`**; confirm lần 2 → **idempotent, không `postOutbound` lần 2**; approve lần 2 khi chính mình đã duyệt → **không 409, không ghi audit lại**; phiếu do người khác duyệt → vẫn **409**. |
+| Frontend | `npx tsc --noEmit` **xanh**; `npx vitest run` → **50/50 file, 292/292 test xanh**. Test mới `outboundApproveConfirm.test.tsx` (**7/7** — nút disabled khi `busyId` khớp, GĐ thấy nút "Xác nhận", bấm gọi đúng `onConfirm`) + `reloadQueue.test.ts` (**4/4** — yêu cầu tải lại được giu, nhiều yêu cầu chen nhau chỉ chạy lại 1 lần, không chạy song song) + `pollingJitter.test.tsx` (**2/2** — bảng kê phiếu nhập & cổng NCC phải dùng `useStablePolling`). |
+| API thật (Giám đốc `giamdoc01`) | Quyền trả về từ API **có** `outbound:confirm` (kèm `outbound:approve`, `outbound:reject`). Duyệt lần 2 trên phiếu `APPROVED` do chính GĐ duyệt → **200, không 409** (`status=APPROVED`, `version` **không đổi** = 2). Xác nhận → **`CONFIRMED`** (`version` 2→3). Xác nhận lần 2 → vẫn `CONFIRMED`, **`version` không tăng** → không ghi sổ tồn kho 2 lần. |
+| Trình duyệt | Bấm "Duyệt" **1 lần** → thông báo *"Đã duyệt phiếu PX2026000031"*, trạng thái đổi ngay sang **"Đã duyệt"**, nút "Duyệt" **biến mất**, nút "Xác nhận" **xuất hiện** → bấm "Xác nhận" → *"Đã hoàn thành phiếu PX2026000031 và ghi sổ tồn kho"*, trạng thái **"Hoàn thành"**. Nhật ký hoạt động ghi đúng *"Giám đốc 01 · Xác nhận · Phiếu xuất PX2026000031 · Trạng thái: Đã duyệt → Đã xác nhận"*, tiếng Việt có dấu đúng. Ma trận "Vai trò & phân quyền" hiện ✓ cho cột Giám đốc ở dòng "Xác nhận xuất kho theo phiếu". |
+| Mutation (giao diện mượt) | `MutationObserver` quan sát `document.body` 25s: `/outbound` **0 mutation**, `/inventory` **0 mutation** (trước **6**), `/inventory/journal` **1 mutation** (trước **9**), `/inbound-voucher` **0 mutation** (lần 3), `/supplier-orders` (tài khoản NCC `ncc-abc01`) **0 mutation** (lần 3). Trước fix: mỗi chu kỳ poll đều vẽ lại toàn bảng / bật-tắt spinner. |
+| Docker | `docker compose build backend && up -d backend` → Nest khởi động sạch, đủ route; `docker compose build frontend && up -d frontend` → container healthy, phục vụ bản vá. |
+| VPS | **Chưa deploy** (theo yêu cầu chỉ sửa ở local). |

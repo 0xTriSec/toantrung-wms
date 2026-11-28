@@ -57,6 +57,7 @@ import {
 
 import { mapSavedReceiptsToRows } from './receiptMapper';
 import { notifyInventoryChanged, subscribeInventoryChanged } from '../inventory/inventoryRealtime';
+import { useStablePolling } from '../notifications/polling';
 
 
 import type { GoodsReceipt } from './receipt.types';
@@ -65,6 +66,60 @@ import {
 } from './receiptPermissions';
 import { useAuth } from '../auth/AuthContext';
 const { TextArea } = Input;
+
+/**
+ * So sánh nội dung hai danh sách phiếu nhập (bao gồm cả `lines` lồng nhau).
+ *
+ * Vì sao cần: poll nền 5s luôn trả về object MỚI từ API nên so sánh tham
+ * chiếu luôn thấy "khác" -> `setState` -> React re-render toàn bộ bảng -> giao
+ * diện rung/dựt. Chỉ khi nội dung thực sự đổi mới cập nhật state.
+ */
+function sameVoucherList(a: InboundVoucher[], b: InboundVoucher[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (left.id !== right.id) return false;
+    if (left.status !== right.status) return false;
+    if (left.version !== right.version) return false;
+    if (left.receiptNumber !== right.receiptNumber) return false;
+    if (left.confirmedBy !== right.confirmedBy) return false;
+    if (left.confirmedAt !== right.confirmedAt) return false;
+    if (left.cancelReason !== right.cancelReason) return false;
+    if (left.lines.length !== right.lines.length) return false;
+    for (let j = 0; j < left.lines.length; j += 1) {
+      const l = left.lines[j];
+      const r = right.lines[j];
+      if (l.materialId !== r.materialId) return false;
+      if (Number(l.quantity) !== Number(r.quantity)) return false;
+      if ((l.lotCode ?? l.lotId) !== (r.lotCode ?? r.lotId)) return false;
+      if (l.unit !== r.unit) return false;
+    }
+  }
+  return true;
+}
+
+/** So sánh nội dung hai danh sách dòng bảng kê (dữ liệu hiển thị). */
+function sameReceiptRows(a: GoodsReceipt[], b: GoodsReceipt[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (left.id !== right.id) return false;
+    if (left.status !== right.status) return false;
+    if (left.lifecycleStatus !== right.lifecycleStatus) return false;
+    if (left.documentNumber !== right.documentNumber) return false;
+    if (left.confirmedBy !== right.confirmedBy) return false;
+    if (left.quantity !== right.quantity) return false;
+    if (left.materialCode !== right.materialCode) return false;
+    if (left.lotCode !== right.lotCode) return false;
+  }
+  return true;
+}
 
 export default function InboundVoucherListPage() {
   const navigate = useNavigate();
@@ -90,6 +145,11 @@ export default function InboundVoucherListPage() {
   // va khi do PHAI hien bieu ngu. API tra rong (200 + items: []) la trang thai
   // rong hop le, khong fallback.
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+
+  // So sánh nội dung để tránh re-render thừa khi poll nền trả về dữ liệu y hệt.
+  // Xem `frontend/src/features/notifications/polling.ts` (ghi chú về lỗi dựt).
+  const apiVouchersRef = useRef<InboundVoucher[]>([]);
+  const savedRowsRef = useRef<GoodsReceipt[]>([]);
 
   const [selectedReceiptId, setSelectedReceiptId] =
     useState<string | null>(null);
@@ -272,7 +332,6 @@ export default function InboundVoucherListPage() {
     if (!silent) setLoading(true);
     try {
       const res = await fetchInboundVouchers(1, 100);
-      setApiVouchers(res.items);
       const apiRows = mapApiToRows(res.items);
       // Bảng kê gộp 2 nguồn: API thật + phiếu local do người dùng tự lưu
       // (offline/401/403/503). Phiếu local là nguồn chưa đồng bộ nên luôn
@@ -284,7 +343,17 @@ export default function InboundVoucherListPage() {
       } catch {
         localRows = [];
       }
-      setSavedRows([...apiRows, ...localRows]);
+      const nextRows = [...apiRows, ...localRows];
+      // Chỉ setState khi nội dung THỰC SỰ khác — poll nền 5s không được làm
+      // giao diện rung/dựt (xem `polling.ts`).
+      if (!sameVoucherList(apiVouchersRef.current, res.items)) {
+        apiVouchersRef.current = res.items;
+        setApiVouchers(res.items);
+      }
+      if (!sameReceiptRows(savedRowsRef.current, nextRows)) {
+        savedRowsRef.current = nextRows;
+        setSavedRows(nextRows);
+      }
       setFallbackReason(null);
       setLoadError(false);
       return;
@@ -318,26 +387,35 @@ export default function InboundVoucherListPage() {
   }, []);
 
   // Realtime nhẹ kế toán <-> NCC: dùng chung kênh wms-inbound-lifecycle
-  // (BroadcastChannel cross-tab tức thì + window event cùng-tab + poll 5s +
-  // tab focus lại). Silent để không nháy loading; lỗi nền giữ bảng cũ.
+  // (BroadcastChannel cross-tab tức thì + window event cùng-tab) + poll nền.
+  //
+  // BUG-DỰT-01 (2026-11-28): trước đây dùng `setInterval(..., 5000)` + `focus`
+  // /`visibilitychange` **không debounce** -> khi người dùng chuyển tab là một
+  // loạt request dồn dập; mỗi vòng poll lại `setState` vô điều kiện với mảng
+  // MỚI -> React re-render toàn bộ bảng -> giao diện rung/dựt dù dữ liệu y hệt.
+  // Sửa: poll qua `useStablePolling` (chỉ khi tab hiển thị, debounce 800ms,
+  // bỏ qua request đang chạy) + so sánh nội dung trước khi `setState`.
   useEffect(() => {
     const unsubscribe = subscribeInventoryChanged(() => {
       void refreshReceipts(true);
     });
-    const timer = setInterval(() => void refreshReceipts(true), 5000);
-    const onFocus = () => void refreshReceipts(true);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void refreshReceipts(true);
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisible);
       unsubscribe();
     };
   }, []);
+
+  useStablePolling(
+    true,
+    async () => {
+      await refreshReceipts(true);
+    },
+    () => {
+      // Dữ liệu đã được áp dụng bên trong `refreshReceipts` (chỉ setState khi
+      // nội dung thực sự khác) -> callback này giữ cho `useStablePolling` có
+      // contract `onData` nhất quán với các hook khác.
+    },
+    { intervalMs: 5000, debounceMs: 800, immediate: false },
+  );
 
   // ==========================================
   // 6. PHIẾU ĐANG XEM (LOCAL -> API LIST -> API DETAIL)
