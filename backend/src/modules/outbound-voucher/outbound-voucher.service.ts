@@ -108,22 +108,17 @@ export class OutboundVoucherService {
           },
           include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
         });
-        // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ tạo phiếu xuất.
-        try {
-          await tx.auditLog.create({
-            data: {
-              actorId: actor.id,
-              action: 'OUTBOUND_CREATE',
-              entity: 'outbound-voucher',
-              entityId: document.id,
-              detail: JSON.parse(
-                JSON.stringify({ before: null, after: this.response(document) }),
-              ) as never,
-            },
-          });
-        } catch {
-          // bỏ qua — phiếu vẫn được tạo
-        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CREATE',
+            entity: 'outbound-voucher',
+            entityId: document.id,
+            detail: JSON.parse(
+              JSON.stringify({ before: null, after: this.response(document) }),
+            ) as never,
+          },
+        });
         return this.response(document);
       }),
     );
@@ -223,25 +218,20 @@ export class OutboundVoucherService {
             include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
-        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ sửa phiếu xuất.
-        try {
-          await tx.auditLog.create({
-            data: {
-              actorId: actor.id,
-              action: 'OUTBOUND_UPDATE',
-              entity: 'outbound-voucher',
-              entityId: id,
-              detail: JSON.parse(
-                JSON.stringify({
-                  before: this.response(current as never),
-                  after: afterUpdate,
-                }),
-              ) as never,
-            },
-          });
-        } catch {
-          // bỏ qua
-        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_UPDATE',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(current as never),
+                after: afterUpdate,
+              }),
+            ) as never,
+          },
+        });
         return afterUpdate;
       }),
     );
@@ -307,26 +297,21 @@ export class OutboundVoucherService {
             include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
-        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ hủy phiếu xuất.
-        try {
-          await tx.auditLog.create({
-            data: {
-              actorId: actor.id,
-              action: 'OUTBOUND_CANCEL',
-              entity: 'outbound-voucher',
-              entityId: id,
-              detail: JSON.parse(
-                JSON.stringify({
-                  before: this.response(current as never),
-                  after: afterCancel,
-                  cancelReason: reason,
-                }),
-              ) as never,
-            },
-          });
-        } catch {
-          // bỏ qua
-        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_CANCEL',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(current as never),
+                after: afterCancel,
+                cancelReason: reason,
+              }),
+            ) as never,
+          },
+        });
         return afterCancel;
       }),
     );
@@ -615,25 +600,20 @@ export class OutboundVoucherService {
             include: { details: { include: { material: true } }, warehouse: true, project: true, recipient: true, createdBy: { select: { username: true, fullName: true } } },
           }),
         );
-        // Fail-safe: lỗi ghi log không làm hỏng nghiệp vụ duyệt phiếu xuất.
-        try {
-          await tx.auditLog.create({
-            data: {
-              actorId: actor.id,
-              action: 'OUTBOUND_APPROVE',
-              entity: 'outbound-voucher',
-              entityId: id,
-              detail: JSON.parse(
-                JSON.stringify({
-                  before: this.response(doc as never),
-                  after: afterApprove,
-                }),
-              ) as never,
-            },
-          });
-        } catch {
-          // bỏ qua
-        }
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'OUTBOUND_APPROVE',
+            entity: 'outbound-voucher',
+            entityId: id,
+            detail: JSON.parse(
+              JSON.stringify({
+                before: this.response(doc as never),
+                after: afterApprove,
+              }),
+            ) as never,
+          },
+        });
         return afterApprove;
       }),
     );
