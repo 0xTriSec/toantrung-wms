@@ -12,6 +12,7 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
   let db: PrismaService;
   let warehouseToken: string;
   let generalToken: string;
+  let directorToken: string;
   let salesToken: string;
   let actorId: string;
   let fixture: any;
@@ -55,6 +56,7 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
     warehouseToken = w.accessToken;
     actorId = w.user.id;
     generalToken = (await login('ketoantonghop01')).accessToken;
+    directorToken = (await login('giamdoc01')).accessToken;
     salesToken = (await login('kinhdoanh01')).accessToken;
   });
   afterAll(async () => {
@@ -434,5 +436,172 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
       );
       await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}();`);
     }
+  });
+
+  it.each([
+    { status: 'IN_PROGRESS', posted: false },
+    { status: 'PENDING_APPROVAL', posted: false },
+    { status: 'APPROVED', posted: false },
+    { status: 'APPROVED', posted: true },
+  ])(
+    'checks issuance of 200 against posted stock with stocktake $status, debit posted=$posted',
+    async ({ status, posted }) => {
+      const api = request(app.getHttpServer());
+      const warehouseId = fixture.warehouse.id;
+      const materialCode = fixture.materials[0].code;
+      const balanceKey = {
+        warehouseId_materialCode_batchKey: {
+          warehouseId,
+          materialCode,
+          batchKey: '',
+        },
+      };
+      await db.inventory.update({
+        where: balanceKey,
+        data: { openingStock: '200.000', closingStock: '200.000' },
+      });
+      const balance = async () =>
+        (
+          await db.inventory.findUniqueOrThrow({ where: balanceKey })
+        ).closingStock!.toFixed(3);
+      const movements = () =>
+        db.inventoryTransaction.findMany({
+          where: { warehouseId, materialCode, batchId: null },
+        });
+
+      const doc = await create({ lines: [{ materialCode }] });
+      const counted = await counts(doc.id, [
+        {
+          detailId: doc.lines[0].id,
+          actualQuantity: '190.000',
+          discrepancyReason: 'Fictional shortage of 10',
+        },
+      ]).expect(200);
+      expect(counted.body.lines[0]).toMatchObject({
+        systemQuantity: '200.000',
+        actualQuantity: '190.000',
+        discrepancyQuantity: '-10.000',
+      });
+      if (status !== 'IN_PROGRESS') {
+        await api
+          .post('/api/v1/stocktakes/' + doc.id + '/submit')
+          .auth(warehouseToken, { type: 'bearer' })
+          .expect(200);
+      }
+      if (status === 'APPROVED') {
+        await api
+          .post('/api/v1/stocktakes/' + doc.id + '/approve')
+          .auth(generalToken, { type: 'bearer' })
+          .expect(200);
+      }
+      const persisted = await db.stockTakeNote.findUniqueOrThrow({
+        where: { id: doc.id },
+      });
+      expect(persisted.status).toBe(status);
+      expect(await balance()).toBe('200.000');
+      expect(await movements()).toEqual([]);
+
+      const project = await db.projectSite.create({
+        data: {
+          code: fixture.key,
+          name: 'Fictional stocktake project',
+          contractNumber: 'TEST_' + fixture.key,
+        },
+      });
+      const recipient = await db.outboundRecipient.create({
+        data: { code: fixture.key, name: 'Fictional stocktake recipient' },
+      });
+      const approveOutbound = async (quantity: string): Promise<string> => {
+        const draft = await api
+          .post('/api/v1/outbound-vouchers')
+          .auth(warehouseToken, { type: 'bearer' })
+          .send({
+            warehouseId,
+            projectId: project.id,
+            recipientId: recipient.id,
+            issueDate: '2026-11-08',
+            lines: [{ materialCode, quantity }],
+          })
+          .expect(201);
+        await api
+          .post('/api/v1/outbound-vouchers/' + draft.body.id + '/approve')
+          .auth(generalToken, { type: 'bearer' })
+          .expect(200);
+        return draft.body.id;
+      };
+      const confirmOutbound = (id: string, token = warehouseToken) =>
+        api
+          .post('/api/v1/outbound-vouchers/' + id + '/confirm')
+          .auth(token, { type: 'bearer' });
+
+      let debitId: string | undefined;
+      if (status === 'APPROVED') {
+        // Model an independent stock debit through the supported voucher flow.
+        // There is no stocktake adjustment posting endpoint in this design.
+        debitId = await approveOutbound('10.000');
+        if (posted) await confirmOutbound(debitId, directorToken).expect(200);
+      }
+      const issueId = await approveOutbound('200.000');
+      expect(await balance()).toBe(posted ? '190.000' : '200.000');
+
+      if (posted) {
+        const rejected = await confirmOutbound(issueId).expect(409);
+        expect(rejected.body.code).toBe('INSUFFICIENT_STOCK');
+        const voucher = await db.goodsIssueNote.findUniqueOrThrow({
+          where: { id: issueId },
+        });
+        expect(voucher.status).toBe('APPROVED');
+      } else {
+        await confirmOutbound(issueId).expect(200);
+      }
+
+      expect(await balance()).toBe(posted ? '190.000' : '0.000');
+      const ledger = await movements();
+      expect(ledger).toHaveLength(1);
+      expect(ledger[0]).toMatchObject({
+        sourceType: 'OUTBOUND_VOUCHER',
+        sourceId: posted ? debitId : issueId,
+        transactionType: 'OUT',
+      });
+      expect(ledger[0].quantity.toFixed(3)).toBe(posted ? '10.000' : '200.000');
+    },
+  );
+
+  it('preserves an approved count and allows a new count in the same period', async () => {
+    const api = request(app.getHttpServer());
+    const materialCode = fixture.materials[0].code;
+    const lines = [{ materialCode }];
+    const doc = await create({ lines });
+    const detailId = doc.lines[0].id;
+    await counts(doc.id, [{ detailId, actualQuantity: '10.100' }]).expect(200);
+    await api
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    await api
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(200);
+    const locked = await counts(
+      doc.id,
+      [{ detailId, actualQuantity: '5.000' }],
+      generalToken,
+    ).expect(409);
+    expect(locked.body.code).toBe('STOCKTAKE_NOT_EDITABLE');
+    const approvedLine = await db.stockTakeDetail.findUniqueOrThrow({
+      where: { id: detailId },
+    });
+    expect(approvedLine.actualQuantity.toFixed(3)).toBe('10.100');
+
+    const next = await create({
+      stockTakeNumber: fixture.key + '_NEXT',
+      lines,
+    });
+    expect(next).toMatchObject({
+      status: 'IN_PROGRESS',
+      stockTakePeriod: doc.stockTakePeriod,
+      lines: [{ systemQuantity: '10.100', actualQuantity: null }],
+    });
+    expect(next.id).not.toBe(doc.id);
   });
 });
