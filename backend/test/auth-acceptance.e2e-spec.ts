@@ -226,19 +226,21 @@ describe('Auth Acceptance Giai doan 3 (DB test rieng)', () => {
     expect(tab1next.status).toBe(200);
   });
 
-  // ---------- Ma trận 5 vai trò x 21 quyền ----------
-  it('ma trận 5 vai trò x 21 quyền: có quyền thì qua, không có quyền thì 403', async () => {
+  // ---------- Ma trận 5 vai trò x 22 quyền ----------
+  it('ma trận 5 vai trò x 22 quyền: có quyền thì qua, không có quyền thì 403', async () => {
     const MATRIX: Record<string, string[]> = {
       WAREHOUSE_ACCOUNTANT: ['catalog:view', 'catalog:manage', 'inbound:manage', 'outbound:view', 'outbound:create', 'outbound:confirm', 'journal:view', 'stock:view', 'stocktake:manage', 'recovery:manage', 'ccdc:manage', 'report:export', 'ai:use'],
       GENERAL_ACCOUNTANT: ['catalog:view', 'catalog:manage', 'inbound:manage', 'outbound:view', 'outbound:create', 'outbound:confirm', 'outbound:approve', 'journal:view', 'journal:update', 'journal:cancel', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'recovery:manage', 'ccdc:manage', 'costing:adjust', 'report:export', 'user:manage', 'ai:use'],
-      DIRECTOR: ['catalog:view', 'outbound:view', 'outbound:approve', 'journal:view', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'report:export', 'ai:use'],
+      // BA 2026-11-28: Giam doc duyet + tu choi + tu xac nhan phieu xuat da duyet.
+      DIRECTOR: ['catalog:view', 'outbound:view', 'outbound:approve', 'outbound:reject', 'outbound:confirm', 'journal:view', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'report:export', 'ai:use'],
       SALES: ['outbound:view'],
       SUPPLIER: ['supplier-order:view-own'],
     };
     const PATH: Record<string, string> = {
       'catalog:view': 'catalog-view', 'catalog:manage': 'catalog-manage', 'inbound:manage': 'inbound-manage',
       'outbound:view': 'outbound-view', 'outbound:create': 'outbound-create', 'outbound:confirm': 'outbound-confirm',
-      'outbound:approve': 'outbound-approve', 'journal:view': 'journal-view', 'journal:update': 'journal-update',
+      'outbound:approve': 'outbound-approve', 'outbound:reject': 'outbound-reject',
+      'journal:view': 'journal-view', 'journal:update': 'journal-update',
       'journal:cancel': 'journal-cancel', 'history:view': 'history-view', 'stock:view': 'stock-view',
       'stocktake:manage': 'stocktake-manage', 'stocktake:approve': 'stocktake-approve',
       'recovery:manage': 'recovery-manage', 'ccdc:manage': 'ccdc-manage', 'costing:adjust': 'costing-adjust',
@@ -255,7 +257,7 @@ describe('Auth Acceptance Giai doan 3 (DB test rieng)', () => {
       tokens[role] = s.token;
     }
     const allPerms = Object.keys(PATH);
-    expect(allPerms.length).toBe(21);
+    expect(allPerms.length).toBe(22);
     for (const [role, perms] of Object.entries(MATRIX)) {
       for (const perm of allPerms) {
         const res = await request(app.getHttpServer())

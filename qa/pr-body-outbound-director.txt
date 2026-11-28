@@ -1,0 +1,55 @@
+## Noi dung thay doi
+
+Hoan tat vong duyet phieu xuat cho vai tro Giam doc va loai bo hanh chuc "dut dut" tren toan bo cac man hinh ke toan.
+
+### Backend
+
+- Cap quyen `outbound:reject` chi cho role `DIRECTOR`. Endpoint tu choi yeu cau bat buoc co ly do (5-500 ky tu) va khoa lac quan `version`, chuyen phiieu tu `DRAFT` sang `REJECTED` va ghi `rejected_reason`.
+- Cap quyen `outbound:confirm` cho role `DIRECTOR` de Giam doc tu duyet va tu xac nhan, khong phai doi KTT/KHO. Ke toan van xac nhan duoc phieu do Giam doc duyet nhu truoc.
+- Bo module `internal-notification` voi bang `internal_notifications`. Tu choi phieu sinh thong bao cho Ke toan tong hop va Ke toan kho, ghi trong cung transaction voi viec doi trang thai nen chuong khong bao gi im lang. Moi truy van deu gioi han theo nguoi nhan, va nguoi thao tac khong nhan duoc thong bao cua chinh minh.
+- `approve` va `confirm` chuyen sang idempotent. Goi lai tra ve trang thai hien tai, khong loi 409, khong tang version, khong ghi trung audit log hay but toan ton kho.
+
+### Frontend
+
+- Them `createReloadQueue` gom cac yeu cau tai lai danh sach dang chay, thay vi bo qua. Nut Duyet va Xac nhan bi disable khi dang xu ly.
+- Cap nhat optimistic nen nut bien mat ngay khi API tra ve.
+- Thay the poll tho bang `useStablePolling`: chi poll khi tab hien thi, debounce focus/visibility, bo qua request chong nhau va so sanh noi dung truoc khi setState. Loai bo hien tu "dut dut" o `/outbound`, `/inventory`, `/inventory/journal`, `/inbound-voucher` va `/supplier-orders`.
+
+### Docs
+
+- Bo sung quyet dinh phe duyet/tu choi/xac nhan trong `confirmed-business-rules.md` va `authorization-matrix.md`.
+- Tao `docs/02-design/api-spec/outbound-notification-api.md` - dac ta API day du cho phieu xuat va thong bao noi bo.
+- Bo sung schema `internal_notifications` va cot `rejected_reason` trong `docs/02-design/erd/auth-schema.md`.
+- Bo sung nguyen tac idempotent va pham vi nhan trong `docs/03-guidelines/backend-architecture.md`.
+- Them buoc kiem thu K19 vao `qa/test-plan/uat-ktth-plan.md`.
+
+## Lien ket Issue
+
+Khong co issue. Yeu cau truc tiep tu BA va UAT ngay 2026-11-28.
+
+## Loai thay doi
+
+- [x] feat
+- [x] fix
+- [x] docs
+- [x] test
+
+## Danh sach kiem tra
+
+- [x] Da tu kiem tra tren may
+- [x] Da co test hoac QA da kiem tra
+- [x] Da cap nhat tai lieu lien quan
+- [x] Khong chua bi mat hoac du lieu that
+- [x] Chi sua trong pham vi module duoc giao
+
+## Kiem chung
+
+| Hang muc | Ket qua |
+|---|---|
+| Backend test | 53 suite / 495 test xanh |
+| Frontend test | 50 file / 292 test xanh |
+| TypeScript | `tsc --noEmit` xanh ca 2 ve |
+| API that | Giam doc duyet lan 2 tra 200 khong 409; xac nhan lai giu nguyen `CONFIRMED` va version khong tang |
+| Trinh duyet | Bam Duyet 1 lan, trang thai doi ngay, nut bien mat, nut Xac nhan xuat hien |
+| DOM mutation | 0 mutation tren `/outbound`, `/inventory`, `/inbound-voucher`, `/supplier-orders` trong khi poll van chay |
+| Docker | Build va khoi dong container thanh cong, 18 migration ap dung day du |

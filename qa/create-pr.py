@@ -1,4 +1,4 @@
-"""Tao pull request qua GitHub API (khong can `gh` CLI)."""
+"""Tao pull request tren GitHub qua API (khong can gh CLI)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def get_token() -> str:
@@ -35,7 +38,7 @@ def api(method: str, url: str, token: str, payload: dict | None = None) -> dict:
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Accept", "application/vnd.github+json")
     req.add_header("X-GitHub-Api-Version", "2022-11-28")
-    req.add_header("User-Agent", "cursor-agent")
+    req.add_header("User-Agent", "wms-agent")
     if data is not None:
         req.add_header("Content-Type", "application/json; charset=utf-8")
     try:
@@ -49,29 +52,33 @@ def api(method: str, url: str, token: str, payload: dict | None = None) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", required=True, help="owner/repo")
+    ap.add_argument("--head", required=True, help="Nhanh nguon")
+    ap.add_argument("--base", required=True, help="Nhanh dich")
     ap.add_argument("--title", required=True)
-    ap.add_argument("--body-file", required=True)
-    ap.add_argument("--base", default="develop")
-    ap.add_argument("--head", required=True)
+    ap.add_argument("--body-file")
+    ap.add_argument("--draft", action="store_true")
     args = ap.parse_args()
 
     token = get_token()
-    with open(args.body_file, encoding="utf-8") as handle:
-        body = handle.read()
+    base = f"https://api.github.com/repos/{args.repo}"
 
-    result = api(
-        "POST",
-        "https://api.github.com/repos/0xTriSec/toantrung-wms/pulls",
-        token,
-        {
-            "title": args.title,
-            "body": body,
-            "base": args.base,
-            "head": args.head,
-            "draft": False,
-        },
-    )
-    print(f"PR #{result.get('number')}: {result.get('html_url')}")
+    body = ""
+    if args.body_file:
+        body = Path(args.body_file).read_text(encoding="utf-8")
+
+    payload = {
+        "title": args.title,
+        "head": args.head,
+        "base": args.base,
+        "body": body,
+        "draft": args.draft,
+    }
+    pr = api("POST", f"{base}/pulls", token, payload)
+    print(f"PR #{pr.get('number')}: {pr.get('title')}")
+    print(f"  {pr.get('head', {}).get('ref')} -> {pr.get('base', {}).get('ref')}")
+    print(f"  URL: {pr.get('html_url')}")
+    print(f"  state: {pr.get('state')} | mergeable: {pr.get('mergeable')}")
     return 0
 
 
