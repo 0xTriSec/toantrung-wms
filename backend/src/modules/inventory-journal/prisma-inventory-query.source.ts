@@ -136,11 +136,21 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- ORDER BY t.id (UUID ngẫu nhiên) sẽ xếp lộn xộn như ảnh BA báo
             -- (PNK123 mới tạo 12:45 lại nằm dưới PNK2335... tạo hôm qua).
             -- Sửa: tiebreaker bằng giờ ghi sổ thật của phiếu
-            -- (nhập: confirmed_at -> created_at; xuất: approved_at -> created_at),
+            -- (nhập: confirmed_at -> created_at; xuất: approved_at -> created_at;
+            --  thu hồi: audit_logs.created_at -> mr.return_date),
             -- cuối cùng mới tới t.id để ổn định. sequence giữ thứ tự tăng dần
             -- để thẻ kho/báo cáo tính số dư đúng; journal() reverse lại để
             -- mới nhất lên đầu trang 1.
-            (row_number() OVER (ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, t.transaction_date), t.id))::text AS sequence,
+            --
+            -- BUG 2026-11-29 (lần 3): PHIẾU THU HỒI bị xếp lộn xộn vì
+            -- bảng material_returns KHÔNG có cột created_at -> COALESCE rơi
+            -- thẳng về t.transaction_date (cùng ngày) -> tiebreaker cuối là
+            -- t.id (UUID NGẪU NHIÊN) -> phiếu thu hồi TẠO SAU lại nằm
+            -- DƯỚI phiếu cũ (BA báo: TH6789 nhập sau nhưng bị xếp dưới TH12345).
+            -- Sửa: lấy thời điểm tạo phiếu thu hồi từ bảng audit_logs
+            -- (recovery module ghi action 'RECOVERY_RETURN_CREATE', entity_id =
+            -- material_returns.id) — đây là mốc thời gian TẠO PHIẾU thật.
+            (row_number() OVER (ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, mra.created_at, mr.return_date, t.transaction_date), t.id))::text AS sequence,
             -- BUG 2026-11-23: phiếu nhập cho phép receipt_number NULL (SỐ CT hiện
             -- id rút gọn ở bảng kê). Trước đây COALESCE về t.id (mã bút toán) nên
             -- Nhật ký hiện mã lạ (vd bbeb44d0...) không tra được theo SỐ CT của
@@ -166,10 +176,19 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
           LEFT JOIN goods_receipt_notes r ON r.id = t.receipt_id
           LEFT JOIN goods_issue_notes g ON g.id = t.issue_id
           LEFT JOIN material_returns mr ON mr.id = t.return_id
+          -- Thời điểm TẠO phiếu thu hồi (mốc thứ tự hiển thị đúng).
+          -- Bảng material_returns không có cột created_at -> lấy từ bảng
+          -- audit_logs mà module recovery ghi kèm (action RECOVERY_RETURN_CREATE).
+          -- LEFT JOIN LATERAL + LIMIT 1 để không nhân bản dòng khi nhiều audit.
+          LEFT JOIN LATERAL (
+            SELECT a.created_at FROM audit_logs a
+            WHERE a.entity = 'recovery-return' AND a.entity_id = mr.id
+            ORDER BY a.created_at ASC LIMIT 1
+          ) mra ON TRUE
           LEFT JOIN suppliers s ON s.id = r.supplier_id
           WHERE t.transaction_date < ((((${through}::date + 1)::timestamp)
             AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE ${policy.timestampStorage}) ${where}
-          ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, t.transaction_date), t.id LIMIT ${MAX_INVENTORY_SNAPSHOT_ROWS + 1}`);
+          ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, mra.created_at, mr.return_date, t.transaction_date), t.id LIMIT ${MAX_INVENTORY_SNAPSHOT_ROWS + 1}`);
           if (rows.length > MAX_INVENTORY_SNAPSHOT_ROWS)
             throw unavailable(
               'INVENTORY_QUERY_TOO_LARGE',
