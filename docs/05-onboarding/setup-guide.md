@@ -188,19 +188,20 @@ WHERE r."code"='DIRECTOR' AND p."code" IN ('outbound:reject','outbound:confirm')
 Sau khi cấp quyền, tài khoản dev phải **đăng nhập lại** để token mới chứa
 đủ quyền (token cũ vẫn mang permission cũ).
 
-### 4.6 Mật khẩu tài khoản dev
+### 4.6 Đặt lại mật khẩu tài khoản dev
 
-Tài khoản seed dùng mật khẩu `Password123`. Nếu bạn đã đổi mật khẩu trong lúc
-thử, reset lại bằng script tạm (không commit):
+`prisma seed` tạo lại tài khoản dev với mật khẩu mặc định (xem
+`backend/prisma/seed.ts` — **không ghi mật khẩu trong tài liệu**). Nếu đã
+đổi mật khẩu trong lúc thử và cần đưa về mặc định, chạy lại seed:
 
 ```powershell
 cd backend
-$env:DATABASE_URL='postgresql://user:<mat-khau-that>@localhost:5432/toantrung_wms_qa_test'
-npx ts-node scripts/reset-dev-passwords.ts   # tự tạo file script nếu thiếu
+npm run prisma:seed
 ```
 
-Các tài khoản dev: `ketoantonghop01`, `ketoankho01`, `giamdoc01`, `kinhdoanh01`,
-`ncc-abc01`, `ncc-xyz01` — tất cả mật khẩu `Password123`.
+Seed **idempotent** theo mã, nên chạy lại không tạo trùng danh mục và không
+xoá dữ liệu nghiệp vụ đã có. Token đang hiệu lực phải **đăng nhập lại** để
+nhận quyền mới.
 
 ### 4.7 Dọn dữ liệu test ảo trong DB (sự cố 2026-11-29)
 
