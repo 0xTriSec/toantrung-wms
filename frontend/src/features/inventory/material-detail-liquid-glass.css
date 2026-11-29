@@ -1,0 +1,647 @@
+/* Liquid Glass — Chi tiết vật tư (/inventory/materials/:code)
+   Mục tiêu: MỖI THÔNG TIN = MỘT Ô riêng biệt, không chồng lấn, đọc dễ.
+   Chỉ đổi giao diện: không đụng logic, dữ liệu, API.
+   Nguyên tắc Liquid Glass: nền kính mờ (blur), viền sáng, bóng mềm, nổi bật. */
+
+.mdl-page {
+  --mdl-label: 12px;
+  --mdl-value: 14.5px;
+  --mdl-title: 22px;
+  --mdl-subtitle: 13.5px;
+  --mdl-head: 13px;
+}
+
+/* ---------------------------------------------------------------- Card kính */
+.mdl-glass {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 72%);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / 94%) 0%, rgb(240 249 255 / 87%) 55%, rgb(224 242 254 / 70%) 100%);
+  box-shadow:
+    0 1px 6px rgb(15 60 107 / 6%),
+    0 8px 26px rgb(15 60 107 / 5%),
+    inset 0 1px 0 rgb(255 255 255 / 92%);
+  backdrop-filter: blur(10px) saturate(1.22);
+  -webkit-backdrop-filter: blur(10px) saturate(1.22);
+}
+
+.mdl-glass::before {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 0;
+  height: 46%;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 46%), rgb(255 255 255 / 0%));
+  pointer-events: none;
+  content: "";
+  z-index: 0;
+}
+
+.mdl-glass > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------- Header trang */
+.mdl-page .page-head {
+  padding: 14px 20px;
+  align-items: center;
+  border: 1px solid rgb(255 255 255 / 72%);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgb(255 255 255 / 90%) 0%, rgb(240 249 255 / 80%) 55%, rgb(224 242 254 / 64%) 100%);
+  box-shadow: 0 1px 8px rgb(2 132 199 / 8%), inset 0 1px 0 rgb(255 255 255 / 90%);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+
+.mdl-page .page-title {
+  font-size: var(--mdl-title);
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
+  color: #1d3f5e;
+}
+
+.mdl-page .page-subtitle {
+  font-size: var(--mdl-subtitle);
+  color: #5b7a93;
+  line-height: 1.55;
+}
+
+.mdl-page .breadcrumb {
+  font-size: 12.5px;
+  color: #7b98b0;
+}
+
+/* ============================================================
+   6 Ô CHỈ SỐ — MỖI CHỈ SỐ 1 Ô RIÊNG BIỆT
+   Tồn đầu | Tổng nhập | Tổng xuất | Tồn cuối | Thực kiểm | Đối chiếu
+   ============================================================ */
+.mdl-metrics {
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mdl-metric {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 104px;
+  padding: 14px 16px 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 7px;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 14px;
+  background:
+    linear-gradient(140deg, rgb(255 255 255 / 90%) 0%, rgb(240 249 255 / 74%) 100%);
+  box-shadow:
+    0 1px 3px rgb(15 60 107 / 6%),
+    0 6px 18px rgb(15 60 107 / 6%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+  backdrop-filter: blur(8px) saturate(1.18);
+  -webkit-backdrop-filter: blur(8px) saturate(1.18);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* Vệt sáng kính ở đỉnh ô */
+.mdl-metric::before {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 0;
+  height: 48%;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 52%), rgb(255 255 255 / 0%));
+  pointer-events: none;
+  content: "";
+  z-index: 0;
+}
+
+/* Gạch chân màu định danh chỉ số (nằm dưới đáy ô) */
+.mdl-metric::after {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #94a3b8, #cbd5e1);
+  opacity: 0.55;
+  content: "";
+  z-index: 0;
+}
+
+.mdl-metric > * {
+  position: relative;
+  z-index: 1;
+}
+
+.mdl-metric:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 16px rgb(15 60 107 / 11%),
+    0 10px 28px rgb(15 60 107 / 8%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+}
+
+.mdl-metric__label {
+  display: block;
+  color: #6b8499;
+  font-size: var(--mdl-label);
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.mdl-metric__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  color: #1d3f5e;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mdl-metric__value small {
+  color: #7b98b0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.mdl-metric__hint {
+  display: block;
+  color: #8aa4b8;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* ---- Màu theo ngữ nghĩa nghiệp vụ ---- */
+.mdl-metric--in::after {
+  background: linear-gradient(90deg, #159765, #4ade80);
+  opacity: 0.85;
+}
+
+.mdl-metric--in .mdl-metric__value {
+  color: #159765;
+}
+
+.mdl-metric--out::after {
+  background: linear-gradient(90deg, #d63c41, #fca5a5);
+  opacity: 0.85;
+}
+
+.mdl-metric--out .mdl-metric__value {
+  color: #d63c41;
+}
+
+.mdl-metric--balance::after {
+  background: linear-gradient(90deg, #034ea2, #38bdf8);
+  opacity: 0.9;
+}
+
+.mdl-metric--balance .mdl-metric__value {
+  color: #034ea2;
+}
+
+.mdl-metric--counted::after {
+  background: linear-gradient(90deg, #7c3aed, #c084fc);
+  opacity: 0.85;
+}
+
+.mdl-metric--counted .mdl-metric__value {
+  color: #6d28d9;
+}
+
+/* Đối chiếu: dùng tone theo giá trị (được set động ở JSX) */
+
+/* ------------------------------------------------------------------- Tabs */
+.mdl-page .tabs {
+  min-height: 52px;
+  padding: 0 16px;
+  gap: 8px;
+  background: rgb(255 255 255 / 40%);
+  border-bottom: 1px solid rgb(255 255 255 / 72%);
+}
+
+.mdl-page .tabs button {
+  padding: 0 15px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #6b8499;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.mdl-page .tabs button:hover {
+  background: rgb(255 255 255 / 60%);
+  color: #1d3f5e;
+}
+
+.mdl-page .tabs button.active {
+  color: #034ea2;
+  background: linear-gradient(135deg, rgb(255 255 255 / 88%) 0%, rgb(224 242 254 / 74%) 100%);
+  box-shadow: 0 1px 4px rgb(2 132 199 / 12%), inset 0 1px 0 rgb(255 255 255 / 90%);
+}
+
+.mdl-page .tabs button.active::after {
+  right: 10px;
+  bottom: 4px;
+  left: 10px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #034ea2, #00b9f2);
+}
+
+.mdl-page .tabs em {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid rgb(3 78 162 / 12%);
+  background: #e8f3fc;
+  font-size: 11px;
+  font-weight: 700;
+  color: #3d6a94;
+}
+
+/* =============================== THÔNG TIN VẬT TƯ =============================== */
+/* MỖI THÔNG TIN 1 Ô RIÊNG — không gộp, không chồng lấn. */
+.mdl-info-grid {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.mdl-info-cell {
+  min-width: 0;
+  min-height: 84px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 12px;
+  background:
+    linear-gradient(140deg, rgb(255 255 255 / 86%) 0%, rgb(240 249 255 / 70%) 100%);
+  box-shadow:
+    0 1px 3px rgb(15 60 107 / 6%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mdl-info-cell:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 14px rgb(15 60 107 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+}
+
+.mdl-info-cell__label {
+  display: block;
+  color: #6b8499;
+  font-size: var(--mdl-label);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.mdl-info-cell__value {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: #1d3f5e;
+  font-size: var(--mdl-value);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.mdl-info-cell__value--muted {
+  color: #7b98b0;
+  font-weight: 500;
+}
+
+.mdl-info-cell__hint {
+  display: block;
+  color: #8aa4b8;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Ô nhấn mạnh (mã vật tư) */
+.mdl-info-cell--accent {
+  border-color: rgb(3 78 162 / 22%);
+  background:
+    linear-gradient(140deg, rgb(255 255 255 / 92%) 0%, rgb(219 238 254 / 78%) 100%);
+  box-shadow:
+    0 2px 10px rgb(3 78 162 / 12%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+}
+
+.mdl-info-cell--accent .mdl-info-cell__value {
+  color: #034ea2;
+  font-size: 16px;
+}
+
+/* Badge đối chiếu nằm trong ô */
+.mdl-info-cell .badge {
+  margin-top: 2px;
+}
+
+/* ================================ TIÊU ĐỀ TAB ================================ */
+.mdl-tab-head {
+  padding: 18px 18px 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mdl-tab-head__title {
+  position: relative;
+  padding-left: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  color: #1d3f5e;
+  line-height: 1.3;
+}
+
+.mdl-tab-head__title::before {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  width: 4px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #034ea2, #00b9f2);
+  content: "";
+}
+
+.mdl-tab-head__subtitle {
+  margin-top: 5px;
+  padding-left: 12px;
+  color: #6b8499;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* Chip đếm số lượng nổi bật cạnh tiêu đề */
+.mdl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid rgb(3 78 162 / 14%);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgb(255 255 255 / 92%) 0%, rgb(224 242 254 / 76%) 100%);
+  box-shadow: 0 1px 4px rgb(2 132 199 / 10%), inset 0 1px 0 rgb(255 255 255 / 92%);
+  color: #034ea2;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ================================ BẢNG KÍNH ================================= */
+.mdl-page .table-wrap {
+  border-top: 1px solid rgb(255 255 255 / 70%);
+}
+
+.mdl-page table {
+  white-space: normal;
+}
+
+.mdl-page th {
+  height: 42px;
+  padding: 0 14px;
+  border-top: 0;
+  border-bottom: 1px solid rgb(3 78 162 / 10%);
+  background: linear-gradient(180deg, rgb(255 255 255 / 82%) 0%, rgb(240 249 255 / 72%) 100%);
+  color: #4b647b;
+  font-size: var(--mdl-head);
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.mdl-page td {
+  height: 46px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(3 78 162 / 7%);
+  color: #3c566e;
+  font-size: 13.5px;
+  vertical-align: middle;
+}
+
+.mdl-page tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mdl-page tbody tr:hover td {
+  background: rgb(255 255 255 / 62%);
+}
+
+.mdl-page .empty-cell {
+  height: 140px;
+  font-size: 13.5px;
+}
+
+/* Nhãn loại giao dịch */
+.mdl-page .type {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mdl-page .type.in {
+  border: 1px solid rgb(21 151 101 / 26%);
+  background: rgb(21 151 101 / 10%);
+  color: #159765;
+}
+
+.mdl-page .type.out {
+  border: 1px solid rgb(229 72 77 / 24%);
+  background: rgb(229 72 77 / 9%);
+  color: #d63c41;
+}
+
+.mdl-page .positive { color: #159765; }
+.mdl-page .negative { color: #d63c41; }
+
+/* Chip trạng thái lô trong bảng */
+.mdl-lot-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border: 1px solid rgb(3 78 162 / 16%);
+  border-radius: 20px;
+  background: rgb(219 238 254 / 62%);
+  color: #034ea2;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ============================== BIỂU NGỮ ==================================== */
+.mdl-alert {
+  margin-bottom: 14px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.mdl-alert--warn {
+  border: 1px solid rgb(251 176 64 / 45%);
+  background: linear-gradient(135deg, rgb(255 251 235 / 92%) 0%, rgb(254 243 199 / 78%) 100%);
+  color: #8d5b13;
+}
+
+.mdl-alert--error {
+  border: 1px solid rgb(229 72 77 / 38%);
+  background: linear-gradient(135deg, rgb(254 242 242 / 92%) 0%, rgb(254 226 226 / 78%) 100%);
+  color: #991b1b;
+}
+
+.mdl-note {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  border: 1px solid rgb(251 176 64 / 42%);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgb(255 251 235 / 92%) 0%, rgb(254 243 199 / 78%) 100%);
+  color: #8d5b13;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.mdl-note b {
+  font-weight: 700;
+}
+
+/* =========================== TRẠNG THÁI RỖNG ================================= */
+.mdl-empty {
+  min-height: 280px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #6b8499;
+  text-align: center;
+}
+
+.mdl-empty b {
+  color: #1d3f5e;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.mdl-empty span {
+  font-size: 13.5px;
+  line-height: 1.55;
+  max-width: 560px;
+}
+
+/* ============================== NÚT / CHIPS ================================= */
+.mdl-page .btn {
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mdl-page .journal-mode {
+  padding: 5px 12px;
+  border-radius: 20px;
+  border: 1px solid rgb(3 78 162 / 18%);
+  background: linear-gradient(135deg, rgb(255 255 255 / 92%) 0%, rgb(224 242 254 / 74%) 100%);
+  box-shadow: 0 1px 4px rgb(2 132 199 / 10%);
+  color: #034ea2;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* ============================== RESPONSIVE ================================== */
+@media (max-width: 1380px) {
+  .mdl-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .mdl-info-grid {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .mdl-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .mdl-metric {
+    min-height: 92px;
+    padding: 12px 13px;
+  }
+
+  .mdl-metric__value {
+    font-size: 21px;
+  }
+
+  .mdl-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mdl-page .tabs {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdl-info-cell,
+  .mdl-metric {
+    transition: none;
+  }
+
+  .mdl-info-cell:hover,
+  .mdl-metric:hover {
+    transform: none;
+  }
+}

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../../routes/paths';
 import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransaction } from './inventoryData';
 import { fetchInventoryJournal, type JournalMovement } from './journalApi';
 import { resolveJournalStatusDisplay } from './journalStatus';
+import { normalizeRecoveryReturnStatus } from '../inbound-voucher/recoveryReturnStatus';
 import { subscribeInventoryChanged } from './inventoryRealtime';
 import { useStablePolling } from '../notifications/polling';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
@@ -86,6 +87,65 @@ function operationLabel(code: string): string {
     apiOperationLabels[code] ??
     code
   );
+}
+
+/**
+ * Bộ lọc TRẠNG THÁI PHIẾU (BA 2026-11-29 lần 2).
+ *
+ * Lọc CLIENT-SIDE trên `sourceStatus` mà BE đã trả kèm trong mỗi dòng sổ
+ * cái -> KHÔNG đụng API/BE.
+ *
+ * Mã lọc:
+ * - `all`                     -> tất cả
+ * - `receipt:<STATUS>`        -> trạng thái phiếu NHẬP (DRAFT/ORDERED/...)
+ * - `issue:<STATUS>`          -> trạng thái phiếu XUẤT (DRAFT/APPROVED/...)
+ * - `return:<STATUS>`         -> trạng thái PHIẾU THU HỒI (PENDING_PROCESSING/...)
+ *
+ * Chuỗi `:` tách nhóm để KHÔNG lẫn `PENDING_PROCESSING` (thu hồi) với
+ * `PENDING` (phiếu nhập legacy).
+ */
+export type JournalVoucherStatusFilter =
+  | 'all'
+  | `receipt:${string}`
+  | `issue:${string}`
+  | `return:${string}`;
+
+/** Tách mã lọc trạng thái phiếu -> [nhóm nguồn, mã trạng thái]. */
+function parseVoucherStatusFilter(
+  filter: string,
+): { group: 'RECEIPT' | 'ISSUE' | 'RETURN'; status: string } | null {
+  if (!filter || filter === 'all') return null;
+  const separator = filter.indexOf(':');
+  if (separator < 0) return null;
+  const group = filter.slice(0, separator).toUpperCase();
+  const status = filter.slice(separator + 1).trim().toUpperCase();
+  if (!status) return null;
+  if (group === 'RECEIPT' || group === 'ISSUE' || group === 'RETURN') {
+    return { group, status };
+  }
+  return null;
+}
+
+/** Dòng sổ cái có khớp bộ lọc trạng thái phiếu không. */
+export function matchesVoucherStatusFilter(
+  movement: JournalMovement | null,
+  filter: string,
+): boolean {
+  const parsed = parseVoucherStatusFilter(filter);
+  if (!parsed) return true;
+  if (!movement) return false;
+  const sourceType = (movement.sourceType ?? '').trim().toUpperCase();
+  if (sourceType !== parsed.group) return false;
+  const sourceStatus = (movement.sourceStatus ?? '').trim().toUpperCase();
+  if (!sourceStatus) return false;
+  if (parsed.group === 'RETURN') {
+    // Phiếu thu hồi: chuẩn hóa qua nguồn sự thật chung để `PENDING`/`IN_PROGRESS`
+    // cũng khớp `PENDING_PROCESSING`.
+    return (
+      normalizeRecoveryReturnStatus(sourceStatus) === parsed.status
+    );
+  }
+  return sourceStatus === parsed.status;
 }
 
 interface JournalRecord {
@@ -203,8 +263,35 @@ function toApiRecord(m: JournalMovement): JournalRecord {
   };
 }
 
-function JournalField({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="journal-filter-field"><span>{label}</span>{children}</label>;
+/**
+ * Một ô bộ lọc trong lưới `.journal-filter-details`.
+ *
+ * `wide` -> ôm 2 cột (dùng cho ô cần nhiều chỗ, vd "Mã công trình / SPCT").
+ * Dùng CLASS thay vì `:nth-child` để thêm/bớt ô lọc sau này KHÔNG làm
+ * vỡ layout (bug 2026-11-29 lần 3: thêm ô "Trạng thái phiếu" làm cụm
+ * "Xóa lọc" lệch xuống hàng).
+ */
+function JournalField({
+  label,
+  children,
+  wide,
+}: {
+  label: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <label
+      className={
+        wide
+          ? 'journal-filter-field journal-filter-field--wide'
+          : 'journal-filter-field'
+      }
+    >
+      <span>{label}</span>
+      {children}
+    </label>
+  );
 }
 
 const PAGE_SIZE = 20;
@@ -251,6 +338,10 @@ export default function InventoryJournalPage() {
   // mặc định thấy cả 2 chiều, lọc bằng dropdown Chiều giao dịch.
   const [type, setType] = useState<JournalTransactionType>('all');
   const [operationType, setOperationType] = useState<JournalOperationType>('all');
+  // Trạng thái PHIẾU (BA 2026-11-29 lần 2): lọc theo trạng thái phiếu gốc
+  // (nhập / xuất / thu hồi). Lọc CLIENT-SIDE trên `sourceStatus` mà BE đã trả
+  // kèm -> KHÔNG đụng API/BE.
+  const [voucherStatus, setVoucherStatus] = useState('all');
   const [lotCode, setLotCode] = useState('');
   const [projectCode, setProjectCode] = useState('');
   const [materialCode, setMaterialCode] = useState('');
@@ -385,7 +476,14 @@ export default function InventoryJournalPage() {
 
   const records = useMemo(() => {
     if (invalidPeriod) return [];
-    if (useApi) return apiRecords;
+    if (useApi) {
+      // Lọc TRẠNG THÁI PHIẾU client-side trên `sourceStatus` mà BE đã trả kèm
+      // (BA 2026-11-29 lần 2) -> KHÔNG đụng API/BE.
+      if (voucherStatus === 'all') return apiRecords;
+      return apiRecords.filter((record) =>
+        matchesVoucherStatusFilter(record.movement, voucherStatus),
+      );
+    }
     if (isBusinessError) return [];
     const normalizedQuery = query.trim().toLocaleLowerCase('vi');
     const normalizedLot = lotCode.trim().toLocaleLowerCase('vi');
@@ -404,14 +502,14 @@ export default function InventoryJournalPage() {
       && (!normalizedMaterial || record.transaction.materialCode.toLocaleLowerCase('vi').includes(normalizedMaterial))
       && (!normalizedQuery || record.searchText.toLocaleLowerCase('vi').includes(normalizedQuery))
     ));
-  }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi, isBusinessError]);
+  }, [from, invalidPeriod, lotCode, operationType, projectCode, materialCode, query, stockType, to, type, warehouse, journalRecords, apiRecords, useApi, isBusinessError, voucherStatus]);
 
   const directionOptions = [
     { value: 'all', label: 'Nhập và xuất' },
     { value: 'in', label: 'Nhập kho' },
     { value: 'out', label: 'Xuất kho' },
   ];
-  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', type !== 'all', operationType !== 'all', lotCode, projectCode, materialCode, query]
+  const activeFilterCount = [from, to, warehouse !== 'all', stockType !== 'all', type !== 'all', operationType !== 'all', voucherStatus !== 'all', lotCode, projectCode, materialCode, query]
     .filter(Boolean)
     .length;
 
@@ -425,6 +523,24 @@ export default function InventoryJournalPage() {
     if (warehouse !== 'all') reasons.push(`kho ${warehouse}`);
     if (stockType !== 'all') reasons.push(`loại tồn ${stockType}`);
     if (operationType !== 'all') reasons.push(`nghiệp vụ ${operationType}`);
+    if (voucherStatus !== 'all') {
+      const voucherStatusLabels: Record<string, string> = {
+        'receipt:DRAFT': 'trạng thái phiếu nhập Nháp',
+        'receipt:ORDERED': 'trạng thái phiếu nhập NCC đã nhận đơn',
+        'receipt:DELIVERING': 'trạng thái phiếu nhập Chờ kiểm nhận',
+        'receipt:CONFIRMED': 'trạng thái phiếu nhập Đã ghi nhận',
+        'receipt:CANCELLED': 'trạng thái phiếu nhập Đã hủy',
+        'issue:DRAFT': 'trạng thái phiếu xuất Nháp',
+        'issue:APPROVED': 'trạng thái phiếu xuất Đã duyệt',
+        'issue:CONFIRMED': 'trạng thái phiếu xuất Hoàn thành',
+        'issue:REJECTED': 'trạng thái phiếu xuất Đã từ chối',
+        'issue:CANCELLED': 'trạng thái phiếu xuất Đã hủy',
+        'return:PENDING_PROCESSING': 'trạng thái phiếu thu hồi Thu hồi',
+        'return:COMPLETED': 'trạng thái phiếu thu hồi Hoàn thành',
+        'return:CANCELLED': 'trạng thái phiếu thu hồi Đã hủy',
+      };
+      reasons.push(voucherStatusLabels[voucherStatus] ?? `trạng thái phiếu ${voucherStatus}`);
+    }
     if (type !== 'all') reasons.push(type === 'in' ? 'chiều nhập kho' : 'chiều xuất kho');
     if (materialCode.trim()) reasons.push(`mã vật tư “${materialCode.trim()}”`);
     if (lotCode.trim()) reasons.push(`mã lô “${lotCode.trim()}”`);
@@ -434,7 +550,7 @@ export default function InventoryJournalPage() {
     return useApi
       ? `Không có giao dịch đã ghi sổ phù hợp với bộ lọc${scope}.`
       : `Không có giao dịch mẫu phù hợp với bộ lọc${scope}. Dữ liệu mẫu hiện chỉ có ${allTransactions.length} giao dịch tại kho KCTY.`;
-  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse, isBusinessError, apiError]);
+  }, [activeFilterCount, allTransactions.length, invalidPeriod, lotCode, materialCode, operationType, projectCode, query, stockType, type, useApi, warehouse, isBusinessError, apiError, voucherStatus]);
 
   const clearFilters = () => {
     setQuery('');
@@ -445,6 +561,7 @@ export default function InventoryJournalPage() {
     setStockType('all');
     setType('all');
     setOperationType('all');
+    setVoucherStatus('all');
     setLotCode('');
     setProjectCode('');
     setMaterialCode('');
@@ -564,10 +681,38 @@ export default function InventoryJournalPage() {
               ))}
             </select>
           </JournalField>
+          {/* Trạng thái PHIẾU (BA 2026-11-29 lần 2): gồm trạng thái phiếu
+              THU HỒI ("Thu hồi") — đồng bộ với Bảng kê phiếu nhập kho
+              và Nhật ký hoạt động. Lọc client-side trên `sourceStatus` (BE đã
+              trả kèm) -> KHÔNG đụng API/BE. */}
+          <JournalField label="Trạng thái phiếu">
+            <select value={voucherStatus} onChange={(event) => setVoucherStatus(event.target.value)} aria-label="Trạng thái phiếu">
+              <option value="all">Tất cả trạng thái phiếu</option>
+              <optgroup label="Phiếu nhập">
+                <option value="receipt:DRAFT">Nháp</option>
+                <option value="receipt:ORDERED">NCC đã nhận đơn</option>
+                <option value="receipt:DELIVERING">Chờ kiểm nhận</option>
+                <option value="receipt:CONFIRMED">Đã ghi nhận</option>
+                <option value="receipt:CANCELLED">Đã hủy</option>
+              </optgroup>
+              <optgroup label="Phiếu xuất">
+                <option value="issue:DRAFT">Nháp</option>
+                <option value="issue:APPROVED">Đã duyệt</option>
+                <option value="issue:CONFIRMED">Hoàn thành</option>
+                <option value="issue:REJECTED">Đã từ chối</option>
+                <option value="issue:CANCELLED">Đã hủy</option>
+              </optgroup>
+              <optgroup label="Phiếu thu hồi">
+                <option value="return:PENDING_PROCESSING">Thu hồi</option>
+                <option value="return:COMPLETED">Hoàn thành</option>
+                <option value="return:CANCELLED">Đã hủy</option>
+              </optgroup>
+            </select>
+          </JournalField>
           <JournalField label="Mã vật tư">
             <input value={materialCode} onChange={(event) => setMaterialCode(event.target.value)} placeholder="Nhập mã vật tư" aria-label="Mã vật tư" />
           </JournalField>
-          <JournalField label="Mã lô">
+          <JournalField label="Mã lô" wide>
             <input value={lotCode} onChange={(event) => setLotCode(event.target.value)} placeholder="Chưa quản lý lô" aria-label="Mã lô" />
           </JournalField>
           <JournalField label="Mã công trình / SPCT">
