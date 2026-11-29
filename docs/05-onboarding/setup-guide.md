@@ -86,6 +86,97 @@ npm install
 npm run dev         # http://localhost:5173 (nếu 5173 bị container frontend chiếm, Vite tự nhảy sang http://localhost:5174 — xem mục 1, phải thêm origin vào FRONTEND_URL rồi restart backend)
 ```
 
+### 4.1 Chọn DB dev đúng (bẻ cái bẫy hay gặp nhất)
+
+Máy dev có nhiều database trong cùng một Postgres container. **Mỗi DB có
+một vai trò riêng** — dùng nhầm sẽ làm màn hình trống, hoặc lỗi 503 toàn hệ thống:
+
+| Database | Dữ liệu | Dùng cho dev? |
+|---|---|---|
+| `toantrung_wms` | Chỉ danh mục + 7 tài khoản, **0 phiếu** | ❌ Trang nghiệp vụ rỗng |
+| `toantrung_wms_e2e_test` | DB mà **backend Docker** dùng (`DATABASE_URL_DOCKER`). Có dữ liệu thật của KCTY (228 bút toán, 32 phiếu xuất `PX...`, 55 phiếu nhập) | ⚠️ **Có dữ liệu thật** — dùng cho Docker; KHÔNG dùng làm DB test |
+| `toantrung_wms_qa_test` | 751 phiếu xuất, 522 phiếu nhập, 946 bút toán, `opening_stock = 0` | ✅ **DB dev chuẩn** (khi chạy Nest từ source) |
+| `toantrung_wms_test` | DB **riêng cho test E2E** — CI và test tích hợp dùng | ✅ Dùng cho `*_TEST_DATABASE_URL` |
+
+**Vì sao `toantrung_wms_e2e_test` từng hỏng (2026-11-29)?** Test E2E
+(`stocktake.e2e-spec.ts`, `outbound-voucher.e2e-spec.ts`) tạo dữ liệu ảo
+(kho `"Fictional ..."`, vật tư `"Fictional ..."`, `opening_stock = 10.100`) mà
+**không dọn lại**, và guard cũ chỉ kiểm tra tên DB kết thúc bằng `_test` —
+`toantrung_wms_e2e_test` cũng kết thúc bằng `_test` nên lọt qua.
+
+`inventories.opening_stock` không có ngày hiệu lực trong contract DB, nên adapter
+sổ cái **cố ý** trả 503 thay vì bịa ngày hoặc đếm hai lần (xem
+`docs/02-design/backend/inventory-core-design.md`). Frontend rơi về dữ liệu mẫu →
+người dùng tưởng hệ thống mất dữ liệu.
+
+Đã xử lý xong: dọn sạch rác, thêm guard chặn test ghi vào DB vận hành, thêm
+`afterAll` dọn dữ liệu. Chi tiết ở mục **4.7**.
+
+`backend/.env` (file local, gitignore) phải trỏ đúng:
+
+```env
+DATABASE_URL=postgresql://user:<mat-khau-that>@localhost:5432/toantrung_wms_qa_test
+```
+
+### 4.7 Dọn dữ liệu test ảo trong DB (sự cố 2026-11-29)
+
+**Triệu chứng:** mọi người dùng thấy ở `/inventory/journal`:
+
+> Nguồn sổ cái chưa sẵn sàng (INVENTORY_OPENING_UNDATED). Đang hiển thị dữ liệu mẫu.
+
+**Chẩn đoán (chạy trong container Postgres):**
+
+```powershell
+docker exec toantrung-wms-db-1 psql -U user -d toantrung_wms_e2e_test -c "
+SELECT count(*) AS opening_undated FROM inventories WHERE COALESCE(opening_stock,0) <> 0;
+SELECT count(*) AS fictional_warehouses FROM warehouses WHERE warehouse_name ILIKE '%fictional%';"
+```
+
+Nếu `opening_undated > 0` → DB đang bị nhiễm dữ liệu test ảo.
+
+**Nguyên nhân gốc:** `backend/test/stocktake.e2e-spec.ts` và
+`backend/test/outbound-voucher.e2e-spec.ts` tạo kho/vật tư `"Fictional ..."` với
+`opening_stock = 10.100` mà **không dọn lại**. Guard cũ chỉ kiểm tra tên DB kết
+thúc bằng `_test` — `toantrung_wms_e2e_test` cũng kết thúc bằng `_test` nên lọt.
+
+**Cách dọn (an toàn, có backup + dry-run):**
+
+```powershell
+# 1. Backup trước
+docker exec toantrung-wms-db-1 pg_dump -U user -d toantrung_wms_e2e_test `
+  -Fc -f /tmp/toantrung_wms_e2e_test-before-cleanup.dump
+docker cp toantrung-wms-db-1:/tmp/toantrung_wms_e2e_test-before-cleanup.dump $env:TEMP\
+
+# 2. Dry-run (mặc định ROLLBACK, không thay đổi gì)
+docker cp qa/maintenance/cleanup-tv4s-test-data.sql toantrung-wms-db-1:/tmp/cleanup.sql
+docker exec toantrung-wms-db-1 psql -U user -d toantrung_wms_e2e_test -f /tmp/cleanup.sql
+
+# 3. Thực thi thật (-v apply_cleanup=true để COMMIT)
+docker exec toantrung-wms-db-1 psql -U user -d toantrung_wms_e2e_test `
+  -v apply_cleanup=true -f /tmp/cleanup.sql
+```
+
+Script tự kiểm tra an toàn trước khi xoá: các kho thật (`KCTY`, `KHAC`, `KHOBH`,
+`KHOTP`, `THUHOI`) và bút toán thật (`INBOUND_VOUCHER`, `OUTBOUND_VOUCHER`) phải
+**không đổi**; nếu lệch thì tự `ROLLBACK`.
+
+> **Không bao giờ** "chữa" lỗi này bằng cách tạo bút toán `OPENING` giả — sổ
+> cái là bất biến, bút toán giả sẽ nằm vĩnh viễn trong báo cáo tồn, Dashboard
+> và câu trả lời của Trợ lý AI.
+
+**Đã chống tái diễn (2026-11-29):**
+
+- `backend/src/common/test-database-guard.ts` — `assertSafeTestDatabaseUrl()` chặn
+  test chạy trên DB vận hành (`toantrung_wms`, `toantrung_wms_qa_test`,
+  `toantrung_wms_e2e_test`) dù tên có kết thúc `_test` hay không;
+  `cleanupTestFixtures()` dọn dữ liệu test theo đúng thứ tự khóa ngoại.
+- `backend/src/common/test-database-guard.spec.ts` — 9 test đơn vị bảo vệ guard.
+- `stocktake.e2e-spec.ts` / `outbound-voucher.e2e-spec.ts` — dùng guard + `afterAll` dọn.
+- DB riêng cho test: `toantrung_wms_test` — trỏ `*_TEST_DATABASE_URL` vào đó.
+
+Đề xuất cải thiện thông điệp lỗi (chờ chủ module duyệt):
+[`docs/02-design/backend/inventory-journal-opening-guard-proposal.md`](../02-design/backend/inventory-journal-opening-guard-proposal.md)
+
 ## 4b. Bật Trợ lý AI khi chạy dev (nhánh `feature/ai-assistant`)
 
 Mặc định AI **tắt** (`AI_ENABLED=false`, `AI_PROVIDER=mock`, `ai_settings.enabled=false`). Muốn thử chat/báo cáo AI:
@@ -117,3 +208,4 @@ GEMINI_MODEL=gemini-3.6-flash
 | `MustChangePassword` gọi nghiệp vụ 403 | Đúng guard: tài khoản seed mới phải đổi mật khẩu trước | Gọi `POST /api/v1/auth/change-password` rồi đăng nhập lại |
 | Đăng nhập thành công nhưng F5 văng về `/login`, Console báo `POST /api/v1/auth/refresh 403` | Chạy web dev ở `http://localhost:5174` (do container `frontend` chiếm 5173) nhưng `FRONTEND_URL` chỉ có `http://localhost:5173` nên `assertCsrfOrigin` chặn; cookie `ttwms_refresh` (Path `/api/v1/auth`) không được chấp nhận | Thêm `,http://localhost:5174` vào `FRONTEND_URL` trong `.env` rồi `docker compose up -d backend`; đăng nhập lại 1 lần để set lại cookie, kiểm tra DevTools > Application > Cookies có `ttwms_refresh`, F5 thấy `refresh` trả 200 |
 | `npm run test:e2e -- auth.e2e-spec` FAIL 11/11 `Authentication failed against database server at localhost` | Chạy e2e từ thư mục `backend` nên Nest đọc `backend/.env` cũ (`DATABASE_URL=...:password@...`) thay vì `.env` gốc | Chạy với env đè đúng mật khẩu: `$env:DATABASE_URL='postgresql://user:<mat-khau-that>@localhost:5432/toantrung_wms'` rồi `npm run test:e2e -- auth.e2e-spec` (đã kiểm 2026-11-07: 11/11 PASS) |
+| API Nhật ký trả **503 `INVENTORY_OPENING_UNDATED`** | DB có `inventories.opening_stock <> 0` — tức có tồn đầu chưa chuyển thành bút toán có ngày. Adapter cố ý **không** bịa ngày cho số dư khởi tạo | Kiểm tra `SELECT count(*) FROM inventories WHERE COALESCE(opening_stock,0) <> 0;`. Nếu > 0 → xem mục **4.7** (dọn dữ liệu test ảo). Hoặc dùng DB sạch (`toantrung_wms_qa_test`) — mục 4.1 |
