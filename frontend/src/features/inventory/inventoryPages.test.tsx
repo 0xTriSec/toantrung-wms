@@ -268,7 +268,19 @@ describe('inventory pages', () => {
     const path = ROUTES.inventoryMaterialDetail.replace(':materialCode', 'N_A35');
     const markup = renderPage(<MaterialDetailPage />, path, ROUTES.inventoryMaterialDetail);
     expect(markup).toContain('Bộ xử lý Colorlight A35');
-    expect(markup).toContain('Dữ liệu giao dịch mẫu');
+    expect(markup).toContain('Dữ liệu mẫu 24/09/2026');
+  });
+
+  it('shows each of the 6 stock metrics in its own box', () => {
+    const path = ROUTES.inventoryMaterialDetail.replace(':materialCode', 'N_A35');
+    const markup = renderPage(<MaterialDetailPage />, path, ROUTES.inventoryMaterialDetail);
+    // MỖI chỉ số 1 ô riêng: Tồn đầu / Tổng nhập / Tổng xuất / Tồn cuối /
+    // Thực kiểm / Đối chiếu — không gộp 2 số vào 1 ô.
+    for (const metric of ['Tồn đầu', 'Tổng nhập', 'Tổng xuất', 'Tồn cuối', 'Thực kiểm', 'Đối chiếu']) {
+      expect(markup).toContain(`data-metric="${metric}"`);
+    }
+    expect(markup).not.toContain('Tổng nhập / xuất');
+    expect(markup).not.toContain('Tồn cuối / thực kiểm');
   });
 
   it('switches material detail tabs', async () => {
@@ -282,7 +294,7 @@ describe('inventory pages', () => {
       .find((button) => button.textContent?.includes('Lịch sử giao dịch'));
     expect(historyTab).toBeDefined();
     await act(async () => historyTab?.click());
-    expect(container.textContent).toContain('Lịch sử nhập – xuất');
+    expect(container.textContent).toContain('Lịch sử giao dịch');
     expect(container.textContent).toContain('MH2609020');
     await act(async () => root.unmount());
   });

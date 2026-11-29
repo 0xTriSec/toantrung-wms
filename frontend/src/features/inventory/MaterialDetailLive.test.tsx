@@ -80,6 +80,85 @@ describe('MaterialDetailPage live (BUG-R17-01)', () => {
     expect(screen.queryByText('Không tìm thấy vật tư')).not.toBeInTheDocument();
   });
 
+  it('hien thi 6 chi so trong 6 o rieng biet', async () => {
+    G.__mdStockReports = async () => ({ items: [liveRow], asOf: '2026-11-17T00:00:00.000Z' });
+    G.__mdStockCard = async () => ({ items: [cardItem], asOf: '2026-11-17T00:00:00.000Z', opening: '10', inbound: '5', outbound: '3', closing: '12' });
+    const { container } = renderDetail('N_A35', ['stock:view']);
+    await waitFor(() => expect(screen.getAllByText('Dữ liệu trực tiếp').length).toBeGreaterThan(0));
+
+    const metrics = Array.from(container.querySelectorAll<HTMLElement>('[data-metric]'));
+    expect(metrics.map((m) => m.getAttribute('data-metric'))).toEqual([
+      'Tồn đầu',
+      'Tổng nhập',
+      'Tổng xuất',
+      'Tồn cuối',
+      'Thực kiểm',
+      'Đối chiếu',
+    ]);
+    // Tồn cuối bám công thức kế toán: 10 + 5 - 3 = 12.
+    const closing = metrics.find((m) => m.getAttribute('data-metric') === 'Tồn cuối');
+    expect(closing?.textContent).toContain('12');
+  });
+
+  it('thuc kiem tu dot kiem ke dua vao o Thuc kiem va Doi chieu', async () => {
+    G.__mdStockReports = async () => ({ items: [liveRow], asOf: '2026-11-17T00:00:00.000Z' });
+    G.__mdStockCard = async () => ({ items: [cardItem], asOf: '2026-11-17T00:00:00.000Z', opening: '10', inbound: '5', outbound: '3', closing: '12' });
+    G.__mdStocktakes = async () => ({
+      items: [{
+        id: 'st-1',
+        stockTakeNumber: 'KK-01',
+        warehouseId: 'wh-1',
+        warehouseCode: 'KCTY',
+        warehouseName: 'Kho KCTY',
+        stockTakePeriod: '2026-11',
+        stockTakeDate: '2026-11-20',
+        stockTakerId: 'u-1',
+        stockTakerName: 'Ke toan kho',
+        status: 'APPROVED',
+        approvedById: null,
+        approvedByName: null,
+        approvedAt: null,
+        note: null,
+        lines: [{
+          id: 'l1',
+          materialCode: 'N_A35',
+          materialName: 'Bo xu ly Colorlight A35',
+          unit: 'Cai',
+          batchId: null,
+          batchCode: null,
+          systemQuantity: '10',
+          isCounted: true,
+          actualQuantity: '15',
+          discrepancyQuantity: '5',
+          discrepancyReason: null,
+          countedById: 'u-1',
+          countedAt: null,
+          countedByName: 'Ke toan kho',
+        }],
+      }],
+    });
+    const { container } = renderDetail('N_A35', ['stock:view']);
+    await waitFor(() => expect(screen.getAllByText('Dữ liệu trực tiếp').length).toBeGreaterThan(0));
+
+    const metrics = Array.from(container.querySelectorAll<HTMLElement>('[data-metric]'));
+    const counted = metrics.find((m) => m.getAttribute('data-metric') === 'Thực kiểm');
+    const variance = metrics.find((m) => m.getAttribute('data-metric') === 'Đối chiếu');
+    // Thực kiểm = 15; đối chiếu = 15 - 12 = +3 (thừa).
+    expect(counted?.textContent).toContain('15');
+    expect(variance?.textContent).toContain('+3');
+    expect(variance?.textContent).toContain('Thừa');
+  });
+
+  it('chua co dot kiem ke thi Doi chieu hien — chu bia chenh lech', async () => {
+    G.__mdStockReports = async () => ({ items: [liveRow], asOf: '2026-11-17T00:00:00.000Z' });
+    G.__mdStockCard = async () => ({ items: [cardItem], asOf: '2026-11-17T00:00:00.000Z', opening: '10', inbound: '5', outbound: '3', closing: '12' });
+    const { container } = renderDetail('N_A35', ['stock:view']);
+    await waitFor(() => expect(screen.getAllByText('Dữ liệu trực tiếp').length).toBeGreaterThan(0));
+    const variance = container.querySelector<HTMLElement>('[data-metric="Đối chiếu"]');
+    expect(variance?.textContent).toContain('—');
+    expect(variance?.textContent).toContain('Cần thực kiểm để đối chiếu');
+  });
+
   it('API thanh cong nhung rong thi trang thai rong that, khong du lieu mau', async () => {
     G.__mdStockReports = async () => ({ items: [], asOf: '2026-11-17T00:00:00.000Z' });
     G.__mdStockCard = async () => ({ items: [], asOf: '2026-11-17T00:00:00.000Z', opening: '0', inbound: '0', outbound: '0', closing: '0' });

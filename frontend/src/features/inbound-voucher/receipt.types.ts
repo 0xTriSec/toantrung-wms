@@ -1,4 +1,4 @@
-
+﻿
 export type ReceiptStatus =
   | 'recorded'
   | 'completed'
@@ -93,4 +93,21 @@ export interface GoodsReceipt {
    * nhập kho thành công. Thiếu trường này thì lùi về nhãn cũ (recorded/completed).
    */
   lifecycleStatus?: string;
+  /**
+   * Trạng thái thô của PHIẾU THU HỒI (`material_returns.status`).
+   *
+   * Có mặt -> dòng này là PHIẾU THU HỒI (vật tư về kho THUHOI từ công trình),
+   * KHÔNG phải phiếu nhập kho. Cột TRẠNG THÁI hiển thị "Thu hồi" /
+   * "Hoàn thành" / "Đã hủy" (BA 2026-11-29 lần 2).
+   */
+  recoveryStatus?: string;
+  /**
+   * Thời điểm TẠO phiếu (ISO-8601) — dùng làm KHÓA ưu tiên khi sắp xếp
+   * "mới nhất lên đầu" (BA 2026-11-29 lần 3).
+   *
+   * Vì sao cần: `documentDateIso` chỉ là NGÀY nghiệp vụ (nhiều phiếu cùng
+   * ngày) và SỐ PHIẾU không theo thứ tự tạo (TH6789 tạo sau TH12345 nhưng
+   * 6789 < 12345). Không có mốc tạo thì không xác định được phiếu nào mới hơn.
+   */
+  createdAt?: string;
 }

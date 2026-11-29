@@ -7,7 +7,6 @@ import {
 import { PrismaModule } from '../../common/prisma.module';
 import { InventoryCoreModule } from '../inventory-core';
 import { InternalNotificationModule } from '../internal-notification/internal-notification.module';
-import { InternalNotificationService } from '../internal-notification/internal-notification.service';
 import {
   OUTBOUND_ADAPTERS,
   type OutboundAdapters,

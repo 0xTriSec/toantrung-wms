@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import InventoryJournalPage from './InventoryJournalPage';
 
@@ -47,13 +47,18 @@ describe('Cot "Trang thai" cua Nhat ky Nhap - Xuat dong bo voi phieu goc', () =>
     ]);
     renderJ();
     await waitFor(() => expect(screen.getByText('PNK-DRAFT')).toBeInTheDocument());
-    expect(screen.getByText('NCC đã nhận đơn')).toBeInTheDocument();
-    expect(screen.getByText('Chờ kiểm nhận')).toBeInTheDocument();
-    expect(screen.getByText('Đã ghi nhận')).toBeInTheDocument();
-    expect(screen.getByText('Hoàn thành')).toBeInTheDocument();
-    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
+    // ⚠ Scope vào CỘT TRẠNG THÁI (badge `.badge-*` trong `<td>`).
+    // Bộ lọc "Trạng thái phiếu" (BA 2026-11-29 lần 2) cũng có `<option>`
+    // cùng nhãn -> `getByText` toàn trang sẽ tìm thấy 2 phần tử.
+    const statusBadges = () =>
+      Array.from(document.querySelectorAll('td .badge')).map((b) => b.textContent ?? '');
+    expect(statusBadges()).toContain('NCC đã nhận đơn');
+    expect(statusBadges()).toContain('Chờ kiểm nhận');
+    expect(statusBadges()).toContain('Đã ghi nhận');
+    expect(statusBadges()).toContain('Hoàn thành');
+    expect(statusBadges()).toContain('Đã hủy');
     // "Nháp" xuất hiện cho phiếu nhập DRAFT.
-    expect(screen.getAllByText('Nháp').length).toBeGreaterThan(0);
+    expect(statusBadges().filter((t) => t === 'Nháp').length).toBeGreaterThan(0);
   });
 
   it('phieu XUAT: hien 4 nhan theo vong doi (Nhap / Da duyet / Hoan thanh / Da huy)', async () => {
@@ -65,10 +70,13 @@ describe('Cot "Trang thai" cua Nhat ky Nhap - Xuat dong bo voi phieu goc', () =>
     ]);
     renderJ();
     await waitFor(() => expect(screen.getByText('PXK-APPR')).toBeInTheDocument());
-    expect(screen.getByText('Đã duyệt')).toBeInTheDocument();
-    expect(screen.getByText('Hoàn thành')).toBeInTheDocument();
-    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
-    expect(screen.getAllByText('Nháp').length).toBeGreaterThan(0);
+    // Scope vào cột trạng thái (xem giải thích ở test trên).
+    const statusBadges = () =>
+      Array.from(document.querySelectorAll('td .badge')).map((b) => b.textContent ?? '');
+    expect(statusBadges()).toContain('Đã duyệt');
+    expect(statusBadges()).toContain('Hoàn thành');
+    expect(statusBadges()).toContain('Đã hủy');
+    expect(statusBadges().filter((t) => t === 'Nháp').length).toBeGreaterThan(0);
   });
 
   it('KHONG con hien nhan chung "Da ghi so" o cot trang thai khi co phieu goc', async () => {
@@ -102,5 +110,66 @@ describe('Cot "Trang thai" cua Nhat ky Nhap - Xuat dong bo voi phieu goc', () =>
       screen.getByRole('button', { name: /PNK-OPEN/ }).click();
     });
     await waitFor(() => expect(screen.getAllByText('Chờ kiểm nhận').length).toBeGreaterThan(0));
+  });
+
+  /**
+   * HỒI QUY BA 2026-11-29 (lần 2): PHIẾU THU HỒI trong Nhật Ký Nhập – Xuất.
+   *
+   * Trước đây `sourceStatus = 'PENDING_PROCESSING'` bị hiển thị thô (mã DB)
+   * -> kế toán không hiểu. Nay phải hiện "Thu hồi", đồng bộ với Bảng kê
+   * phiếu nhập kho + Nhật ký hoạt động.
+   */
+  it('phieu THU HOI: PENDING_PROCESSING -> "Thu hồi" (KHONG lo ma tho)', async () => {
+    G.__jFetch = ok([
+      mv({
+        id: 'r1', documentNumber: 'TH2026000001', direction: 'IN',
+        operationType: 'RETURN', sourceType: 'RETURN',
+        sourceStatus: 'PENDING_PROCESSING', warehouseCode: 'THUHOI',
+      }),
+      mv({
+        id: 'r2', documentNumber: 'TH2026000002', direction: 'IN',
+        operationType: 'RETURN', sourceType: 'RETURN',
+        sourceStatus: 'COMPLETED', warehouseCode: 'THUHOI',
+      }),
+    ]);
+    renderJ();
+    await waitFor(() => expect(screen.getByText('TH2026000001')).toBeInTheDocument());
+    const statusBadges = () =>
+      Array.from(document.querySelectorAll('td .badge')).map((b) => b.textContent ?? '');
+    expect(statusBadges()).toContain('Thu hồi');
+    expect(statusBadges()).toContain('Hoàn thành');
+    // KHÔNG lộ mã thô của DB cho kế toán.
+    expect(statusBadges().some((t) => t.includes('PENDING_PROCESSING'))).toBe(false);
+  });
+
+  /**
+   * HỒI QUY: bộ lọc "Trạng thái phiếu" chỉ hiện dòng thu hồi tương ứng.
+   * Lọc client-side trên `sourceStatus` (BE đã trả kèm) -> KHÔNG đụng API/BE.
+   */
+  it('bo loc "Trang thai phieu" -> chi hien dung nhom phieu thu hoi', async () => {
+    G.__jFetch = ok([
+      mv({ id: 'f1', documentNumber: 'PNK-1', sourceType: 'RECEIPT', sourceStatus: 'ORDERED' }),
+      mv({
+        id: 'f2', documentNumber: 'TH-1', direction: 'IN', operationType: 'RETURN',
+        sourceType: 'RETURN', sourceStatus: 'PENDING_PROCESSING',
+      }),
+    ]);
+    const { container } = renderJ();
+    await waitFor(() => expect(screen.getByText('TH-1')).toBeInTheDocument());
+
+    const select = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Trạng thái phiếu"]',
+    );
+    expect(select).toBeTruthy();
+    // Chọn "Thu hồi".
+    await act(async () => {
+      fireEvent.change(select!, { target: { value: 'return:PENDING_PROCESSING' } });
+    });
+
+    await waitFor(() => {
+      const visibleText = document.body.textContent ?? '';
+      expect(visibleText).toContain('TH-1');
+      expect(visibleText).not.toContain('PNK-1');
+    });
   });
 });

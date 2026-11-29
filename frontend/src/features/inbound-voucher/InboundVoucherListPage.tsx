@@ -1,4 +1,4 @@
-
+﻿
 import {
   useEffect,
   useMemo,
@@ -54,6 +54,13 @@ import {
   transitionInboundVoucher,
   type InboundVoucher,
 } from './inboundVoucherApi';
+import {
+  fetchRecoveryReturn,
+  fetchRecoveryReturns,
+  type RecoveryReturn,
+} from './recoveryReturnApi';
+import { normalizeRecoveryReturnStatus } from './recoveryReturnStatus';
+import { RECOVERY_STATUS_PREFIX } from './ReceiptFilters';
 
 import { mapSavedReceiptsToRows } from './receiptMapper';
 import { notifyInventoryChanged, subscribeInventoryChanged } from '../inventory/inventoryRealtime';
@@ -101,6 +108,84 @@ function sameVoucherList(a: InboundVoucher[], b: InboundVoucher[]): boolean {
   return true;
 }
 
+/**
+ * So 2 danh sách phiếu thu hồi (BA 2026-11-29 lần 3).
+ *
+ * Dùng để poll nền KHÔNG setState thừa (tránh giao diện rung/dựt) — cùng
+ * nguyên tắc với `sameReceiptRows`.
+ */
+function sameRecoveryReturns(
+  a: RecoveryReturn[],
+  b: RecoveryReturn[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === right) continue;
+    if (left.id !== right.id) return false;
+    if (left.status !== right.status) return false;
+    if (left.returnNumber !== right.returnNumber) return false;
+    if (left.returnDate !== right.returnDate) return false;
+    if (left.createdAt !== right.createdAt) return false;
+    if (left.lines.length !== right.lines.length) return false;
+    for (let j = 0; j < left.lines.length; j += 1) {
+      const l = left.lines[j];
+      const r = right.lines[j];
+      if (l.materialCode !== r.materialCode) return false;
+      if (Number(l.quantity) !== Number(r.quantity)) return false;
+      if ((l.lotCode ?? '') !== (r.lotCode ?? '')) return false;
+      if ((l.unit ?? '') !== (r.unit ?? '')) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * So sánh 2 số phiếu theo PHẦN SỐ (BA 2026-11-29 lần 3).
+ *
+ * Vì sao KHÔNG dùng `localeCompare(..., { numeric: true })`:
+ *   `Intl.Collator` với `numeric` chỉ coi là số khi toàn bộ chuỗi là chữ số.
+ *   Với số phiếu có tiền tố CHỮ ("TH6789", "PNK233542436234324") thì
+ *   collation so TỪNG KÝ TỰ -> "TH6789" < "TH12345" (vì '6' < '1') => phiếu
+ *   MỚI HƠN lại bị đẩy XUỐNG. Đã kiểm chứng trên trình duyệt:
+ *   `('TH6789').localeCompare('TH12345', 'vi', {numeric:true})` === -1.
+ *
+ * Cách đúng: tách tiền tố chữ + phần số, so số thật (Number) -> TH6789 >
+ * TH12345 -> phiếu tạo sau lên trên.
+ *
+ * @returns <0 nếu `a` nhỏ hơn `b`, >0 nếu `a` lớn hơn `b`, 0 nếu bằng.
+ */
+function compareDocumentNumbers(a: string, b: string): number {
+  const split = (value: string) => {
+    const match = /^(\D*)(\d*)(.*)$/.exec(value.trim());
+    if (!match) return { prefix: value, number: Number.NaN, suffix: '' };
+    return {
+      prefix: match[1] ?? '',
+      number: match[2] ? Number(match[2]) : Number.NaN,
+      suffix: match[3] ?? '',
+    };
+  };
+  const left = split(a);
+  const right = split(b);
+  // 1. Tiền tố chữ (MH / PNK / TH / PX...) — so thường.
+  const prefixCompare = left.prefix.localeCompare(right.prefix);
+  if (prefixCompare !== 0) return prefixCompare;
+  // 2. Phần số — so SỐ THẬT (6789 > 12345).
+  const leftHasNumber = Number.isFinite(left.number);
+  const rightHasNumber = Number.isFinite(right.number);
+  if (leftHasNumber && rightHasNumber && left.number !== right.number) {
+    return left.number - right.number;
+  }
+  if (leftHasNumber !== rightHasNumber) return leftHasNumber ? 1 : -1;
+  // 3. Hậu tố chữ.
+  const suffixCompare = left.suffix.localeCompare(right.suffix);
+  if (suffixCompare !== 0) return suffixCompare;
+  // 4. Chuỗi gốc -> ổn định tuyệt đối.
+  return a.localeCompare(b);
+}
+
 /** So sánh nội dung hai danh sách dòng bảng kê (dữ liệu hiển thị). */
 function sameReceiptRows(a: GoodsReceipt[], b: GoodsReceipt[]): boolean {
   if (a === b) return true;
@@ -112,11 +197,16 @@ function sameReceiptRows(a: GoodsReceipt[], b: GoodsReceipt[]): boolean {
     if (left.id !== right.id) return false;
     if (left.status !== right.status) return false;
     if (left.lifecycleStatus !== right.lifecycleStatus) return false;
+    // Trạng thái phiếu thu hồi -> badge TRẠNG THÁI đổi theo -> phải so sánh
+    // để poll nền không bỏ sót thay đổi trạng thái (chống dựt/dựt).
+    if (left.recoveryStatus !== right.recoveryStatus) return false;
     if (left.documentNumber !== right.documentNumber) return false;
     if (left.confirmedBy !== right.confirmedBy) return false;
     if (left.quantity !== right.quantity) return false;
     if (left.materialCode !== right.materialCode) return false;
     if (left.lotCode !== right.lotCode) return false;
+    // Mốc tạo phiếu -> quyết định thứ tự hiển thị -> poll phải nhận biết.
+    if (left.createdAt !== right.createdAt) return false;
   }
   return true;
 }
@@ -139,6 +229,14 @@ export default function InboundVoucherListPage() {
     GoodsReceipt[]
   >([]);
   const [apiVouchers, setApiVouchers] = useState<InboundVoucher[]>([]);
+  /**
+   * PHIẾU THU HỒI đã tải (BA 2026-11-29 lần 3).
+   *
+   * Giữ riêng để modal "Xem" nhận diện được phiếu thu hồi (id nằm ở bảng
+   * `material_returns`) và mở đúng nội dung thay vì gọi nhầm
+   * `GET /inbound-vouchers/:id` (luôn 404 với id này).
+   */
+  const [recoveryReturns, setRecoveryReturns] = useState<RecoveryReturn[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   // BUG-R17-01: chi 401/403/503/mat mang moi duoc roi ve du lieu mau/local,
@@ -261,6 +359,8 @@ export default function InboundVoucherListPage() {
         documentNumber: v.receiptNumber || v.id.slice(0, 8).toUpperCase(),
         documentDate: toDisplay(v.receivedDate),
         documentDateIso: v.receivedDate,
+        // Thời điểm TẠO phiếu nhập -> khóa ưu tiên khi sort "mới nhất lên đầu".
+        createdAt: v.createdAt,
         inboundParty: v.supplierName ? `${v.supplierCode ?? v.supplierId} · ${v.supplierName}` : (v.supplierCode ?? v.supplierId),
         materialCode: line.materialId,
         materialName: line.materialName || line.materialId,
@@ -282,6 +382,96 @@ export default function InboundVoucherListPage() {
       })),
     );
   };
+
+  /**
+   * Sắp xếp dòng bảng kê: MỚI NHẤT LÊN TRÊN (BA 2026-11-29 lần 3).
+   *
+   * Vì sao cần sort lại (sửa lỗi "phiếu thu hồi tạo mới bị đẩy xuống"):
+   *   Bảng kê gộp **2 nguồn API**: `GET /inbound-vouchers` (phiếu nhập) và
+   *   `GET /recovery/returns` (phiếu thu hồi). Trước đây code nối thẳng
+   *   `[...apiRows, ...recoveryRows]` -> mọi phiếu thu hồi **luôn nằm sau**
+   *   toàn bộ phiếu nhập, dù phiếu thu hồi vừa tạo (mới nhất) thì sai thứ tự.
+   *   Nay sort CHUNG theo ngày + thứ tự tạo -> phiếu mới nhất luôn lên đầu,
+   *   đồng bộ với Nhật Ký Nhập – Xuất (BE sort `documentDate` + `sequence`).
+   *
+   * Ổn định (không random): khi cùng ngày + cùng thứ tự -> so `documentNumber`
+   * rồi `id` để thứ tự KHÔNG nhảy giữa 2 lần render (tránh giao diện rung).
+   */
+  const sortRowsByNewest = (rows: GoodsReceipt[]): GoodsReceipt[] =>
+    [...rows].sort((a, b) => {
+      // 0. ƯU TIÊN CAO NHẤT: thời điểm TẠO phiếu (ISO-8601) -> phiếu tạo
+      //    SAU lên trên. Đây là mốc duy nhất phản ánh đúng "cái mới" vì
+      //    `documentDateIso` chỉ là ngày nghiệp vụ (nhiều phiếu cùng ngày)
+      //    và số phiếu KHÔNG theo thứ tự tạo (TH6789 tạo sau TH12345 nhưng
+      //    6789 < 12345). CHỈ so được khi CẢ HAI dòng đều có mốc tạo —
+      //    dòng thiếu mốc (dữ liệu cũ / phiếu nhập ngoài hệ thống) vẫn
+      //    phải hiển thị, không được đẩy xuống cuối bảng.
+      const aCreated = a.createdAt ?? '';
+      const bCreated = b.createdAt ?? '';
+      if (aCreated && bCreated && aCreated !== bCreated) {
+        return bCreated.localeCompare(aCreated);
+      }
+      // 1. Ngày chứng từ: mới hơn lên trước (ISO `YYYY-MM-DD` so sánh chuỗi).
+      const dateCompare = (b.documentDateIso ?? '').localeCompare(
+        a.documentDateIso ?? '',
+      );
+      if (dateCompare !== 0) return dateCompare;
+      // 2. Cùng ngày -> số phiếu tự tăng lớn hơn lên trước (TH9 > TH8).
+      //    `compareDocumentNumbers(a, b)` > 0 nghĩa là `a` LỚN hơn `b`; muốn
+      //    số lớn lên TRƯỚC (giảm dần) -> trả về dấu ÂM của phép so sánh.
+      const numberCompare = compareDocumentNumbers(
+        a.documentNumber ?? '',
+        b.documentNumber ?? '',
+      );
+      if (numberCompare !== 0) return -numberCompare;
+      // 3. Vẫn bằng -> so `id` để thứ tự ổn định.
+      return (a.id ?? '').localeCompare(b.id ?? '');
+    });
+
+  /**
+   * PHIẾU THU HỒI -> dòng bảng kê (BA 2026-11-29 lần 2).
+   *
+   * Vật tư thu hồi về kho THUHOI từ CÔNG TRÌNH không phải phiếu nhập kho
+   * (`material_returns`, khác `goods_receipt_notes`). Nhưng kế toán cần
+   * thấy chúng ở CÙNG bảng kê để đối chiếu tồn kho thu hồi.
+   *
+   * - Đối tượng nhập = MÃ SPCT (công trình) -> dùng cột "Mã KH / Đối tượng".
+   * - Trạng thái = `material_returns.status` -> cột TRẠNG THÁI hiển thị
+   *   "Thu hồi" / "Hoàn thành" / "Đã hủy" (nguồn sự thật chung).
+   * - `receiptType` = 'Thu hồi' -> phân biệt trong bộ lọc.
+   */
+  const mapRecoveryReturnsToRows = (items: RecoveryReturn[]): GoodsReceipt[] =>
+    items.flatMap((r) =>
+      r.lines.map((line, index) => ({
+        id: `${r.id}-${index}`,
+        receiptId: r.id,
+        documentNumber: r.returnNumber || r.id.slice(0, 8).toUpperCase(),
+        documentDate: r.returnDate,
+        documentDateIso: r.returnDate,
+        // Thời điểm TẠO phiếu (BA 2026-11-29 lần 3) -> khóa ưu tiên khi sort
+        // "mới nhất lên đầu". Không có thì sort rơi về ngày + số phiếu.
+        createdAt: r.createdAt,
+        // Phiếu thu hồi đến TỪ CÔNG TRÌNH -> đối tượng nhập là Mã SPCT.
+        inboundParty: r.projectCode
+          ? `${r.projectCode}${r.projectName ? ` · ${r.projectName}` : ''}`
+          : (r.warehouseName ?? 'Kho thu hồi'),
+        materialCode: line.materialCode,
+        materialName: line.materialName || line.materialCode,
+        lotCode: line.lotCode,
+        materialGroup: '',
+        quantity: Number(line.quantity ?? 0),
+        unit: line.unit ?? '',
+        warehouseCode: r.warehouseCode ?? 'THUHOI',
+        receiptType: 'Thu hồi',
+        confirmedBy: null,
+        // Phiếu thu hồi đã ghi tồn ngay khi tạo -> hiển thị "Hoàn thành"
+        // nếu BE báo COMPLETED, còn lại là trạng thái vòng đời của thu hồi.
+        status: 'recorded',
+        // Trạng thái thô của phiếu thu hồi -> ReceiptStatusTag hiển thị nhãn
+        // đúng ("Thu hồi" / "Hoàn thành" / "Đã hủy").
+        recoveryStatus: r.status,
+      })),
+    );
 
   const mapApiVoucherToSavedReceipt = (v: InboundVoucher): SavedReceipt => ({
     id: v.id,
@@ -312,6 +502,42 @@ export default function InboundVoucherListPage() {
     confirmedAt: v.confirmedAt,
   });
 
+  /**
+   * PHIẾU THU HỒI -> `SavedReceipt` để mở modal "Xem" (BA 2026-11-29 lần 3).
+   *
+   * Vì sao cần: bảng kê hiển thị CHUNG phiếu nhập kho + phiếu thu hồi. Bấm
+   * "Xem" một dòng phiếu thu hồi phải ra ĐÚNG nội dung phiếu thu hồi, cùng
+   * mẫu in 02-VT như phiếu nhập kho (đồng bộ trải nghiệm giữa các trang).
+   * Trước đây modal gọi `GET /inbound-vouchers/:id` với id của `material_returns`
+   * -> 404 -> "Không tìm thấy thông tin chi tiết phiếu nhập".
+   */
+  const mapRecoveryReturnToSavedReceipt = (r: RecoveryReturn): SavedReceipt => ({
+    id: r.id,
+    documentNumber: r.returnNumber || r.id.slice(0,  8).toUpperCase(),
+    documentDate: r.returnDate,
+    // Đối tượng nhập của phiếu thu hồi là CÔNG TRÌNH (Mã SPCT), không phải NCC.
+    inboundParty: r.projectCode
+      ? `${r.projectCode}${r.projectName ? ` · ${r.projectName}` : ''}`
+      : (r.warehouseName ?? 'Kho thu hồi'),
+    warehouseCode: r.warehouseCode ?? 'THUHOI',
+    receiptType: 'Thu hồi',
+    description: r.note ?? '',
+    materials: r.lines.map((line) => ({
+      materialCode: line.materialCode,
+      materialName: line.materialName || line.materialCode,
+      quantity: Number(line.quantity ?? 0),
+      lotCode: line.lotCode,
+      unit: line.unit ?? '',
+      projectCode: r.projectCode,
+    })),
+    // Phiếu thu hồi ghi tồn NGAY khi tạo -> không ở trạng thái nháp.
+    status: r.status === 'CANCELLED' ? 'cancelled' : 'recorded',
+    // Nhãn trạng thái thô -> modal hiện "Thu hồi" / "Hoàn thành" / "Đã hủy".
+    recoveryStatus: r.status,
+    lotCode: r.lines[0]?.lotCode ?? null,
+    createdAt: r.createdAt ?? `${r.returnDate}T00:00:00.000Z`,
+  });
+
   const isFallbackError = (err: unknown): boolean => {
     const status = (err as { response?: { status?: number } })?.response?.status;
     if (status === 401 || status === 403 || status === 503) return true;
@@ -333,17 +559,36 @@ export default function InboundVoucherListPage() {
     try {
       const res = await fetchInboundVouchers(1, 100);
       const apiRows = mapApiToRows(res.items);
-      // Bảng kê gộp 2 nguồn: API thật + phiếu local do người dùng tự lưu
-      // (offline/401/403/503). Phiếu local là nguồn chưa đồng bộ nên luôn
-      // hiển thị kèm, tránh tạo xong trắng danh sách. Dữ liệu mẫu mock chỉ
-      // dùng khi mất kết nối, không trộn vào khi API sống.
+      // PHIẾU THU HỒI (BA 2026-11-29 lần 2): gộp vào CÙNG bảng kê để kế toán
+      // đối chiếu tồn kho thu hồi. Lỗi riêng của API thu hồi KHÔNG được làm
+      // hỏng cả bảng kê phiếu nhập -> bọc try/catch, thiếu quyền thì bỏ trống.
+      let recoveryRows: GoodsReceipt[] = [];
+      let recoveryItems: RecoveryReturn[] = [];
+      try {
+        const recoveryPage = await fetchRecoveryReturns(1, 100);
+        recoveryItems = recoveryPage.items ?? [];
+        recoveryRows = mapRecoveryReturnsToRows(recoveryItems);
+      } catch {
+        // Không có quyền `recovery:manage` / mất mạng -> bỏ trống nhóm thu hồi.
+        recoveryRows = [];
+        recoveryItems = [];
+      }
+      // Bảng kê gộp 3 nguồn: API thật (phiếu nhập) + API thật (phiếu thu hồi) +
+      // phiếu local do người dùng tự lưu (offline/401/403/503). Phiếu local là
+      // nguồn chưa đồng bộ nên luôn hiển thị kèm, tránh tạo xong trắng danh
+      // sách. Dữ liệu mẫu mock chỉ dùng khi mất kết nối, không trộn vào khi
+      // API sống.
       let localRows: GoodsReceipt[] = [];
       try {
         localRows = mapSavedReceiptsToRows(getSavedReceipts());
       } catch {
         localRows = [];
       }
-      const nextRows = [...apiRows, ...localRows];
+      const nextRows = sortRowsByNewest([
+        ...apiRows,
+        ...recoveryRows,
+        ...localRows,
+      ]);
       // Chỉ setState khi nội dung THỰC SỰ khác — poll nền 5s không được làm
       // giao diện rung/dựt (xem `polling.ts`).
       if (!sameVoucherList(apiVouchersRef.current, res.items)) {
@@ -354,6 +599,12 @@ export default function InboundVoucherListPage() {
         savedRowsRef.current = nextRows;
         setSavedRows(nextRows);
       }
+      // Danh sách phiếu thu hồi -> modal "Xem" nhận diện & mở đúng phiếu.
+      setRecoveryReturns((prev) =>
+        sameRecoveryReturns(prev, recoveryItems)
+          ? prev
+          : recoveryItems,
+      );
       setFallbackReason(null);
       setLoadError(false);
       return;
@@ -436,6 +687,15 @@ export default function InboundVoucherListPage() {
       setSelectedApiReceipt(null);
       return;
     }
+    // PHIẾU THU HỒI (BA 2026-11-29 lần 3): id của phiếu thu hồi nằm ở
+    // bảng `material_returns`, KHÔNG phải `goods_receipt_notes` -> gọi
+    // `GET /inbound-vouchers/:id` sẽ luôn 404. Phải nhận diện qua danh sách
+    // phiếu thu hồi đã tải và gọi đúng endpoint `GET /recovery/returns/:id`.
+    const recovery = recoveryReturns.find((r) => r.id === selectedReceiptId);
+    if (recovery) {
+      setSelectedApiReceipt(mapRecoveryReturnToSavedReceipt(recovery));
+      return;
+    }
     const cached = apiVouchers.find((v) => v.id === selectedReceiptId);
     if (cached) {
       setSelectedApiReceipt(mapApiVoucherToSavedReceipt(cached));
@@ -443,12 +703,20 @@ export default function InboundVoucherListPage() {
     }
     let cancelled = false;
     setSelectedLoading(true);
+    // Chưa biết loại phiếu -> thử phiếu nhập kho trước, nếu 404 thì thử
+    // phiếu thu hồi (id có thể tới từ bộ lọc/điều hướng ngoài bảng).
     void fetchInboundVoucher(selectedReceiptId)
       .then((v) => {
         if (!cancelled) setSelectedApiReceipt(mapApiVoucherToSavedReceipt(v));
       })
-      .catch(() => {
-        if (!cancelled) setSelectedApiReceipt(null);
+      .catch(async () => {
+        if (cancelled) return;
+        try {
+          const r = await fetchRecoveryReturn(selectedReceiptId);
+          if (!cancelled) setSelectedApiReceipt(mapRecoveryReturnToSavedReceipt(r));
+        } catch {
+          if (!cancelled) setSelectedApiReceipt(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setSelectedLoading(false);
@@ -456,10 +724,22 @@ export default function InboundVoucherListPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedReceiptId, apiVouchers]);
+  }, [selectedReceiptId, apiVouchers, recoveryReturns]);
 
   const selectedReceipt = useMemo(() => {
     if (!selectedReceiptId) return null;
+
+    // Phiếu thu hồi: dòng trong bảng kê đã có đủ thông tin (lines, đối
+    // tượng, kho) -> dùng luôn để modal mở ngay, không phụ thuộc network.
+    const recoveryRow = savedRows.find(
+      (row) => row.receiptId === selectedReceiptId && row.recoveryStatus,
+    );
+    if (recoveryRow) {
+      const recovery = recoveryReturns.find((r) => r.id === selectedReceiptId);
+      return recovery
+        ? mapRecoveryReturnToSavedReceipt(recovery)
+        : selectedApiReceipt;
+    }
 
     return (
       getReceiptById(selectedReceiptId) ?? selectedApiReceipt ?? null
@@ -517,10 +797,20 @@ export default function InboundVoucherListPage() {
             .includes(keyword),
         );
 
-      const matchesStatus =
-        !filters.status ||
-        receipt.status === filters.status ||
-        receipt.lifecycleStatus === filters.status;
+      // Trạng thái phiếu thu hồi dùng MÃ RIÊNG (`recovery:<STATUS>`) để không
+      // lẫn với trạng thái phiếu nhập kho (BA 2026-11-29 lần 2).
+      const isRecoveryFilter = Boolean(
+        filters.status?.startsWith(RECOVERY_STATUS_PREFIX),
+      );
+      const recoveryWanted = isRecoveryFilter
+        ? filters.status!.slice(RECOVERY_STATUS_PREFIX.length)
+        : null;
+
+      const matchesStatus = recoveryWanted
+        ? normalizeRecoveryReturnStatus(receipt.recoveryStatus) === recoveryWanted
+        : !filters.status ||
+          receipt.status === filters.status ||
+          receipt.lifecycleStatus === filters.status;
 
       const matchesMaterialGroup =
         !filters.materialGroup ||
@@ -927,6 +1217,56 @@ export default function InboundVoucherListPage() {
                 messageApi.warning(
                   'Bạn không có quyền lập phiếu điều chỉnh',
                 );
+                return;
+              }
+              // PHIẾU THU HỒI (BA 2026-11-29 lần 6): ĐIỀU CHỈNH = SỬA TẠI CHỖ
+              // phiếu gốc, GIỮ NGUYÊN số chứng từ (TH12345), KHÔNG lập phiếu
+              // mới (TH12347).
+              //
+              // Vì sao: id nằm ở bảng `material_returns`, KHÔNG có trong
+              // `apiVouchers` (phiếu nhập kho) cũng không có trong localStorage
+              // -> trước đây rơi xuống nhánh cuối và báo "Không tìm thấy phiếu
+              // gốc để điều chỉnh" (dead-end).
+              //
+              // Lần 5 đã sửa dead-end bằng cách LẬP PHIẾU MỚI (bút toán đỏ) —
+              // nhưng BA phản ánh đúng là sai nghiệp vụ: bảng kê lệch với sổ
+              // cái, và kế toán không biết phiếu nào còn hiệu lực. Nay mở
+              // thẳng form SỬA (route `/:id/edit`) với `recoveryId` để submit
+              // gọi `PATCH /recovery/returns/:id` — giữ nguyên số chứng từ.
+              const recovery = recoveryReturns.find((r) => r.id === receiptId);
+              if (recovery) {
+                if (recovery.status === 'CANCELLED') {
+                  messageApi.warning('Phiếu thu hồi đã hủy không cần điều chỉnh');
+                  return;
+                }
+                const recoveryNumber =
+                  recovery.returnNumber || recovery.id.slice(0, 8).toUpperCase();
+                navigate(`${INBOUND_PATH}/${receiptId}/edit`, {
+                  state: {
+                    // BẢO TOÀN danh tính phiếu thu hồi để form biết:
+                    //  - đây là PHIẾU THU HỒI (kho THUHOI) -> bắt buộc Mã SPCT
+                    //    + nút "Thu hồi SP công trình", KHÔNG mở luồng mua hàng.
+                    //  - đây là CHỈNH SỬA (không phải tạo mới) -> số chứng từ
+                    //    giữ nguyên, submit gọi PATCH thay vì POST.
+                    recoveryAdjustment: {
+                      recoveryId: recovery.id,
+                      sourceDocumentNumber: recoveryNumber,
+                      returnDate: recovery.returnDate,
+                      projectCode: recovery.projectCode,
+                      warehouseCode: recovery.warehouseCode ?? 'THUHOI',
+                      note: recovery.note,
+                      materials: recovery.lines.map((line) => ({
+                        materialCode: line.materialCode ?? '',
+                        materialName: line.materialName || line.materialCode || '',
+                        unit: line.unit ?? '',
+                        quantity: Number(line.quantity) || 1,
+                        lotCode: line.lotCode,
+                        projectCode: recovery.projectCode,
+                        condition: line.materialCondition,
+                      })),
+                    },
+                  },
+                });
                 return;
               }
               const api = apiVouchers.find((v) => v.id === receiptId);

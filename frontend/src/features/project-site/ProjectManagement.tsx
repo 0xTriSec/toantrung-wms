@@ -4,28 +4,36 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Empty,
   Form,
   Input,
+  Modal,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
+  Typography,
   message,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, PrinterOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { usePermission } from '../auth/AuthContext';
 import {
   createProjectSite,
   describeCatalogError,
+  fetchProjectMaterials,
   fetchProjectSites,
   updateProjectSite,
+  type ProjectMaterialApi,
   type ProjectSiteApi,
 } from '../material-catalog/catalogApi';
 import {
   fetchOutboundVouchers,
   type OutboundVoucherApi,
 } from '../outbound-voucher/outboundVoucherApi';
+import VoucherPrint02VT from '../../components/VoucherPrint02VT';
+import './project-site.css';
 
 /**
  * Danh mục công trình đọc/ghi qua API BE (Giai đoạn 2, P0.2).
@@ -96,6 +104,11 @@ export default function ProjectManagement() {
   const [saving, setSaving] = useState(false);
 
   const [vouchers, setVouchers] = useState<OutboundVoucherApi[]>([]);
+  // BA 2026-11-29: vật tư đã nhập/xuất của công trình (đọc-only).
+  const [projectMaterials, setProjectMaterials] = useState<ProjectMaterialApi[]>([]);
+  const [materialsLoading, setMaterialsLoading] = useState(false);
+  // BA 2026-11-29: phiếu xuất đang xem trong modal 02-VT (đồng bộ trang Xuất).
+  const [voucherPreview, setVoucherPreview] = useState<OutboundVoucherApi | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -138,6 +151,30 @@ export default function ProjectManagement() {
         : [],
     [vouchers, detail],
   );
+
+  // BA 2026-11-29: nạp vật tư của công trình khi mở drawer chi tiết.
+  // Lỗi KHÔNG chặn xem phiếu xuất — chỉ hiện bảng rỗng.
+  useEffect(() => {
+    if (!detail) {
+      setProjectMaterials([]);
+      return;
+    }
+    let cancelled = false;
+    setMaterialsLoading(true);
+    void fetchProjectMaterials(detail.id)
+      .then((rows) => {
+        if (!cancelled) setProjectMaterials(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectMaterials([]);
+      })
+      .finally(() => {
+        if (!cancelled) setMaterialsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail]);
 
   function edit(item: ProjectSiteApi | null) {
     form.resetFields();
@@ -352,21 +389,42 @@ export default function ProjectManagement() {
         </Form>
       </Drawer>
 
+      {/*
+        BA 2026-11-29 — Drawer chi tiết công trình được LÀM LỚI + dễ đọc:
+        - rộng 1080px, chữ/ô lớn hơn (kế toán cần đọc nhanh).
+        - Thêm bảng "Vật tư đã nhập / xuất" (trả lời câu hỏi "công trình này
+          họ nhập gì?"), kèm số lượng còn thu hồi được.
+        - Số phiếu xuất bấm được → mở phiếu 02-VT đồng bộ trang Xuất/Journal.
+      */}
       <Drawer
-        title="Thông tin công trình"
+        title={
+          <div className="pm-detail-head">
+            <div>
+              <div className="pm-detail-code">{detail?.code ?? ''}</div>
+              <div className="pm-detail-name">{detail?.name ?? ''}</div>
+            </div>
+            {detail && (
+              <Tag bordered={false} color={STATUS_COLOR[detail.status ?? '']}>
+                {STATUS_LABEL[detail.status ?? ''] ?? detail.status ?? '—'}
+              </Tag>
+            )}
+          </div>
+        }
         open={Boolean(detail)}
         onClose={() => setDetail(undefined)}
-        width="min(720px, 100vw)"
+        width="min(1080px, 100vw)"
+        styles={{ body: { padding: 20 } }}
       >
         {detail && (
-          <>
+          <div className="pm-detail">
             <Descriptions
-              column={1}
+              column={{ xs: 1, sm: 2, lg: 3 }}
               bordered
-              size="small"
+              size="middle"
+              className="pm-detail-descriptions"
               items={[
-                { key: 'code', label: 'Mã', children: detail.code },
-                { key: 'name', label: 'Tên', children: detail.name },
+                { key: 'code', label: 'Mã công trình', children: detail.code },
+                { key: 'name', label: 'Tên công trình', children: detail.name },
                 {
                   key: 'contractNumber',
                   label: 'Số hợp đồng',
@@ -382,40 +440,285 @@ export default function ProjectManagement() {
               ]}
             />
 
-            <h3 style={{ marginTop: 24 }}>Phiếu xuất của công trình ({projectVouchers.length})</h3>
-            <Table
-              rowKey="id"
-              size="small"
-              dataSource={projectVouchers}
-              pagination={{ pageSize: 5, showSizeChanger: false }}
-              locale={{ emptyText: 'Công trình chưa có phiếu xuất' }}
-              columns={[
-                { title: 'SỐ PHIẾU', dataIndex: 'issueNumber', render: (value: string | null) => value || '—' },
-                {
-                  title: 'NGÀY',
-                  dataIndex: 'issueDate',
-                  render: (value: string | null) => (value ? value.slice(0, 10) : '—'),
-                },
-                {
-                  title: 'TRẠNG THÁI',
-                  dataIndex: 'status',
-                  render: (value: string) => {
-                    const meta = VOUCHER_STATUS_LABEL[value] ?? { text: value, color: 'default' };
-                    return <Tag bordered={false} color={meta.color}>{meta.text}</Tag>;
+            <section className="pm-detail-section">
+              <h3 className="pm-detail-title">
+                Vật tư đã nhập / xuất
+                <span className="pm-detail-count">
+                  {projectMaterials.length} vật tư
+                </span>
+              </h3>
+              <Table<ProjectMaterialApi>
+                rowKey="materialCode"
+                size="middle"
+                loading={materialsLoading}
+                dataSource={projectMaterials}
+                pagination={{ pageSize: 8, showSizeChanger: false }}
+                locale={{
+                  emptyText: 'Công trình chưa có vật tư nào được nhập hoặc xuất.',
+                }}
+                scroll={{ x: 860 }}
+                columns={[
+                  {
+                    title: 'MÃ VẬT TƯ',
+                    dataIndex: 'materialCode',
+                    width: 160,
+                    render: (value: string, row) => (
+                      <div>
+                        <div className="pm-material-code">{value}</div>
+                        {row.materialName && (
+                          <div className="pm-material-name">{row.materialName}</div>
+                        )}
+                      </div>
+                    ),
                   },
-                },
-                {
-                  title: 'SỐ DÒNG',
-                  dataIndex: 'lines',
-                  render: (lines: { id: string }[]) => lines?.length ?? 0,
-                },
-              ]}
-            />
-          </>
+                  {
+                    title: 'ĐVT',
+                    dataIndex: 'unit',
+                    width: 80,
+                    render: (value?: string) => value || '—',
+                  },
+                  {
+                    title: 'ĐÃ XUẤT',
+                    dataIndex: 'issuedQuantity',
+                    width: 120,
+                    align: 'right',
+                    render: (value: string) => (
+                      <b className="pm-qty-out">{Number(value).toLocaleString('vi-VN')}</b>
+                    ),
+                  },
+                  {
+                    title: 'ĐÃ NHẬP',
+                    dataIndex: 'receivedQuantity',
+                    width: 120,
+                    align: 'right',
+                    render: (value: string) => (
+                      <b className="pm-qty-in">{Number(value).toLocaleString('vi-VN')}</b>
+                    ),
+                  },
+                  {
+                    title: 'ĐÃ THU HỒI',
+                    dataIndex: 'returnedQuantity',
+                    width: 130,
+                    align: 'right',
+                    render: (value: string) => (
+                      <span className="pm-qty-returned">
+                        {Number(value).toLocaleString('vi-VN')}
+                      </span>
+                    ),
+                  },
+                  {
+                    title: 'CÒN THU HỒI ĐƯỢC',
+                    dataIndex: 'recoverableQuantity',
+                    width: 170,
+                    align: 'right',
+                    render: (value: string) => {
+                      const remaining = Number(value);
+                      return remaining > 0 ? (
+                        <Tag bordered={false} color="processing">
+                          {remaining.toLocaleString('vi-VN')}
+                        </Tag>
+                      ) : (
+                        <span className="pm-qty-none">—</span>
+                      );
+                    },
+                  },
+                  {
+                    title: 'SỐ PHIẾU',
+                    key: 'docs',
+                    width: 120,
+                    render: (_, row) => (
+                      <span className="pm-doc-count">
+                        {row.issueCount ?? 0} xuất · {row.receiptCount ?? 0} nhập
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </section>
+
+            <section className="pm-detail-section">
+              <h3 className="pm-detail-title">
+                Phiếu xuất của công trình
+                <span className="pm-detail-count">{projectVouchers.length} phiếu</span>
+              </h3>
+              <Table
+                rowKey="id"
+                size="middle"
+                dataSource={projectVouchers}
+                pagination={{ pageSize: 8, showSizeChanger: false }}
+                locale={{ emptyText: 'Công trình chưa có phiếu xuất' }}
+                scroll={{ x: 620 }}
+                columns={[
+                  {
+                    title: 'SỐ PHIẾU',
+                    dataIndex: 'issueNumber',
+                    width: 170,
+                    render: (value: string | null, row) => (
+                      <Button
+                        type="link"
+                        style={{ padding: 0, fontWeight: 700 }}
+                        onClick={() => setVoucherPreview(row)}
+                      >
+                        {value || row.id.slice(0, 8).toUpperCase()}
+                      </Button>
+                    ),
+                  },
+                  {
+                    title: 'NGÀY',
+                    dataIndex: 'issueDate',
+                    width: 130,
+                    render: (value: string | null) =>
+                      value ? toDisplayDate(value.slice(0, 10)) : '—',
+                  },
+                  {
+                    title: 'TRẠNG THÁI',
+                    dataIndex: 'status',
+                    width: 140,
+                    render: (value: string) => {
+                      const meta = VOUCHER_STATUS_LABEL[value] ?? { text: value, color: 'default' };
+                      return (
+                        <Tag bordered={false} color={meta.color}>
+                          {meta.text}
+                        </Tag>
+                      );
+                    },
+                  },
+                  {
+                    title: 'KHO',
+                    dataIndex: 'warehouseCode',
+                    width: 150,
+                    render: (value: string | null | undefined, row) =>
+                      value || row.warehouseName || '—',
+                  },
+                  {
+                    title: 'SỐ DÒNG',
+                    dataIndex: 'lines',
+                    width: 100,
+                    align: 'right',
+                    render: (lines: { id: string }[]) => lines?.length ?? 0,
+                  },
+                ]}
+              />
+            </section>
+          </div>
         )}
       </Drawer>
+
+      {/*
+        Modal xem phiếu xuất 02-VT — dùng CHUNG khung với trang Xuất kho và
+        Nhật Ký (components/VoucherPrint02VT) để kế toán dễ đối chiếu.
+      */}
+      <Modal
+        title={
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ lineHeight: 1.3 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0e3a62' }}>
+                Phiếu xuất kho {voucherPreview?.issueNumber ? `· ${voucherPreview.issueNumber}` : ''}
+              </div>
+              <div style={{ fontSize: 12.5, fontWeight: 500, color: '#6b879e', marginTop: 2 }}>
+                Mẫu in 02-VT — chi tiết phiếu xuất của công trình
+              </div>
+            </div>
+            <Space className="voucher-no-print">
+              {voucherPreview && (
+                <span
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 999,
+                    background: (VOUCHER_STATUS_LABEL[voucherPreview.status] ?? { color: '#64748b' }).color === 'success'
+                      ? '#e7f6ee'
+                      : '#eef1f4',
+                    color: (VOUCHER_STATUS_LABEL[voucherPreview.status] ?? { color: '#64748b' }).color,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {(VOUCHER_STATUS_LABEL[voucherPreview.status] ?? { text: voucherPreview.status }).text}
+                </span>
+              )}
+              <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
+                In phiếu
+              </Button>
+            </Space>
+          </div>
+        }
+        open={Boolean(voucherPreview)}
+        onCancel={() => setVoucherPreview(null)}
+        footer={null}
+        width={1180}
+        centered
+        styles={{
+          body: {
+            maxHeight: '78vh',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: 16,
+            background: '#eef3f8',
+          },
+        }}
+      >
+        <style>{`
+          @media print {
+            body * { visibility: hidden; }
+            .voucher-02vt, .voucher-02vt * { visibility: visible; }
+            .voucher-02vt { position: absolute; left: 0; top: 0; width: 100%; padding: 24px; }
+            .voucher-no-print { display: none !important; }
+          }
+        `}</style>
+        {voucherPreview ? (
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 24,
+              padding: 24,
+              boxShadow: '0 1px 6px rgb(15 60 107 / 8%)',
+              overflowX: 'auto',
+            }}
+          >
+            <VoucherPrint02VT
+              kind="outbound"
+              documentNumber={voucherPreview.issueNumber ?? undefined}
+              documentDate={voucherPreview.issueDate ?? undefined}
+              createdAt={voucherPreview.createdAt}
+              partyName={
+                voucherPreview.recipientName ??
+                voucherPreview.projectName ??
+                voucherPreview.projectCode ??
+                undefined
+              }
+              warehouse={voucherPreview.warehouseCode ?? undefined}
+              reason={
+                voucherPreview.projectCode
+                  ? `Xuất cho công trình ${voucherPreview.projectCode}${
+                      voucherPreview.projectName ? ` — ${voucherPreview.projectName}` : ''
+                    }`
+                  : undefined
+              }
+              location={voucherPreview.projectCode ?? undefined}
+              creatorName={voucherPreview.createdByName ?? '—'}
+              lines={voucherPreview.lines.map((line) => ({
+                materialName: line.materialName ?? undefined,
+                materialCode: line.materialCode,
+                unit: line.materialUnit ?? undefined,
+                quantityOrdered: Number(line.quantity),
+                quantityActual: Number(line.quantity),
+              }))}
+            />
+          </div>
+        ) : (
+          <Empty description="Chọn một phiếu xuất để xem chi tiết" />
+        )}
+      </Modal>
     </section>
   );
+}
+
+/** Định dạng ngày ISO sang DD/MM/YYYY (đồng bộ các màn khác). */
+function toDisplayDate(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  if (!year || !month || !day) return iso;
+  return `${day}/${month}/${year}`;
 }
 
 function isFormValidationError(value: unknown): boolean {

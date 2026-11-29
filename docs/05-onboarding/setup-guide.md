@@ -16,6 +16,13 @@ Ngày: 2026-11-07 (đã merge `origin/develop` PR #38 `ceaf548` vào `feature/au
   FRONTEND_URL=http://localhost:5173,http://localhost:5174
   ```
   Sửa xong phải `docker compose up -d backend` để backend nạp lại env.
+- **Chỉ chạy được một đường tại một thời điểm** (2026-11-28): container `backend`
+  chiếm `0.0.0.0:3000`, container `frontend` chiếm `0.0.0.0:5173`. Muốn chạy
+  dev từ source thì phải `docker compose stop backend frontend` trước, nếu không
+  Nest báo `EADDRINUSE :::3000`. Xem mục 4.
+- **DB dev chuẩn là `toantrung_wms_qa_test`**, không phải `toantrung_wms`
+  (chỉ có danh mục, 0 phiếu) và không phải `toantrung_wms_e2e_test`
+  (có `opening_stock` gây 503 Nhật ký). Xem mục 4.1.
 
 ## 2. Đường chạy Docker (khuyến nghị để kiểm chứng)
 
@@ -69,22 +76,17 @@ Nếu seed báo `Authentication failed`, ưu tiên đặt `$env:DATABASE_URL` nh
 
 ## 4. Đường chạy dev (không Docker)
 
-```powershell
-# Terminal 1: DB (vẫn cần Docker cho Postgres)
-docker compose up -d db
-
-# Terminal 2: backend
-cd backend
-npx prisma generate
-npx prisma migrate dev
-npm run prisma:seed
-npm run start:dev   # http://localhost:3000/api/v1
-
-# Terminal 3: frontend
-cd frontend
-npm install
-npm run dev         # http://localhost:5173 (nếu 5173 bị container frontend chiếm, Vite tự nhảy sang http://localhost:5174 — xem mục 1, phải thêm origin vào FRONTEND_URL rồi restart backend)
-```
+> **Lưu ý quan trọng (2026-11-28):** chỉ chạy được **một** đường tại một thời điểm.
+> Container `backend` chiếm `0.0.0.0:3000` và container `frontend` chiếm
+> `0.0.0.0:5173`. Nếu container đang `Up`, `npm run start:dev` / `npm run dev`
+> sẽ báo `EADDRINUSE` hoặc Vite nhảy sang cổng khác. Muốn chạy dev từ source
+> thì **phải dừng container trước**:
+>
+> ```powershell
+> docker compose stop backend frontend   # giữ nguyên db
+> ```
+>
+> Ngược lại, muốn dùng bản build trong container thì dừng tiến trình dev local.
 
 ### 4.1 Chọn DB dev đúng (bẻ cái bẫy hay gặp nhất)
 
@@ -117,6 +119,89 @@ người dùng tưởng hệ thống mất dữ liệu.
 ```env
 DATABASE_URL=postgresql://user:<mat-khau-that>@localhost:5432/toantrung_wms_qa_test
 ```
+
+### 4.2 `backend/.env` phải có đủ biến sau
+
+`ConfigModule.forRoot` đọc `.env` trong **cwd** (tức `backend/`), nên
+`backend/.env` **đè** các biến lấy từ `.env` ở thư mục gốc. Nếu thiếu
+`INVENTORY_QUERY_POLICY`, API Nhật ký trả 503 `INVENTORY_SOURCE_UNAVAILABLE`.
+Tối thiểu cần: `DATABASE_URL`, `FRONTEND_URL`, `JWT_SECRET`, `JWT_ISSUER`,
+`JWT_AUDIENCE`, `ACCESS_TOKEN_TTL_SECONDS`, `SESSION_TTL_HOURS`,
+`PASSWORD_MIN_LENGTH`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES`,
+`LOGIN_USER_WINDOW_MINUTES`, `FORGOT_PASSWORD_MAX_PER_HOUR`,
+`STEP_UP_MAX_ATTEMPTS`, `COOKIE_SECURE`, `TRUST_PROXY_HOPS`, `NODE_ENV`,
+`INVENTORY_QUERY_POLICY`.
+
+### 4.3 Lệnh chạy
+
+```powershell
+# Terminal 1: DB (vẫn cần Docker cho Postgres)
+docker compose up -d db
+
+# Terminal 2: backend
+cd backend
+npx prisma generate
+npx prisma migrate deploy        # áp các migration còn thiếu cho DB dev
+npm run start:dev               # http://localhost:3000/api/v1
+
+# Terminal 3: frontend
+cd frontend
+npm install
+npm run dev                     # http://localhost:5173
+```
+
+### 4.4 Lỗi `Cannot find module 'backend/dist/main'`
+
+`nest start --watch` chạy với `deleteOutDir: true` (mặc định của Nest) nên
+**xoá `dist`** rồi `tsc` incremental cho rằng không cần emit lại → `dist/main`
+biến mất. Đã sửa bằng cách đặt `deleteOutDir: false` trong `backend/nest-cli.json`.
+
+Nếu vẫn lỗi (do `*.tsbuildinfo` cũ lọt vào build context), dọn rồi build lại:
+
+```powershell
+cd backend
+Remove-Item tsconfig.build.tsbuildinfo, tsconfig.tsbuildinfo, tsconfig.typecheck.tsbuildinfo -Force
+Remove-Item dist -Recurse -Force
+npx nest build
+npm run start:dev
+```
+
+### 4.5 Quyền của Giám đốc trong DB dev
+
+`prisma seed` **reset toàn bộ ma trận quyền** (xoá rồi tạo lại
+`role_permissions`), nên chạy seed trên DB dev là an toàn. Nếu không chạy
+được seed (ví dụ `ts-node` ESM lỗi trên VPS), dùng SQL idempotent:
+
+```sql
+INSERT INTO "permissions" ("id","code","resource","action","description") VALUES
+  ('perm_outbound_reject','outbound:reject','outbound','reject','Tu choi phieu xuat kem ly do (Giam doc)'),
+  ('perm_outbound_confirm','outbound:confirm','outbound','confirm','Xac nhan xuat kho theo phieu da duyet (KTT, KHO, Giam doc)')
+ON CONFLICT ("code") DO NOTHING;
+
+INSERT INTO "role_permissions" ("roleId","permissionId")
+SELECT r."id", p."id" FROM "roles" r CROSS JOIN "permissions" p
+WHERE r."code"='DIRECTOR' AND p."code" IN ('outbound:reject','outbound:confirm')
+  AND NOT EXISTS (SELECT 1 FROM "role_permissions" rp
+                  WHERE rp."roleId"=r."id" AND rp."permissionId"=p."id");
+```
+
+Sau khi cấp quyền, tài khoản dev phải **đăng nhập lại** để token mới chứa
+đủ quyền (token cũ vẫn mang permission cũ).
+
+### 4.6 Đặt lại mật khẩu tài khoản dev
+
+`prisma seed` tạo lại tài khoản dev với mật khẩu mặc định (xem
+`backend/prisma/seed.ts` — **không ghi mật khẩu trong tài liệu**). Nếu đã
+đổi mật khẩu trong lúc thử và cần đưa về mặc định, chạy lại seed:
+
+```powershell
+cd backend
+npm run prisma:seed
+```
+
+Seed **idempotent** theo mã, nên chạy lại không tạo trùng danh mục và không
+xoá dữ liệu nghiệp vụ đã có. Token đang hiệu lực phải **đăng nhập lại** để
+nhận quyền mới.
 
 ### 4.7 Dọn dữ liệu test ảo trong DB (sự cố 2026-11-29)
 
@@ -208,4 +293,10 @@ GEMINI_MODEL=gemini-3.6-flash
 | `MustChangePassword` gọi nghiệp vụ 403 | Đúng guard: tài khoản seed mới phải đổi mật khẩu trước | Gọi `POST /api/v1/auth/change-password` rồi đăng nhập lại |
 | Đăng nhập thành công nhưng F5 văng về `/login`, Console báo `POST /api/v1/auth/refresh 403` | Chạy web dev ở `http://localhost:5174` (do container `frontend` chiếm 5173) nhưng `FRONTEND_URL` chỉ có `http://localhost:5173` nên `assertCsrfOrigin` chặn; cookie `ttwms_refresh` (Path `/api/v1/auth`) không được chấp nhận | Thêm `,http://localhost:5174` vào `FRONTEND_URL` trong `.env` rồi `docker compose up -d backend`; đăng nhập lại 1 lần để set lại cookie, kiểm tra DevTools > Application > Cookies có `ttwms_refresh`, F5 thấy `refresh` trả 200 |
 | `npm run test:e2e -- auth.e2e-spec` FAIL 11/11 `Authentication failed against database server at localhost` | Chạy e2e từ thư mục `backend` nên Nest đọc `backend/.env` cũ (`DATABASE_URL=...:password@...`) thay vì `.env` gốc | Chạy với env đè đúng mật khẩu: `$env:DATABASE_URL='postgresql://user:<mat-khau-that>@localhost:5432/toantrung_wms'` rồi `npm run test:e2e -- auth.e2e-spec` (đã kiểm 2026-11-07: 11/11 PASS) |
-| API Nhật ký trả **503 `INVENTORY_OPENING_UNDATED`** | DB có `inventories.opening_stock <> 0` — tức có tồn đầu chưa chuyển thành bút toán có ngày. Adapter cố ý **không** bịa ngày cho số dư khởi tạo | Kiểm tra `SELECT count(*) FROM inventories WHERE COALESCE(opening_stock,0) <> 0;`. Nếu > 0 → xem mục **4.7** (dọn dữ liệu test ảo). Hoặc dùng DB sạch (`toantrung_wms_qa_test`) — mục 4.1 |
+| `EADDRINUSE :::3000` khi `npm run start:dev` | Container `backend` vẫn đang `Up` và đã chiếm `0.0.0.0:3000` | `docker compose stop backend frontend` rồi chạy lại dev local (xem mục 4) |
+| `Cannot find module 'backend/dist/main'` khi `npm run start:dev` | `deleteOutDir: true` của Nest xoá `dist`, còn `tsc` incremental không emit lại | Đã sửa: `deleteOutDir: false` trong `backend/nest-cli.json`; nếu còn lỗi thì xoá `*.tsbuildinfo` + `dist` rồi `npx nest build` (xem mục 4.4) |
+| `/outbound`, `/inventory`, `/inventory/journal` hiện **0 dòng** | `DATABASE_URL` trỏ vào `toantrung_wms` — DB này chỉ có danh mục, không có phiếu | Trỏ `backend/.env` sang `toantrung_wms_qa_test` (xem mục 4.1) |
+| API Nhật ký trả **503 `INVENTORY_OPENING_UNDATED`** | DB có `inventories.opening_stock <> 0` — tức có tồn đầu chưa chuyển thành bút toán có ngày. Adapter cố ý **không** bịa ngày cho số dư khỏi tạo | Kiểm tra `SELECT count(*) FROM inventories WHERE COALESCE(opening_stock,0) <> 0;`. Nếu > 0 → xem mục **4.7** (dọn dữ liệu test ảo). Hoặc dùng DB sạch (`toantrung_wms_qa_test`) — mục 4.1 |
+| API Nhật ký trả **503 `INVENTORY_SOURCE_UNAVAILABLE`** | Thiếu biến `INVENTORY_QUERY_POLICY` trong `backend/.env` | Copy biến này từ `.env` gốc sang `backend/.env` (xem mục 4.2) rồi restart backend |
+| Đăng nhập được nhưng Giám đốc **không thấy** nút Duyệt/Từ chối/Xác nhận | DB dev thiếu quyền `outbound:reject` / `outbound:confirm` cho role `DIRECTOR` (đặc biệt sau khi `prisma seed` bị bỏ qua) | Chạy SQL idempotent ở mục 4.5, rồi **đăng nhập lại** để token mới có quyền |
+| `401 INVALID_CREDENTIALS` với tài khoản dev đúng mật khẩu | Mật khẩu đã bị đổi trong lúc thử, hoặc `must_change_password=true` | Reset bằng script ở mục 4.6 |

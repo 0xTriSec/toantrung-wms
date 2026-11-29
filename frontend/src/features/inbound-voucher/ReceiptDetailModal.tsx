@@ -35,6 +35,16 @@ export default function ReceiptDetailModal({
     user?.fullName?.trim() ||
     user?.username?.trim() ||
     '—';
+  // PHIẾU THU HỒI (BA 2026-11-29 lần 3): cùng bảng kê nhưng là phiếu thu hồi
+  // (vật tư về kho THUHOI từ công trình) -> tiêu đề + nhãn trạng thái phải
+  // KHỚP với bảng kê, không gọi nhầm "phiếu nhập kho".
+  const isRecovery = Boolean(receipt?.recoveryStatus);
+  const voucherTitle = isRecovery
+    ? `Phiếu thu hồi${receipt?.documentNumber ? ` · ${receipt.documentNumber}` : ''}`
+    : `Phiếu nhập kho${receipt?.documentNumber ? ` · ${receipt.documentNumber}` : ''}`;
+  const voucherSubtitle = isRecovery
+    ? 'Mẫu in 02-VT — ngày giờ lập và người lập tự đổ từ phiếu đã lưu'
+    : 'Mẫu in 02-VT — ngày giờ lập và người lập tự đổ từ phiếu đã lưu';
 
   return (
     <Modal
@@ -42,14 +52,19 @@ export default function ReceiptDetailModal({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div style={{ lineHeight: 1.3 }}>
             <div style={{ fontSize: 17, fontWeight: 800, color: '#0e3a62' }}>
-              Phiếu nhập kho {receipt?.documentNumber ? `· ${receipt.documentNumber}` : ''}
+              {voucherTitle}
             </div>
             <div style={{ fontSize: 12.5, fontWeight: 500, color: '#6b879e', marginTop: 2 }}>
-              Mẫu in 02-VT — ngày giờ lập và người lập tự đổ từ phiếu đã lưu
+              {voucherSubtitle}
             </div>
           </div>
           <Space className="voucher-no-print">
-            {receipt && <ReceiptStatusTag status={resolveSavedDisplayStatus(receipt)} />}
+            {receipt && (
+              <ReceiptStatusTag
+                status={resolveSavedDisplayStatus(receipt)}
+                recoveryStatus={receipt.recoveryStatus}
+              />
+            )}
             <Button size="small" icon={<PrinterOutlined />} onClick={() => window.print()}>
               In phiếu
             </Button>
@@ -87,7 +102,11 @@ export default function ReceiptDetailModal({
           </div>
         ) : (
           <Empty
-            description="Không tìm thấy thông tin chi tiết phiếu nhập"
+            description={
+              isRecovery
+                ? 'Không tìm thấy thông tin chi tiết phiếu thu hồi'
+                : 'Không tìm thấy thông tin chi tiết phiếu nhập'
+            }
             style={{ padding: '36px 0', background: '#fff', borderRadius: 12 }}
           />
         )

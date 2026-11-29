@@ -29,6 +29,7 @@ import {
   UpdateProjectSiteDto,
   ProjectSiteResponseDto,
   ProjectSitePageDto,
+  ProjectMaterialPageDto,
 } from './project-site.dto';
 
 @ApiTags('project-sites')
@@ -60,6 +61,15 @@ export class ProjectSiteController {
   @ApiOkResponse({ type: ProjectSitePageDto })
   list(@Query() query: CatalogQueryDto) {
     return this.service.list(query);
+  }
+
+  @Get(':id/materials')
+  @ApiOperation({
+    summary: 'Vật tư đã nhập/xuất của công trình (chỉ đọc)',
+  })
+  @ApiOkResponse({ type: ProjectMaterialPageDto })
+  materials(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string) {
+    return this.service.materials(id);
   }
 
   @Get(':id')

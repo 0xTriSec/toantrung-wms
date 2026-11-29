@@ -92,10 +92,18 @@ function mapRawActionToEntryAction(raw: string): AuditLogEntry["action"] {
   // gộp về "confirm" để badge hiển thị "Xác nhận" thay vì "Điều chỉnh" gây hiểu nhầm.
   if (upper.includes("APPROVE") || upper.includes("CONFIRM")) return "confirm";
   if (upper.includes("CREATE")) return "create";
+  /**
+   * BA 2026-11-29 lần 6: điều chỉnh PHIẾU THU HỒI hiện badge "Điều chỉnh",
+   * không phải "Sửa".
+   *
+   * Vì sao: nghiệp vụ gọi thao tác này là "Điều chỉnh" (sửa số lượng/tình
+   * trạng vật tư của phiếu đã ghi sổ, giữ nguyên số chứng từ). Badge "Sửa"
+   * gợi ý sửa phiếu nháp — kế toán dễ hiểu nhầm là lập phiếu mới.
+   */
+  if (upper.includes("RECOVERY_RETURN_UPDATE")) return "adjust";
   if (upper.includes("UPDATE") || upper.includes("EDIT")) return "edit";
   return "adjust";
 }
-
 function detailText(detail: unknown, path: string[]): string {
   let cur: unknown = detail;
   for (const key of path) {
@@ -111,6 +119,64 @@ function detailText(detail: unknown, path: string[]): string {
   return "";
 }
 
+/**
+ * Tóm tắt THAY ĐỔI dòng vật tư của phiếu thu hồi (before -> after).
+ *
+ * Trả `null` khi không phải phiếu thu hồi, hoặc không có dòng nào thay đổi
+ * (khi đó cột GIÁ TRỊ CŨ/MỚI hiển thị trạng thái như bình thường).
+ *
+ * Dữ liệu lấy từ `detail.before.lines` / `detail.after.lines` — BE ghi kèm
+ * mỗi dòng `{ materialCode, quantity, materialCondition }`.
+ */
+function describeRecoveryLineDiff(
+  detail: Record<string, unknown>,
+): { before: string; after: string } | null {
+  const beforeLines = detail["before"] as
+    | { lines?: Array<{ materialCode?: string; quantity?: unknown }> }
+    | null
+    | undefined;
+  const afterLines = detail["after"] as
+    | { lines?: Array<{ materialCode?: string; quantity?: unknown }> }
+    | null
+    | undefined;
+  const before = beforeLines?.lines ?? [];
+  const after = afterLines?.lines ?? [];
+  if (!before.length && !after.length) return null;
+
+  const qtyOf = (line: { quantity?: unknown }): string => {
+    const raw = line.quantity;
+    if (raw === null || raw === undefined) return '';
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? String(parsed) : String(raw);
+  };
+  const beforeMap = new Map(
+    before.map((line) => [String(line.materialCode ?? ''), qtyOf(line)]),
+  );
+  const afterMap = new Map(
+    after.map((line) => [String(line.materialCode ?? ''), qtyOf(line)]),
+  );
+  const codes = Array.from(
+    new Set([...beforeMap.keys(), ...afterMap.keys()]),
+  ).sort();
+
+  const beforeParts: string[] = [];
+  const afterParts: string[] = [];
+  let changed = false;
+  for (const code of codes) {
+    const beforeQty = beforeMap.get(code);
+    const afterQty = afterMap.get(code);
+    if (beforeQty === afterQty) continue;
+    changed = true;
+    if (beforeQty !== undefined) beforeParts.push(`${code}: ${beforeQty}`);
+    if (afterQty !== undefined) afterParts.push(`${code}: ${afterQty}`);
+  }
+  if (!changed) return null;
+  return {
+    before: beforeParts.length ? beforeParts.join(', ') : '—',
+    after: afterParts.length ? afterParts.join(', ') : '—',
+  };
+}
+
 /** Bảng ánh xạ trạng thái tiếng Anh sang tiếng Việt nghiệp vụ (G5, dùng chung). */
 export const STOCK_STATUS_VI: Record<string, string> = {
   DRAFT: "Nháp",
@@ -121,6 +187,12 @@ export const STOCK_STATUS_VI: Record<string, string> = {
   REJECTED: "Đã từ chối",
   IN_PROGRESS: "Đang kiểm",
   PENDING_APPROVAL: "Chờ duyệt",
+  // PHIẾU THU HỒI (BA 2026-11-29 lần 2): `material_returns.status`.
+  // Dùng CHUNG nguồn sự thật với Nhật Ký Nhập – Xuất + Bảng kê phiếu nhập
+  // để "PENDING_PROCESSING" hiển thị thống nhất là "Thu hồi" (lần 3: bỏ "mới"
+  // để nhãn là TRẠNG THÁI, đồng bộ với "Hoàn thành" / "Đã hủy" ở các trang).
+  PENDING_PROCESSING: "Thu hồi",
+  COMPLETED: "Hoàn thành",
 };
 
 function viStatus(raw: string): string {
@@ -137,15 +209,19 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
       ? "Phiếu nhập"
       : entity === "outbound-voucher"
         ? "Phiếu xuất"
-        : entity === "stocktake"
-          ? "Đợt kiểm kê"
-          : entity || "Chứng từ";
+        : entity === "recovery-return"
+          ? "Phiếu thu hồi"
+          : entity === "stocktake"
+            ? "Đợt kiểm kê"
+            : entity || "Chứng từ";
   const receiptNumber =
     detailText(detail, ["after", "stockTakeNumber"]) ||
     detailText(detail, ["after", "receiptNumber"]) ||
     detailText(detail, ["after", "issueNumber"]) ||
+    detailText(detail, ["after", "returnNumber"]) ||
     detailText(detail, ["receiptNumber"]) ||
     detailText(detail, ["issueNumber"]) ||
+    detailText(detail, ["returnNumber"]) ||
     detailText(detail, ["stockTakeNumber"]) ||
     "";
   const reference =
@@ -165,21 +241,52 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     detailText(detail, ["reason"]) ||
     "";
   const note = detailText(detail, ["after", "note"]) || detailText(detail, ["note"]) || "";
+  /**
+   * Tóm tắt thay đổi SỐ LƯỢNG vật tư của phiếu thu hồi (BA 2026-11-29 lần 6).
+   *
+   * Vì sao cần: khi điều chỉnh, trạng thái phiếu KHÔNG đổi (vẫn "Thu hồi")
+   * -> cột GIÁ TRỊ CŨ/MỚI chỉ hiện "Trạng thái: Thu hồi" ở cả hai bên,
+   * kế toán không thấy ĐÃ đổi gì. Phải so sánh TỪNG DÒNG vật tư.
+   */
+  const recoveryLineDiff = describeRecoveryLineDiff(detail);
   // G5: hiển thị giá trị cũ/mới bằng tiếng Việt nghiệp vụ.
-  const oldValue = beforeStatus
-    ? `Trạng thái: ${viStatus(beforeStatus)}`
-    : detailText(detail, ["before", "note"])
-      ? `Ghi chú: ${detailText(detail, ["before", "note"])}`
-      : "—";
-  const newValue = afterStatus
-    ? `Trạng thái: ${viStatus(afterStatus)}`
-    : cancelReason || rejectReason || note || "—";
+  const oldValue = recoveryLineDiff
+    ? recoveryLineDiff.before
+    : beforeStatus
+      ? `Trạng thái: ${viStatus(beforeStatus)}`
+      : detailText(detail, ["before", "note"])
+        ? `Ghi chú: ${detailText(detail, ["before", "note"])}`
+        : "—";
+  const newValue = recoveryLineDiff
+    ? recoveryLineDiff.after
+    : afterStatus
+      ? `Trạng thái: ${viStatus(afterStatus)}`
+      : cancelReason || rejectReason || note || "—";
   const upperRaw = String(item.action || "").toUpperCase();
+  // PHIẾU THU HỒI (BA 2026-11-29 lần 2): BE ghi action `RECOVERY_RETURN_CREATE`.
+  const isRecoveryReturn = entity === "recovery-return";
+  /**
+   * BA 2026-11-29 lần 6: BE ghi thêm `RECOVERY_RETURN_UPDATE` khi kế toán
+   * ĐIỀU CHỈNH phiếu thu hồi (sửa tại chỗ, giữ nguyên số chứng từ).
+   *
+   * Vì sao map riêng: nhãn chung "Cập nhật phiếu nhập nháp" SAI nghiệp vụ
+   * (đây là phiếu thu hồi đã ghi sổ) — kế toán đọc nhật ký phải hiểu ngay
+   * đây là thao tác điều chỉnh phiếu thu hồi.
+   */
+  const isRecoveryUpdate =
+    isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_UPDATE");
+  const isRecoveryCreate =
+    isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_CREATE");
   const reason =
+    (isRecoveryUpdate
+      ? "Điều chỉnh phiếu thu hồi — sửa số lượng/tình trạng vật tư tại chỗ, giữ nguyên số chứng từ"
+      : "") ||
     cancelReason ||
     rejectReason ||
     note ||
-    (upperRaw === "STOCKTAKE_CREATE"
+    (isRecoveryCreate
+      ? "Ghi nhận phiếu thu hồi vật tư về kho thu hồi"
+      : upperRaw === "STOCKTAKE_CREATE"
       ? "Tạo đợt kiểm kê"
       : upperRaw === "STOCKTAKE_COUNT"
         ? "Nhập số thực kiểm"
@@ -230,7 +337,12 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     oldValue,
     newValue,
     reason,
-    materialGroup: target === "Phiếu nhập" || target === "Phiếu xuất" ? "Chứng từ" : "Tồn kho",
+    materialGroup:
+      target === "Phiếu nhập" ||
+      target === "Phiếu xuất" ||
+      target === "Phiếu thu hồi"
+        ? "Chứng từ"
+        : "Tồn kho",
     rawAction: item.action,
     actorUsername: item.actorUsername,
   };

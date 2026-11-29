@@ -1,5 +1,19 @@
 import { assignConfirmedLot } from './lotAssignment';
 
+/**
+ * ⚠ DEPRECATED — KHÔNG dùng component này ở route mới.
+ *
+ * `/inbound-voucher/create` và `/inbound-voucher/:id/edit` đã trỏ sang
+ * `PurchaseOrderFormPage` (đổi route ở commit 4bbc145 — luồng "đơn mua":
+ * DRAFT -> ORDERED -> NCC xác nhận -> kiểm nhận tại kho).
+ *
+ * File này giữ lại luồng cũ "DRAFT -> CONFIRMED" và CHỈ còn được import
+ * bởi test hồi quy. Mọi tính năng mới (VD: kho thu hồi BA 2026-11-29) phải
+ * triển khai ở `PurchaseOrderFormPage` — sửa ở đây sẽ KHÔNG có tác dụng.
+ *
+ * TODO(BA-2026-11-29): gộp/xoá file này khi luồng DRAFT -> CONFIRMED được
+ * thay thế hoàn toàn bằng luồng đơn mua.
+ */
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import {
   Button,
@@ -24,6 +38,8 @@ import ReceiptGeneralInfo from './ReceiptGeneralInfo';
 import ReceiptMaterialList from './ReceiptMaterialList';
 import { INBOUND_PATH } from './inboundPaths';
 import { newLocalId } from '../../utils/newLocalId';
+import { normalizeReceiptType, normalizeCondition, isRecoveryWarehouse } from './receiptTypes';
+import { createRecoveryReturn } from './recoveryReturnApi';
 
 import type { ImportedReceipt } from './ReceiptExcelImportModal';
 import { useReceiptPermissions } from './receiptPermissions';
@@ -142,6 +158,13 @@ export default function InboundVoucherFormPage() {
 
   const [form] = Form.useForm<ReceiptFormValues>();
   const [messageApi, contextHolder] = message.useMessage();
+  // Kho nhập hiện tại — quyết định nút footer là "Gửi nhà cung cấp" hay
+  // "THU HỒI SP CÔNG TRÌNH" (BA 2026-11-29). Dùng useWatch để nút đổi
+  // NGAY khi kế toán đổi kho, không cần bấm lại.
+  const watchedWarehouseCode = Form.useWatch('warehouseCode', form);
+  const isRecoveryWarehouseSelected = isRecoveryWarehouse(watchedWarehouseCode);
+  // Chế độ kho thu hồi: 1 nút = ghi nhận xong (BE ghi tồn ngay khi POST).
+  const isRecoveryMode = isRecoveryWarehouseSelected;
 
   // ==========================================
   // 2. NHẬN DỮ LIỆU IMPORT EXCEL
@@ -182,10 +205,16 @@ export default function InboundVoucherFormPage() {
         documentDate: local.documentDate ? dayjs(local.documentDate) : dayjs(),
         inboundParty: local.inboundParty,
         warehouseCode: local.warehouseCode,
-        receiptType: local.receiptType,
+        // Phiếu nháp cũ có thể còn loại nhập đã bỏ ("recovered"/"return") —
+        // chuẩn hóa về loại hợp lệ để dropdown không hiển thị giá trị lạ.
+        receiptType: normalizeReceiptType(local.receiptType),
         description: local.description,
-        condition: local.condition,
+        condition: normalizeCondition(local.condition),
         conditionNote: local.conditionNote,
+        // Phiếu kho thu hồi: Mã SPCT nằm ở cột Mã công trình của dòng vật tư.
+        recoveryProjectCode: (local.materials ?? [])
+          .map((m) => m.projectCode?.trim())
+          .find(Boolean),
         materials: local.materials?.length > 0 ? local.materials : [{}],
       });
       return;
@@ -395,6 +424,59 @@ export default function InboundVoucherFormPage() {
     };
   };
 
+  /**
+   * Payload phiếu thu hồi (kho thu hồi) — BA 2026-11-29.
+   *
+   * KHÁC `toApiPayload`: không có `supplierId` (vật tư thu hồi từ công trình),
+   * bắt buộc có `projectId` (Mã SPCT), và dùng `returnDate`/`returnNumber`.
+   *
+   * Tình trạng vật tư lấy theo TỪNG DÒNG (`line.condition`) — kho thu hồi
+   * có thể thu hồi cả vật tư dùng được lẫn vật tư cần sửa/loại bỏ.
+   * Nếu dòng không có, dùng tình trạng chung của phiếu, mặc định 'usable'.
+   *
+   * BE chỉ chấp nhận usable | repair | discard — bộ "Tình trạng" chung của
+   * phiếu nhập kho (good/damaged/other) phải được quy đổi sang bộ thu hồi.
+   */
+  const toRecoveryPayload = (values: ReceiptFormValues) => {
+    const codeOf = (v?: string) => {
+      const raw = (v ?? '').trim();
+      if (!raw) return '';
+      if (raw.includes('·')) return raw.split('·')[0].trim() || raw;
+      const first = raw.split(/\s+/)[0]?.trim() ?? '';
+      return first || raw;
+    };
+    // Quy đổi tình trạng sang bộ mà BE chấp nhận.
+    const toRecoveryCondition = (raw?: string): 'usable' | 'repair' | 'discard' => {
+      if (raw === 'usable' || raw === 'repair' || raw === 'discard') return raw;
+      if (raw === 'damaged') return 'repair';
+      if (raw === 'other') return 'discard';
+      return 'usable';
+    };
+    // Mã công trình lấy từ ô "Mã SPCT (Công trình)" ở thông tin chung.
+    // Cột MÃ CÔNG TRÌNH trong bảng vật tư vẫn là nguồn dự phòng.
+    const projectCode =
+      codeOf(values.recoveryProjectCode) ||
+      codeOf((values.materials ?? []).map((m) => m.projectCode).find(Boolean));
+    return {
+      returnNumber: (values.documentNumber ?? '').trim().toUpperCase() || undefined,
+      warehouseId: codeOf(values.warehouseCode),
+      returnDate: values.documentDate
+        ? dayjs(values.documentDate).format('YYYY-MM-DD')
+        : dayjs().format('YYYY-MM-DD'),
+      projectId: projectCode,
+      ...(values.description ? { note: values.description } : {}),
+      lines: (values.materials ?? [])
+        .filter(isValidMaterial)
+        .map((m) => ({
+          materialCode: (m.materialCode ?? '').trim(),
+          ...(m.lotCode?.trim() ? { lotCode: m.lotCode.trim() } : {}),
+          quantity: String(m.quantity),
+          // Tình trạng theo từng dòng; fallback tình trạng chung của phiếu.
+          materialCondition: toRecoveryCondition(m.condition ?? values.condition),
+        })),
+    };
+  };
+
   const describeInboundError = (err: unknown): string => {
     const resp = (err as { response?: { status?: number; data?: { code?: string; message?: unknown } } })?.response;
     const code = resp?.data?.code;
@@ -407,7 +489,7 @@ export default function InboundVoucherFormPage() {
     if (code === 'DOCUMENT_EXISTS') {
       return `${msg || 'Số chứng từ đã tồn tại'} (${code}). Hãy đổi số chứng từ khác rồi thử lại.`;
     }
-    if (code === 'INVALID_SUPPLIER' || code === 'INVALID_WAREHOUSE' || code === 'INVALID_PROJECT' || code === 'INVALID_MATERIAL' || code === 'INVALID_BATCH' || code === 'INVALID_QUANTITY' || code === 'INVALID_INPUT' || code === 'INVALID_INVENTORY_CONTEXT' || code === 'VALIDATION_ERROR') {
+    if (code === 'INVALID_SUPPLIER' || code === 'INVALID_WAREHOUSE' || code === 'INVALID_PROJECT' || code === 'INVALID_MATERIAL' || code === 'INVALID_BATCH' || code === 'INVALID_QUANTITY' || code === 'INVALID_INPUT' || code === 'INVALID_INVENTORY_CONTEXT' || code === 'VALIDATION_ERROR' || code === 'INVALID_RECOVERY_WAREHOUSE') {
       const hint = code === 'INVALID_SUPPLIER'
         ? 'Nhà cung cấp phải chọn trong danh sách, không gõ tay cả cụm tên.'
         : code === 'INVALID_MATERIAL'
@@ -416,7 +498,9 @@ export default function InboundVoucherFormPage() {
             ? 'Mã lô mới sẽ được tự tạo theo vật tư + nhà cung cấp; nếu nhập mã đã có thì phải thuộc đúng vật tư đó.'
             : code === 'INVALID_PROJECT'
               ? 'Mã công trình phải để trống hoặc nhập đúng mã đã có trong danh mục.'
-              : '';
+              : code === 'INVALID_RECOVERY_WAREHOUSE'
+                ? 'Chỉ kho thu hồi mới nhận vật tư thu hồi. Hãy chọn đúng kho (VD: THUHOI).'
+                : '';
       return `${msg || 'Dữ liệu không hợp lệ'} (${code}). ${hint}`.trim();
     }
     return msg || `Không lưu được phiếu (mã ${resp.status}).`;
@@ -443,6 +527,32 @@ export default function InboundVoucherFormPage() {
     }
 
     const values = form.getFieldsValue(true);
+
+    // ==========================================
+    // KHO THU HỒI — lưu phiếu thu hồi (BA 2026-11-29)
+    // Vật tư thu hồi về TỪ CÔNG TRÌNH: dùng POST /recovery/returns,
+    // KHÔNG dùng /inbound-vouchers (bắt buộc có NCC ở đó).
+    // ==========================================
+    if (isRecoveryWarehouse(values.warehouseCode)) {
+      const payload = toRecoveryPayload(values);
+      if (!payload.projectId) {
+        messageApi.warning('Vui lòng nhập mã công trình (Mã SPCT) nguồn gốc của vật tư');
+        return;
+      }
+      if (!payload.lines.length) {
+        messageApi.warning('Vui lòng thêm ít nhất một vật tư hợp lệ');
+        return;
+      }
+      try {
+        await createRecoveryReturn(payload);
+        messageApi.success('Đã lưu phiếu thu hồi về kho thu hồi');
+        notifyInventoryChanged('inbound-changed');
+        navigate(INBOUND_PATH);
+      } catch (err) {
+        messageApi.error(describeInboundError(err));
+      }
+      return;
+    }
 
     // Tiếp tục phiếu DRAFT từ API: PUT thay toàn bộ, tránh POST tạo trùng.
     // BA UC02: DRAFT chưa tăng tồn nên được sửa toàn bộ + version lock.
@@ -577,6 +687,32 @@ export default function InboundVoucherFormPage() {
         messageApi.warning(
           'Vui lòng kiểm tra mã vật tư và số lượng',
         );
+        return;
+      }
+
+      // ======================================
+      // KHO THU HỒI — ghi nhận phiếu thu hồi (BA 2026-11-29)
+      // BE ghi tồn kho thu hồi ngay khi tạo phiếu (postReturn trong cùng
+      // transaction) nên KHÔNG cần bước confirm 2 lần như phiếu nhập kho.
+      // ======================================
+      if (isRecoveryWarehouse(values.warehouseCode)) {
+        const payload = toRecoveryPayload(values);
+        if (!payload.projectId) {
+          messageApi.warning('Vui lòng nhập mã công trình (Mã SPCT) nguồn gốc của vật tư');
+          return;
+        }
+        if (!payload.lines.length) {
+          messageApi.warning('Vui lòng thêm ít nhất một vật tư hợp lệ');
+          return;
+        }
+        try {
+          await createRecoveryReturn(payload);
+          messageApi.success('Đã ghi nhận phiếu thu hồi về kho thu hồi');
+          notifyInventoryChanged('inbound-changed');
+          navigate(INBOUND_PATH);
+        } catch (err) {
+          messageApi.error(describeInboundError(err));
+        }
         return;
       }
 
@@ -1039,6 +1175,21 @@ export default function InboundVoucherFormPage() {
                     onClick={handleUpdateReceipt}
                   >
                     Lưu thay đổi
+                  </Button>
+                )
+              ) : isRecoveryMode ? (
+                // BA 2026-11-29: kho thu hồi — 1 nút, 1 lần bấm.
+                // BE `POST /recovery/returns` ghi tồn kho thu hồi ngay trong
+                // cùng transaction nên KHÔNG cần bước "Lưu nháp" rồi
+                // "Xác nhận" như phiếu nhập kho thông thường.
+                permissions.canConfirm && (
+                  <Button
+                    type="primary"
+                    className="inbound-btn inbound-btn-primary inbound-btn-confirm inbound-btn-recovery"
+                    htmlType="button"
+                    onClick={handleConfirm}
+                  >
+                    Thu hồi SP công trình
                   </Button>
                 )
               ) : (

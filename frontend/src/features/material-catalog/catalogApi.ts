@@ -138,6 +138,32 @@ export async function fetchProjectSites(params: {
   return fetchAll<ProjectSiteApi>('/project-sites', params);
 }
 
+/**
+ * Vật tư đã nhập/xuất của một công trình (BA 2026-11-29).
+ *
+ * Read-only — cho kế toán thấy công trình này họ nhập/xuất gì và còn bao
+ * nhiêu có thể thu hồi về kho thu hồi.
+ */
+export interface ProjectMaterialApi {
+  materialCode: string;
+  materialName?: string;
+  unit?: string;
+  issuedQuantity: string;
+  receivedQuantity: string;
+  returnedQuantity: string;
+  recoverableQuantity: string;
+  issueCount?: number;
+  receiptCount?: number;
+}
+
+export async function fetchProjectMaterials(
+  projectId: string,
+): Promise<ProjectMaterialApi[]> {
+  const res = await api.get(`/project-sites/${projectId}/materials`);
+  const body = res.data as { items?: ProjectMaterialApi[] };
+  return body?.items ?? [];
+}
+
 export async function fetchOutboundRecipients(params: {
   q?: string;
   isActive?: boolean;

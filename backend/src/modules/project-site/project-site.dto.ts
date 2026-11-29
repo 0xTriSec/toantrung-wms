@@ -66,3 +66,39 @@ export class ProjectSiteResponseDto extends CatalogResponseDto {
 export class ProjectSitePageDto extends CatalogPageDto {
   @ApiProperty({ type: [ProjectSiteResponseDto] }) items!: ProjectSiteResponseDto[];
 }
+
+/**
+ * Vật tư đã gắn với công trình (BA 2026-11-29).
+ *
+ * Nhu cầu BA: "ở trang Danh mục công trình, khi bấm Xem, thông tin hiển thị
+ * rất nhỏ, khó biết công trình này họ nhập gì?" — nên cần bảng vật tư.
+ *
+ * Nguồn sự thật:
+ *  - `issuedQuantity`  = tổng đã XUẤT cho công trình (phiếu xuất).
+ *  - `receivedQuantity`= tổng đã NHẬP cho công trình (phiếu nhập).
+ *  - `returnedQuantity`= tổng đã THU HỒI về từ công trình.
+ *  - `recoverableQuantity` = còn thu hồi được (đã xuất − đã thu hồi).
+ */
+export class ProjectMaterialResponseDto {
+  @ApiProperty() materialCode!: string;
+  @ApiPropertyOptional() materialName?: string;
+  @ApiPropertyOptional() unit?: string;
+  @ApiPropertyOptional({ example: '100', description: 'Tổng đã xuất cho công trình' })
+  issuedQuantity!: string;
+  @ApiPropertyOptional({ example: '20', description: 'Tổng đã nhập cho công trình' })
+  receivedQuantity!: string;
+  @ApiPropertyOptional({ example: '30', description: 'Tổng đã thu hồi về từ công trình' })
+  returnedQuantity!: string;
+  @ApiPropertyOptional({ example: '70', description: 'Còn thu hồi được' })
+  recoverableQuantity!: string;
+  @ApiPropertyOptional({ description: 'Số phiếu xuất đã phát sinh vật tư này' })
+  issueCount?: number;
+  @ApiPropertyOptional({ description: 'Số phiếu nhập đã phát sinh vật tư này' })
+  receiptCount?: number;
+}
+
+export class ProjectMaterialPageDto {
+  @ApiProperty({ type: [ProjectMaterialResponseDto] })
+  items!: ProjectMaterialResponseDto[];
+  @ApiProperty() total!: number;
+}
