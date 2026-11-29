@@ -83,10 +83,14 @@ export function suggestNextDocumentNumbers(
  * Chọn 1 gợi ý phù hợp với nội dung đang gõ:
  * - Gõ "PNK" hoặc "pnk003" -> gợi ý tiếp theo của tiền tố PNK.
  * - Bỏ trống -> ưu tiên PNK, rồi MH, rồi gợi ý đầu tiên.
+ *
+ * BA 2026-11-29: `preferredPrefix` cho phép ưu tiên tiền tố của nghiệp vụ
+ * đang làm (kho thu hồi -> "TH" cho phiếu thu hồi).
  */
 export function pickDocumentNumberSuggestion(
   suggestions: DocumentNumberSuggestion[],
   typed?: string,
+  preferredPrefix?: string,
 ): string | null {
   if (suggestions.length === 0) return null;
   const m = typeof typed === 'string' ? /^\s*([A-Za-z]+)/.exec(typed) : null;
@@ -95,7 +99,11 @@ export function pickDocumentNumberSuggestion(
     if (found) return found.next;
   }
   if (!typed || !typed.trim()) {
+    const preferred = preferredPrefix
+      ? suggestions.find((s) => s.prefix === preferredPrefix.toUpperCase())
+      : undefined;
     return (
+      preferred ??
       suggestions.find((s) => s.prefix === 'PNK') ??
       suggestions.find((s) => s.prefix === 'MH') ??
       suggestions[0]

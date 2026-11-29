@@ -1,0 +1,388 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+// ---------------------------------------------------------------------------
+// Hồi quy BA 2026-11-29 — Kho thu hồi.
+//   Vật tư thu hồi về TỪ CÔNG TRÌNH (không phải từ NCC):
+//     * Kho nhập = THUHOI  ->  Mã KH / Đối tượng nhập bị ẩn (để trống),
+//       thay bằng Mã SPCT (Công trình) bắt buộc.
+//     * Submit gọi POST /recovery/returns, KHÔNG gọi /inbound-vouchers.
+//
+// ⚠ Test nhắm vào `PurchaseOrderFormPage` — component THẬT sự phục vụ route
+//   `/inbound-voucher/create` (đổi route từ commit 4bbc145).
+//   `InboundVoucherFormPage` là code chết (chỉ còn test hồi quy cũ dùng),
+//   nhãn nút footer của nó là "Xác nhận nhập kho" chứ không phải
+//   "Gửi nhà cung cấp" — test bắt sai component sẽ tự mâu thuẫn với
+//   `inboundRegression.test.tsx`.
+// ---------------------------------------------------------------------------
+
+vi.mock('./ReceiptExcelImportModal', () => ({ default: () => null }));
+
+const apiPost = vi.hoisted(() => vi.fn());
+const apiGet = vi.hoisted(() => vi.fn());
+const apiPut = vi.hoisted(() => vi.fn());
+vi.mock('../../services/api', () => ({
+  api: {
+    post: apiPost,
+    get: apiGet,
+    put: apiPut,
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
+}));
+
+const auth = vi.hoisted(() => ({
+  role: 'WAREHOUSE_ACCOUNTANT',
+  permissions: [
+    'catalog:view',
+    'catalog:manage',
+    'inbound:manage',
+    'outbound:view',
+    'outbound:create',
+    'outbound:confirm',
+    'journal:view',
+    'stock:view',
+    'stocktake:manage',
+    'recovery:manage',
+    'ccdc:manage',
+    'report:export',
+    'ai:use',
+  ],
+}));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: auth }) }));
+
+import PurchaseOrderFormPage from './PurchaseOrderFormPage';
+
+const WAREHOUSES = [
+  { warehouseCode: 'KCTY', warehouseName: 'Kho công ty' },
+  { warehouseCode: 'THUHOI', warehouseName: 'Kho thu hồi' },
+];
+const SUPPLIERS = [{ id: 's1', code: 'KH0012', name: 'NCC ABC', isActive: true }];
+const PROJECTS = [
+  { id: 'p1', code: 'CT_DEMO_001', name: 'Công trình mẫu 001', isActive: true },
+];
+const MATERIALS = [
+  { id: 'm1', code: 'R_Q2HI_DEMO', name: 'Module Q2H indoor_DEMO', unit: 'Cái', isActive: true },
+];
+
+function mockApiRoutes() {
+  apiGet.mockImplementation((url: string) => {
+    if (url.includes('/warehouses')) {
+      return Promise.resolve({ data: { items: WAREHOUSES } });
+    }
+    if (url.includes('/suppliers')) {
+      return Promise.resolve({ data: { items: SUPPLIERS, total: SUPPLIERS.length } });
+    }
+    if (url.includes('/project-sites')) {
+      return Promise.resolve({ data: { items: PROJECTS, total: PROJECTS.length } });
+    }
+    if (url.includes('/materials')) {
+      return Promise.resolve({ data: { items: MATERIALS, total: MATERIALS.length } });
+    }
+    if (url.includes('/recovery/returns/material-suggestions')) {
+      return Promise.resolve({
+        data: [
+          {
+            materialCode: 'R_Q2HI_DEMO',
+            materialName: 'Module Q2H indoor_DEMO',
+            unit: 'Cái',
+            warehouseCode: 'THUHOI',
+            availableQuantity: '37.000',
+            suggestedCondition: 'usable',
+          },
+        ],
+      });
+    }
+    if (url.includes('/recovery/returns/project-materials')) {
+      return Promise.resolve({
+        data: [
+          {
+            materialCode: 'R_Q2HI_DEMO',
+            materialName: 'Module Q2H indoor_DEMO',
+            unit: 'Cái',
+            issuedQuantity: '100.000',
+            returnedQuantity: '30.000',
+            recoverableQuantity: '70.000',
+            suggestedCondition: 'usable',
+            suggestedLotCode: 'LO01',
+          },
+        ],
+      });
+    }
+    if (url.includes('/recovery/returns')) {
+      return Promise.resolve({
+        data: { items: [], total: 0, page: 1, pageSize: 100 },
+      });
+    }
+    if (url.includes('/inbound-vouchers')) {
+      return Promise.resolve({ data: { items: [], total: 0, page: 1, pageSize: 20 } });
+    }
+    return Promise.resolve({ data: [] });
+  });
+  apiPost.mockResolvedValue({
+    data: {
+      id: 'aaaaaaaa-1111-4111-8111-111111111111',
+      returnNumber: 'TH2026000001',
+      returnDate: '2026-11-29',
+      status: 'PENDING_PROCESSING',
+      warehouseCode: 'THUHOI',
+      projectCode: 'CT_DEMO_001',
+      lines: [],
+    },
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  apiPost.mockReset();
+  apiGet.mockReset();
+  apiPut.mockReset();
+  mockApiRoutes();
+});
+
+afterEach(() => cleanup());
+
+/** Chọn kho nhập trong Select "Kho nhập". */
+async function selectWarehouse(code: string) {
+  const field = document.querySelector<HTMLElement>('#warehouseCode');
+  expect(field).toBeTruthy();
+  const trigger =
+    field!.querySelector<HTMLElement>('.ant-select-selector') ?? field!;
+  await act(async () => {
+    fireEvent.mouseDown(trigger);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const option = Array.from(
+    document.querySelectorAll<HTMLElement>('.ant-select-item-option'),
+  ).find((el) => el.textContent?.includes(code));
+  expect(option).toBeDefined();
+  await act(async () => {
+    fireEvent.click(option!);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** Chọn Mã SPCT trong AutoComplete "Mã SPCT (Công trình)". */
+async function selectProject(code: string) {
+  const field = document.querySelector<HTMLElement>('#recoveryProjectCode');
+  expect(field).toBeTruthy();
+  const trigger =
+    field!.querySelector<HTMLElement>('.ant-select-selector') ?? field!;
+  await act(async () => {
+    fireEvent.mouseDown(trigger);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const option = Array.from(
+    document.querySelectorAll<HTMLElement>('.ant-select-item-option'),
+  ).find((el) => el.textContent?.includes(code));
+  expect(option).toBeDefined();
+  await act(async () => {
+    fireEvent.click(option!);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** Nhập mã vật tư + số lượng cho dòng đầu tiên. */
+async function fillFirstMaterial() {
+  const materialField = document.querySelector<HTMLElement>('#materials_0_materialCode');
+  expect(materialField).toBeTruthy();
+  await act(async () => {
+    fireEvent.mouseDown(
+      materialField!.querySelector<HTMLElement>('.ant-select-selector')
+        ?? materialField!,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const option = Array.from(
+    document.querySelectorAll<HTMLElement>('.ant-select-item-option'),
+  ).find((el) => el.textContent?.includes('R_Q2HI_DEMO'));
+  expect(option).toBeDefined();
+  await act(async () => {
+    fireEvent.click(option!);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const qty = document.querySelector<HTMLElement>('#materials_0_quantity');
+  expect(qty).toBeTruthy();
+  await act(async () => {
+    fireEvent.change(qty!, { target: { value: '5' } });
+  });
+}
+
+function renderCreatePage() {
+  return render(
+    <MemoryRouter initialEntries={['/inbound-voucher/create']}>
+      <Routes>
+        <Route path="/inbound-voucher/create" element={<PurchaseOrderFormPage />} />
+        <Route path="/inbound-voucher" element={<div>DONE</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('Kho thu hồi — submit qua API phiếu thu hồi (BA 2026-11-29)', () => {
+  it('chọn kho THUHOI -> ẩn Mã KH, hiện Mã SPCT (Công trình)', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('THUHOI');
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Mã SPCT (Công trình)');
+    });
+    expect(document.body.textContent).not.toContain('Mã KH / Đối tượng nhập');
+  }, 60000);
+
+  it('bấm 1 lần nút "Thu hồi SP công trình" -> gọi POST /recovery/returns, KHÔNG gọi /inbound-vouchers', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('THUHOI');
+    await selectProject('CT_DEMO_001');
+    await fillFirstMaterial();
+
+    // Số chứng từ là bắt buộc.
+    const docNumber = document.querySelector<HTMLElement>('#documentNumber');
+    await act(async () => {
+      fireEvent.change(docNumber!, { target: { value: 'TH2026000001' } });
+    });
+
+    // BA 2026-11-29: kho thu hồi chỉ có 1 nút "Thu hồi SP công trình"
+    // (1 lần bấm = ghi nhận xong), KHÔNG còn "Lưu nháp".
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /thu hồi sp công trình/i }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        apiPost.mock.calls.some((call) => String(call[0]).includes('/recovery/returns')),
+      ).toBe(true);
+    });
+
+    // KHÔNG được gọi API phiếu nhập kho cho kho thu hồi.
+    expect(
+      apiPost.mock.calls.some((call) => String(call[0]).includes('/inbound-vouchers')),
+    ).toBe(false);
+
+    // Payload không có supplierId, có projectId.
+    const call = apiPost.mock.calls.find((c) =>
+      String(c[0]).includes('/recovery/returns'),
+    )!;
+    const payload = call[1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('supplierId');
+    expect(payload.projectId).toBe('CT_DEMO_001');
+    expect(payload.warehouseId).toBe('THUHOI');
+    expect(Array.isArray(payload.lines)).toBe(true);
+  }, 60000);
+
+  it('kho thu hồi chỉ có 1 nút, KHÔNG có "Lưu nháp" / "Gửi nhà cung cấp"', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('THUHOI');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /thu hồi sp công trình/i }),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: 'Lưu nháp' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /gửi nhà cung cấp/i }),
+    ).toBeNull();
+  }, 60000);
+
+  it('kho thường vẫn hiện nút "Gửi nhà cung cấp" (không đổi hành vi cũ)', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('KCTY');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /gửi nhà cung cấp/i }),
+      ).toBeTruthy();
+    });
+    expect(
+      screen.queryByRole('button', { name: /thu hồi sp công trình/i }),
+    ).toBeNull();
+  }, 60000);
+
+  it('thiếu Mã SPCT thì báo lỗi và không gọi API', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('THUHOI');
+    await fillFirstMaterial();
+
+    const docNumber = document.querySelector<HTMLElement>('#documentNumber');
+    await act(async () => {
+      fireEvent.change(docNumber!, { target: { value: 'TH2026000002' } });
+    });
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /thu hồi sp công trình/i }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('mã công trình');
+    });
+    expect(
+      apiPost.mock.calls.some((call) => String(call[0]).includes('/recovery/returns')),
+    ).toBe(false);
+  }, 60000);
+
+  it('kho thường vẫn dùng API phiếu nhập kho (không đổi hành vi cũ)', async () => {
+    renderCreatePage();
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Kho nhập');
+    });
+    await selectWarehouse('KCTY');
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Mã KH / Đối tượng nhập');
+    });
+
+    const docNumber = document.querySelector<HTMLElement>('#documentNumber');
+    await act(async () => {
+      fireEvent.change(docNumber!, { target: { value: 'MH2026000001' } });
+    });
+    const party = document.querySelector<HTMLElement>('#inboundParty');
+    await act(async () => {
+      fireEvent.change(party!, { target: { value: 'KH0012' } });
+    });
+    await fillFirstMaterial();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    });
+
+    await waitFor(() => {
+      expect(
+        apiPost.mock.calls.some((call) => String(call[0]).includes('/inbound-vouchers')),
+      ).toBe(true);
+    });
+    expect(
+      apiPost.mock.calls.some((call) => String(call[0]).includes('/recovery/returns')),
+    ).toBe(false);
+  }, 60000);
+});

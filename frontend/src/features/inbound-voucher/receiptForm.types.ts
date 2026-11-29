@@ -38,6 +38,11 @@ export interface ReceiptFormValues {
   description?: string;
   condition?: string;
   conditionNote?: string;
+  /**
+   * Mã công trình (Mã SPCT) dùng cho phiếu thu hồi kho thu hồi (BA 2026-11-29).
+   * Khi kho nhập = THUHOI, ô "Mã KH / Đối tượng nhập" bị ẩn và dùng ô này.
+   */
+  recoveryProjectCode?: string;
   materials?: ReceiptMaterialFormValue[];
 }
 
@@ -59,6 +64,14 @@ export interface SavedReceipt {
   conditionNote?: string;
   materials: ReceiptMaterialFormValue[];
   status: 'draft' | 'recorded' | 'cancelled';
+  /**
+   * Trạng thái thô của PHIẾU THU HỒI (`material_returns.status`).
+   *
+   * Có mặt -> đây là phiếu thu hồi (KHÔNG phải phiếu nhập kho) -> modal chi
+   * tiết hiện nhãn "Thu hồi" / "Hoàn thành" / "Đã hủy" đồng bộ với bảng kê,
+   * Nhật Ký Nhập – Xuất và Nhật ký hoạt động (BA 2026-11-29 lần 3).
+   */
+  recoveryStatus?: string;
   unitPrice?: number;
   lotCode: string | null;
   createdAt: string;

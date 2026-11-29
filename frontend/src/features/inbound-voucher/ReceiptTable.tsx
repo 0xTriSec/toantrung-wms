@@ -310,6 +310,7 @@ export default function ReceiptTable({
           <ReceiptStatusTag
             status={status}
             lifecycleStatus={record.lifecycleStatus}
+            recoveryStatus={record.recoveryStatus}
           />
         </span>
       ),

@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+﻿import { useMemo } from 'react';
 import { Button, ConfigProvider, DatePicker, Flex, Input, Select } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { RECOVERY_RETURN_STATUS_OPTIONS } from './recoveryReturnStatus';
 
 export interface ReceiptFilterValues {
   search: string;
@@ -28,6 +29,20 @@ const statusOptions = [
   { label: 'Hoàn thành', value: 'completed' },
   { label: 'Đã hủy', value: 'cancelled' },
 ];
+
+/**
+ * Trạng thái PHIẾU THU HỒI (BA 2026-11-29 lần 2).
+ *
+ * Dùng MÃ RIÊNG (`recovery:PENDING_PROCESSING` ...) để KHÔNG đụng vào bộ lọc
+ * trạng thái phiếu nhập kho (`statusOptions` ở trên) — tránh nhập nhằng
+ * giá trị `PENDING_PROCESSING` với `draft`/`recorded`.
+ */
+export const RECOVERY_STATUS_PREFIX = 'recovery:';
+
+const recoveryStatusOptions = RECOVERY_RETURN_STATUS_OPTIONS.map((option) => ({
+  label: option.label,
+  value: `${RECOVERY_STATUS_PREFIX}${option.value}`,
+}));
 
 const materialGroupOptions = [
   { label: 'Thiết bị', value: 'equipment' },
@@ -131,6 +146,24 @@ export default function ReceiptFilters({
             onChange({ ...value, status })
           }
           style={{ width: 150, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
+        />
+
+        {/* Trạng thái PHIẾU THU HỒI (BA 2026-11-29 lần 2) — tách dropdown
+            riêng để kế toán lọc nhanh "phiếu Thu hồi" mà không lẫn với
+            trạng thái phiếu nhập kho. */}
+        <Select
+          aria-label="Lọc theo trạng thái phiếu thu hồi"
+          placeholder="Trạng thái thu hồi"
+          value={
+            value.status?.startsWith(RECOVERY_STATUS_PREFIX) ? value.status : undefined
+          }
+          options={recoveryStatusOptions}
+          allowClear
+          size="middle"
+          onChange={(status) =>
+            onChange({ ...value, status: status ?? undefined })
+          }
+          style={{ width: 175, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />
 
         <Select
