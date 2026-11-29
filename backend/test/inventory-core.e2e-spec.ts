@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { InventoryCoreService } from '../src/modules/inventory-core';
 import type { InventoryPostingInput } from '../src/modules/inventory-core/interfaces/inventory-posting.interface';
+import { assertSafeTestDatabaseUrl } from '../src/common/test-database-guard';
 
 describe('Inventory Core advisory lock with real PostgreSQL', () => {
   let db: PrismaClient;
@@ -13,18 +14,13 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
   const date = new Date('2026-11-09T00:00:00Z');
 
   beforeAll(async () => {
-    const url =
+    const url = assertSafeTestDatabaseUrl(
       process.env.INVENTORY_CORE_TEST_DATABASE_URL ||
-      process.env.INVENTORY_QUERY_TEST_DATABASE_URL;
-    if (
-      process.env.NODE_ENV !== 'test' ||
-      !url ||
-      !new URL(url).pathname.endsWith('_test')
-    ) {
-      throw new Error(
-        'Explicit dedicated PostgreSQL test database ending in _test required',
-      );
-    }
+        process.env.INVENTORY_QUERY_TEST_DATABASE_URL,
+      'INVENTORY_CORE_TEST_DATABASE_URL (hoặc INVENTORY_QUERY_TEST_DATABASE_URL)',
+    );
+    if (process.env.NODE_ENV !== 'test')
+      throw new Error('NODE_ENV=test is required for integration tests');
     db = new PrismaClient({ datasources: { db: { url } } });
     actorId = (
       await db.account.findFirstOrThrow({ where: { status: 'ACTIVE' } })

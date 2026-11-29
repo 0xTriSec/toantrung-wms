@@ -6,6 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma.service';
 import { GlobalHttpExceptionFilter } from '../src/common/http-exception.filter';
+import {
+  assertSafeTestDatabaseUrl,
+  cleanupTestFixtures,
+} from '../src/common/test-database-guard';
 
 describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
   let app: INestApplication;
@@ -15,18 +19,18 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
   let salesToken: string;
   let actorId: string;
   let fixture: any;
+  // Khoá/mã vật tư test đã tạo -> dọn trong afterAll để lần chạy sau không
+  // còn sót dữ liệu rác trong DB test (sự cố 2026-11-29: inventories.opening_stock
+  // <> 0 làm API Nhật ký trả 503 INVENTORY_OPENING_UNDATED).
+  const createdKeys: string[] = [];
   beforeAll(async () => {
-    const url =
+    const url = assertSafeTestDatabaseUrl(
       process.env.STOCKTAKE_TEST_DATABASE_URL ||
-      process.env.MASTER_DATA_TEST_DATABASE_URL;
-    if (
-      process.env.NODE_ENV !== 'test' ||
-      !url ||
-      !new URL(url).pathname.endsWith('_test')
-    )
-      throw new Error(
-        'Explicit dedicated PostgreSQL test configuration required',
-      );
+        process.env.MASTER_DATA_TEST_DATABASE_URL,
+      'STOCKTAKE_TEST_DATABASE_URL (hoặc MASTER_DATA_TEST_DATABASE_URL)',
+    );
+    if (process.env.NODE_ENV !== 'test')
+      throw new Error('NODE_ENV=test is required for integration tests');
     process.env.DATABASE_URL = url;
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -58,10 +62,21 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
     salesToken = (await login('kinhdoanh01')).accessToken;
   });
   afterAll(async () => {
+    // Dọn dữ liệu test TRƯỚC khi đóng app: kho "Fictional ...", vật tư
+    // "Fictional ...", phiếu kiểm kê và inventories.opening_stock tạo ở
+    // beforeEach không được sót lại trong DB test.
+    if (db) {
+      try {
+        await cleanupTestFixtures(db, createdKeys);
+      } catch {
+        // Dọn dẹp là best-effort: không được làm FAIL test chỉ vì dọn.
+      }
+    }
     if (app) await app.close();
   });
   beforeEach(async () => {
     const key = 'TV4S_' + randomUUID().replace(/-/g, '').slice(0, 12);
+    createdKeys.push(key);
     const warehouse = await db.warehouse.create({
       data: {
         warehouseCode: key,
