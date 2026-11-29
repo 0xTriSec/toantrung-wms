@@ -73,3 +73,8 @@ scripts/**/*.js
 scripts/**/*.js.map
 scripts/**/*.d.ts
 !scripts/jest.config.js
+# Tuong tu cho backend/scripts/ (ts-node bien dich truc tiep trong thu muc nguon)
+backend/scripts/**/*.js
+backend/scripts/**/*.js.map
+backend/scripts/**/*.d.ts
+!backend/scripts/jest.config.js

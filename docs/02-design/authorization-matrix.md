@@ -46,7 +46,7 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `stock:view` | Xem tồn kho, giá trị tồn, thẻ kho | Có | Có | Có | | | UC04 |
 | `stocktake:manage` | Nhập thực kiểm, truy dòng lệch, xác nhận chênh lệch, gửi yêu cầu | Có | Có | Có | | | UC06, câu 10, 11 |
 | `stocktake:approve` | Duyệt yêu cầu giải quyết chênh lệch | | Có | Có | | | Câu 11 |
-| `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi — GĐ hiện tại: API chỉ-đọc `GET /recovery/returns`, `GET /recovery/returns/summary`, `GET /recovery/returns/:id` trên bảng `material_returns` sẵn có (không tạo/sửa/xóa, không ghi tồn); gợi ý tái sử dụng ở `GET /ai-report/reuse-suggestions` | Có | Có | | | | UC07, câu 15 |
+| `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi — GĐ hiện tại: `GET /recovery/returns`, `GET /recovery/returns/summary`, `GET /recovery/returns/:id`, `GET /recovery/returns/material-suggestions`, `GET /recovery/returns/project-materials` (đọc); `POST /recovery/returns` (tạo phiếu thu hồi, **ghi tồn kho kho `RETURNS`**); `PATCH /recovery/returns/:id` (điều chỉnh **tại chỗ**, giữ nguyên số chứng từ, đảo bút toán cũ rồi ghi bút toán mới, ghi `audit_logs` action `RECOVERY_RETURN_UPDATE`); gợi ý tái sử dụng ở `GET /ai-report/reuse-suggestions` | Có | Có | | | | UC07, câu 15 |
 | `ccdc:manage` | Quản lý công cụ dụng cụ, cấp phát đồng phục | Có | Có | | | | UC08, câu 15 |
 | `costing:adjust` | Điều chỉnh giá cuối tháng — GĐ hiện tại: API chỉ-đọc `GET /costing/overview`, `GET /costing/preview` (preview only, không ghi sổ, chờ BA chốt câu 14, 29 + Fast) | | Có | | | | UC10 |
 | `supplier-order:view-own` | Xem đơn nhập của chính mình | | | | | Có | UC11 |
