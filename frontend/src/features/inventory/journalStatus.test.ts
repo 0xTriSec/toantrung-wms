@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   inboundJournalStatusDisplay,
   outboundJournalStatusDisplay,
@@ -77,11 +77,24 @@ describe('BA 2026-11-27: cột "Trạng thái" của Nhật ký nhập – xuấ
       expect(display.fallback).toBe(false);
     });
 
-    it('RETURN -> giữ nguyên trạng thái phiếu thu hồi, không suy diễn nhầm', () => {
-      expect(resolveJournalStatusDisplay({
+    /**
+     * HỒI QUY (BA 2026-11-29 lần 2): `PENDING_PROCESSING` (mã thô của DB)
+     * phải hiển thị thành nhãn tiếng Việt **"Thu hồi"** — đồng bộ với
+     * Bảng kê phiếu nhập kho (`/inbound-voucher`) + Nhật ký hoạt động
+     * (`/audit-log`). Trước đây hiển thị mã thô -> kế toán không hiểu.
+     */
+    it('RETURN -> PENDING_PROCESSING hiển thị "Thu hồi" (không lộ mã thô)', () => {
+      const display = resolveJournalStatusDisplay({
         sourceType: 'RETURN',
         sourceStatus: 'PENDING_PROCESSING',
-      }).label).toBe('PENDING_PROCESSING');
+      });
+      expect(display.label).toBe('Thu hồi');
+      expect(display.tone).toBe('orange');
+      expect(display.fallback).toBe(false);
+      expect(display.label).not.toContain('PENDING_PROCESSING');
+    });
+
+    it('RETURN -> giữ nguyên trạng thái phiếu thu hồi, không suy diễn nhầm', () => {
       expect(resolveJournalStatusDisplay({
         sourceType: 'RETURN',
         sourceStatus: 'COMPLETED',
@@ -90,6 +103,20 @@ describe('BA 2026-11-27: cột "Trạng thái" của Nhật ký nhập – xuấ
         sourceType: 'RETURN',
         sourceStatus: 'CANCELLED',
       }).label).toBe('Đã hủy');
+    });
+
+    /**
+     * HỒI QUY: trạng thái phiếu thu hồi LẠ -> nhãn trung tính an toàn,
+     * KHÔNG lộ mã thô của DB cho kế toán.
+     */
+    it('RETURN -> trạng thái lạ -> nhãn trung tính, KHÔNG lộ mã thô', () => {
+      const display = resolveJournalStatusDisplay({
+        sourceType: 'RETURN',
+        sourceStatus: 'SOME_WEIRD_STATUS',
+      });
+      expect(display.label).toBe('Đã ghi sổ');
+      expect(display.fallback).toBe(true);
+      expect(display.label).not.toContain('SOME_WEIRD_STATUS');
     });
 
     it('LEDGER / không gắn phiếu gốc -> nhãn trung tính, KHÔNG bịa trạng thái', () => {

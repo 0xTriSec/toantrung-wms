@@ -378,6 +378,10 @@ function ActivityLogTable({ data }: AuditPageProps) {
       : actionFilter === "stocktake-submit" ? "STOCKTAKE_SUBMIT"
       : actionFilter === "stocktake-approve" ? "STOCKTAKE_APPROVE"
       : actionFilter === "stocktake-cancel" ? "STOCKTAKE_CANCEL"
+      // PHIẾU THU HỒI (BA 2026-11-29 lần 2): BE ghi action `RECOVERY_RETURN_CREATE`.
+      : actionFilter === "recovery-return-create" ? "RECOVERY_RETURN_CREATE"
+      // BA 2026-11-29 lần 6: điều chỉnh phiếu thu hồi (sửa tại chỗ).
+      : actionFilter === "recovery-return-update" ? "RECOVERY_RETURN_UPDATE"
       : undefined;
     const backendEntity = entityFilter === "all" ? undefined : entityFilter;
     // adjust không có mã BE tương ứng -> lọc client trên kết quả thật.
@@ -427,8 +431,27 @@ function ActivityLogTable({ data }: AuditPageProps) {
       // BE đã lọc q + action + entity server-side; chỉ lọc bổ sung nhóm + adjust + stocktake client (cho fallback mẫu).
       if (actionFilter === "adjust" && log.action !== "adjust") return false;
       if (actionFilter.startsWith("stocktake-") && log.action !== actionFilter) return false;
+      // PHIẾU THU HỒI: lọc theo `rawAction` (BE ghi `RECOVERY_RETURN_CREATE`).
+      if (actionFilter === "recovery-return-create") {
+        if (String(log.rawAction ?? "").toUpperCase() !== "RECOVERY_RETURN_CREATE") {
+          return false;
+        }
+      }
+      // BA 2026-11-29 lần 6: điều chỉnh phiếu thu hồi.
+      if (actionFilter === "recovery-return-update") {
+        if (String(log.rawAction ?? "").toUpperCase() !== "RECOVERY_RETURN_UPDATE") {
+          return false;
+        }
+      }
       if (entityFilter !== "all") {
-        const want = entityFilter === "inbound-voucher" ? "Phiếu nhập" : entityFilter === "outbound-voucher" ? "Phiếu xuất" : "Đợt kiểm kê";
+        const want =
+          entityFilter === "inbound-voucher"
+            ? "Phiếu nhập"
+            : entityFilter === "outbound-voucher"
+              ? "Phiếu xuất"
+              : entityFilter === "recovery-return"
+                ? "Phiếu thu hồi"
+                : "Đợt kiểm kê";
         if (log.target !== want) return false;
       }
       if (groupFilter !== "all" && log.materialGroup !== groupFilter) return false;
@@ -621,6 +644,17 @@ function ActivityLogTable({ data }: AuditPageProps) {
                   { label: "Xóa đợt kiểm kê", value: "stocktake-cancel" },
                 ],
               },
+              {
+                // PHIẾU THU HỒI (BA 2026-11-29 lần 2 / lần 6)
+                label: "Thu hồi",
+                options: [
+                  { label: "Ghi nhận phiếu thu hồi", value: "recovery-return-create" },
+                  {
+                    label: "Điều chỉnh phiếu thu hồi",
+                    value: "recovery-return-update",
+                  },
+                ],
+              },
             ]}
           />
 
@@ -634,6 +668,7 @@ function ActivityLogTable({ data }: AuditPageProps) {
               { label: "Tất cả đối tượng", value: "all" },
               { label: "Phiếu nhập", value: "inbound-voucher" },
               { label: "Phiếu xuất", value: "outbound-voucher" },
+              { label: "Phiếu thu hồi", value: "recovery-return" },
               { label: "Đợt kiểm kê", value: "stocktake" },
             ]}
           />

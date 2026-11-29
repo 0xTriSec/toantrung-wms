@@ -1,4 +1,4 @@
-/**
+﻿/**
  * NGUỒN SỰ THẬT DUY NHẤT cho cột "Trạng thái" của Nhật ký nhập – xuất.
  *
  * Yêu cầu BA (2026-11-27): cột "Trạng thái" ở `/inventory/journal` trước đây
@@ -23,6 +23,10 @@
  */
 
 import { inboundStatusLabel, normalizeInboundStatus } from '../inbound-voucher/inboundLifecycle';
+import {
+  recoveryReturnStatusDisplay,
+  recoveryReturnStatusLabel,
+} from '../inbound-voucher/recoveryReturnStatus';
 
 /** Loại nguồn của dòng sổ cái (khớp với `sourceType` do BE trả về). */
 export type JournalSourceType = 'RECEIPT' | 'ISSUE' | 'RETURN' | 'LEDGER';
@@ -138,16 +142,17 @@ export function resolveJournalStatusDisplay(input: {
     return outboundJournalStatusDisplay(sourceStatus);
   }
   if (sourceType === 'RETURN') {
-    // Phiếu thu hồi: chuỗi trạng thái tự do của module recovery. Không suy diễn
-    // trạng thái phiếu nhập/xuất cho nguồn này -> hiển thị nguyên trạng nếu có.
+    // Phiếu THU HỒI (bảng `material_returns`): dùng CHUNG nhãn với Bảng kê
+    // phiếu nhập kho + Nhật ký hoạt động qua `recoveryReturnStatus.ts` ->
+    // `PENDING_PROCESSING` hiển thị "Thu hồi" thay vì mã thô của DB.
     const raw = (sourceStatus ?? '').trim();
     if (!raw) return UNLINKED;
-    const upper = raw.toUpperCase();
-    if (upper === 'CANCELLED') return { label: 'Đã hủy', tone: 'red', fallback: false };
-    if (upper === 'COMPLETED' || upper === 'DONE') {
-      return { label: 'Hoàn thành', tone: 'green', fallback: false };
+    const display = recoveryReturnStatusDisplay(raw);
+    if (display) {
+      return { label: display.label, tone: display.tone, fallback: false };
     }
-    return { label: raw, tone: 'blue', fallback: false };
+    // Trạng thái lạ -> nhãn trung tính an toàn, KHÔNG hiển thị mã thô.
+    return { ...NEUTRAL, fallback: true };
   }
 
   // LEDGER / không xác định: không gắn phiếu gốc -> nhãn trung tính, không bịa.
@@ -167,6 +172,13 @@ export function journalStatusLabel(input: {
 }): string {
   return resolveJournalStatusDisplay(input).label;
 }
+
+/**
+ * Nhãn trạng thái PHIẾU THU HỒI — re-export từ nguồn sự thật chung
+ * (`recoveryReturnStatus.ts`) để Bảng kê phiếu nhập kho + Nhật ký hoạt động
+ * dùng CHUNG với Nhật ký Nhập – Xuất, không lệch nhãn giữa các màn hình.
+ */
+export { recoveryReturnStatusLabel, recoveryReturnStatusDisplay };
 
 /** Nhãn vòng đời đầy đủ của phiếu nhập (dùng cho tiêu đề/tooltip nếu cần). */
 export function inboundLifecycleLabel(status: string | null | undefined): string {
