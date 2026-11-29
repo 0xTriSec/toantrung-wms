@@ -389,11 +389,11 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
               where: { materialCode: { in: codes }, stockTake: { status: 'APPROVED', stockTakeDate: { lte: new Date(`${to}T23:59:59.999+07:00`) } } },
               select: {
                 materialCode: true,
+                stockTakeId: true,
                 actualQuantity: true,
-                countedAt: true,
-                stockTake: { select: { stockTakeDate: true, status: true, warehouseId: true } },
+                stockTake: { select: { id: true, stockTakeDate: true, approvedAt: true, status: true, warehouseId: true } },
               },
-              orderBy: { countedAt: 'desc' },
+              orderBy: [{ stockTake: { stockTakeDate: 'desc' } }, { stockTake: { approvedAt: 'desc' } }],
             })
 
         : [],
@@ -406,31 +406,47 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     const warehouseCodeById = new Map(
       (warehouses as any[]).map((w: any) => [w.id, w.warehouseCode ?? w.warehouse_code]),
     );
-    const countMap = new Map<
-      string,
-      { qty: string; date: string | null; countedAt: number }
-    >();
-    for (const c of approvedCounts as any[]) {
-      if (String(c.stockTake?.status ?? '').toUpperCase() !== 'APPROVED') continue;
-      const countedAtMs = c.countedAt ? new Date(c.countedAt).getTime() : NaN;
-      const stockTakeDate = c.stockTake?.stockTakeDate
-        ? new Date(c.stockTake.stockTakeDate).toISOString()
-        : c.countedAt
-          ? new Date(c.countedAt).toISOString()
-          : null;
-      const whCode = String(warehouseCodeById.get(c.stockTake?.warehouseId) ?? '');
-      const key = `${whCode}|${c.materialCode}`;
-      // Giu phieu dem MOI NHAT: `orderBy` cua Prisma chi sort trong pham vi
-      // moi stockTake, nen phai so sanh ngay dem o cap (kho, ma vat tu).
-      const existing = countMap.get(key);
-      if (existing && Number.isFinite(countedAtMs) && existing.countedAt >= countedAtMs) {
-        continue;
+    type ApprovedSession = {
+      stockTakeId: string; warehouseCode: string; materialCode: string;
+      qty: InstanceType<typeof Quantity>; date: string; day: number;
+      approvedAt: number; ambiguous: boolean;
+    };
+    // A session is a StockTakeNote, not an individual detail's countedAt.
+    const sessions = new Map<string, ApprovedSession>();
+    for (const detail of approvedCounts as any[]) {
+      const note = detail.stockTake;
+      if (note?.status !== 'APPROVED' || !note.stockTakeDate) continue;
+      const stockTakeId = note.id ?? detail.stockTakeId;
+      const day = new Date(note.stockTakeDate).getTime();
+      if (!stockTakeId || !Number.isFinite(day)) continue;
+      // stockTakeDate is SQL DATE; compare its calendar value, not countedAt.
+      const date = new Date(day).toISOString();
+      if (date.slice(0, 10) > to) continue;
+      const warehouseCode = warehouseCodeById.get(note.warehouseId);
+      if (!warehouseCode) continue;
+      const key = JSON.stringify([note.warehouseId, detail.materialCode, stockTakeId]);
+      const session = sessions.get(key);
+      if (session) {
+        session.qty = session.qty.plus(detail.actualQuantity);
+      } else {
+        const approval = note.approvedAt ? new Date(note.approvedAt).getTime() : NaN;
+        sessions.set(key, { stockTakeId, warehouseCode, materialCode: detail.materialCode,
+          qty: new Quantity(detail.actualQuantity), date, day,
+          approvedAt: Number.isFinite(approval) ? approval : -Infinity, ambiguous: false });
       }
-      countMap.set(key, {
-        qty: new Quantity(c.actualQuantity ?? 0).toFixed(),
-        date: stockTakeDate,
-        countedAt: Number.isFinite(countedAtMs) ? countedAtMs : -Infinity,
-      });
+    }
+    const countMap = new Map<string, ApprovedSession>();
+    for (const session of sessions.values()) {
+      const key = JSON.stringify([session.warehouseCode, session.materialCode]);
+      const previous = countMap.get(key);
+      if (!previous || session.day > previous.day ||
+          (session.day === previous.day && session.approvedAt > previous.approvedAt)) {
+        countMap.set(key, session);
+      } else if (session.day === previous.day && session.approvedAt === previous.approvedAt &&
+          session.stockTakeId !== previous.stockTakeId) {
+        // Without a unique latest session, keep the configured ledger fallback.
+        previous.ambiguous = true;
+      }
     }
     const items = groups.map((g) => {
       const outboundRaw = g.outbound;
@@ -443,9 +459,9 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       const closingRaw = new Quantity(g.closing);
       const hasClosing = closingRaw.isFinite();
       const closing = hasClosing ? closingRaw : new Quantity(0);
-      const count = countMap.get(`${g.warehouseCode}|${g.materialCode}`);
-      const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined;
-      const actualStock = useCount ? count!.qty : closing;
+      const count = countMap.get(JSON.stringify([g.warehouseCode, g.materialCode]));
+      const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined && !count.ambiguous;
+      const actualStock = useCount ? count!.qty.toFixed() : closing;
       const th = thMap.get(g.materialCode) as any;
       const manualRaw = th?.manualThreshold ?? th?.manual_threshold;
       const manual = manualRaw === null || manualRaw === undefined ? null : new Quantity(manualRaw);

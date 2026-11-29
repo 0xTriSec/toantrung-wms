@@ -1,3 +1,4 @@
+import { PrismaInventoryAdapter } from '../src/modules/ai-assistant/tools/adapters/prisma-inventory.adapter';
 import { AiReportService } from '../src/modules/ai-report/ai-report.service';
 import { spawnSync } from 'child_process';
 import { readFileSync, readdirSync } from 'fs';
@@ -322,6 +323,34 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       await prisma.$executeRaw`DELETE FROM inventory_transactions WHERE id LIKE 'reuse-%'`;
       await prisma.$executeRaw`DELETE FROM material_returns WHERE id LIKE 'reuse-%'`;
     }
+  });
+
+  it('sums all lots from the latest approved count session in PostgreSQL and excludes future sessions', async () => {
+    const ids = ['count-old', 'count-latest', 'count-future'];
+    await prisma.stockTakeNote.createMany({ data: ids.map((id, index) => ({
+      id, stockTakeNumber: id, warehouseId: 'warehouse', stockTakePeriod: '2026-11',
+      stockTakeDate: new Date(['2026-11-01', '2026-11-20', '2026-12-01'][index]),
+      stockTakerId: 'WAREHOUSE_ACCOUNTANT', approvedById: 'GENERAL_ACCOUNTANT',
+      approvedAt: new Date(['2026-11-29', '2026-11-21', '2026-12-02'][index]), status: 'APPROVED',
+    })) });
+    try {
+      await prisma.stockTakeDetail.createMany({ data: [
+        { id: 'count-old-lot1', stockTakeId: 'count-old', batchId: 'lot1', actualQuantity: '999', countedAt: new Date('2026-11-29') },
+        { id: 'count-old-lot2', stockTakeId: 'count-old', batchId: 'lot2', actualQuantity: '888', countedAt: new Date('2026-11-29') },
+        { id: 'count-latest-lot1', stockTakeId: 'count-latest', batchId: 'lot1', actualQuantity: '0.1', countedAt: new Date('2026-11-20') },
+        { id: 'count-latest-lot2', stockTakeId: 'count-latest', batchId: 'lot2', actualQuantity: '0.2', countedAt: new Date('2026-11-21') },
+        { id: 'count-future-lot1', stockTakeId: 'count-future', batchId: 'lot1', actualQuantity: '500', countedAt: new Date('2026-12-01') },
+      ].map((detail) => ({ ...detail, materialCode: 'VT001', systemQuantity: '0', discrepancyQuantity: detail.actualQuantity })) });
+      const adapter = new PrismaInventoryAdapter(prisma);
+      const result = await adapter.getLowStockAlerts({ from: period.from, to: period.to,
+        materialCode: 'VT001', warehouseCode: 'K1', actualStockSource: 'APPROVED_COUNT' });
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({ closing: '0.3', actualCountDate: '2026-11-20T00:00:00.000Z' });
+      const ledger = await adapter.getLowStockAlerts({ from: period.from, to: period.to,
+        materialCode: 'VT001', warehouseCode: 'K1', actualStockSource: 'LEDGER' });
+      expect(ledger.items[0].closing).toBe('867.125');
+      expect(ledger.items[0].actualCountDate).toBeNull();
+    } finally { await prisma.stockTakeNote.deleteMany({ where: { id: { in: ids } } }); }
   });
 
   it('Mela sees a newly posted ledger line on the next identical request', async () => {
