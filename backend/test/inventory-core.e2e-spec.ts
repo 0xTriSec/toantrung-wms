@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { InventoryCoreService } from '../src/modules/inventory-core';
 import type { InventoryPostingInput } from '../src/modules/inventory-core/interfaces/inventory-posting.interface';
+import { assertSafeTestDatabaseUrl } from '../src/common/test-database-guard';
 
 describe('Inventory Core advisory lock with real PostgreSQL', () => {
   let db: PrismaClient;
@@ -13,18 +14,13 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
   const date = new Date('2026-11-09T00:00:00Z');
 
   beforeAll(async () => {
-    const url =
+    const url = assertSafeTestDatabaseUrl(
       process.env.INVENTORY_CORE_TEST_DATABASE_URL ||
-      process.env.INVENTORY_QUERY_TEST_DATABASE_URL;
-    if (
-      process.env.NODE_ENV !== 'test' ||
-      !url ||
-      !new URL(url).pathname.endsWith('_test')
-    ) {
-      throw new Error(
-        'Explicit dedicated PostgreSQL test database ending in _test required',
-      );
-    }
+        process.env.INVENTORY_QUERY_TEST_DATABASE_URL,
+      'INVENTORY_CORE_TEST_DATABASE_URL (hoặc INVENTORY_QUERY_TEST_DATABASE_URL)',
+    );
+    if (process.env.NODE_ENV !== 'test')
+      throw new Error('NODE_ENV=test is required for integration tests');
     db = new PrismaClient({ datasources: { db: { url } } });
     actorId = (
       await db.account.findFirstOrThrow({ where: { status: 'ACTIVE' } })
@@ -50,11 +46,13 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
         unit: 'piece',
       },
     });
-    await db.$transaction((tx) =>
-      core.postInbound(
-        { context: tx },
-        { ...input('opening', '100.000'), sourceType: 'GOODS_RECEIPT' },
-      ),
+    await db.$transaction(
+      (tx) =>
+        core.postInbound(
+          { context: tx },
+          { ...input('opening', '100.000'), sourceType: 'GOODS_RECEIPT' },
+        ),
+      { timeout: 30_000, maxWait: 30_000 },
     );
   });
   afterEach(async () => {
@@ -77,15 +75,26 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
     lines: [{ lineKey: '1', materialId: materialCode, quantity }],
   });
   const post = (source: string, quantity: string) =>
-    db.$transaction((tx) =>
-      core.postOutbound({ context: tx }, input(source, quantity)),
+    db.$transaction(
+      (tx) => core.postOutbound({ context: tx }, input(source, quantity)),
+      // Timeout mac dinh cua Prisma la 5s. Test nay mo HAI transaction song
+      // song: transaction thu hai phai CHO advisory lock cua transaction dau
+      // (pg_advisory_xact_lock) nen thuong vuot 5s va Prisma nem loi
+      // "Unable to start a transaction in the given time" — bien test thanh
+      // do loi moi truong, khong phai loi nghiep vu. Tang timeout de do dung
+      // thoi gian cho lock (van giu nguyen hanh vi serialize).
+      { timeout: 30_000, maxWait: 30_000 },
     );
   const balance = () =>
-    db.$transaction((tx) =>
-      core.getBalance(
-        { context: tx },
-        { warehouseId, materialId: materialCode },
-      ),
+    db.$transaction(
+      (tx) =>
+        core.getBalance(
+          { context: tx },
+          { warehouseId, materialId: materialCode },
+        ),
+      // Doc sau khi cac transaction da xong nen can cho it thoi gian hon
+      // nhung van phai du de khong gap "Unable to start a transaction".
+      { timeout: 30_000, maxWait: 30_000 },
     );
   const movements = (source: string) =>
     db.inventoryTransaction.count({ where: { sourceId: key + '_' + source } });
@@ -98,10 +107,13 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
   });
   it('rolls back movement and balance with the caller transaction', async () => {
     await expect(
-      db.$transaction(async (tx) => {
-        await core.postOutbound({ context: tx }, input('rollback', '5.000'));
-        throw new Error('TEST_CALLER_ROLLBACK');
-      }),
+      db.$transaction(
+        async (tx) => {
+          await core.postOutbound({ context: tx }, input('rollback', '5.000'));
+          throw new Error('TEST_CALLER_ROLLBACK');
+        },
+        { timeout: 30_000, maxWait: 30_000 },
+      ),
     ).rejects.toThrow('TEST_CALLER_ROLLBACK');
     expect(await balance()).toBe('100.000');
     expect(await movements('rollback')).toBe(0);
@@ -136,11 +148,13 @@ describe('Inventory Core advisory lock with real PostgreSQL', () => {
     expect(await balance()).toBe('40.000');
   });
   it('preserves the return posting contract', async () => {
-    await db.$transaction((tx) =>
-      core.postReturn(
-        { context: tx },
-        { ...input('return', '5.000'), sourceType: 'MATERIAL_RETURN' },
-      ),
+    await db.$transaction(
+      (tx) =>
+        core.postReturn(
+          { context: tx },
+          { ...input('return', '5.000'), sourceType: 'MATERIAL_RETURN' },
+        ),
+      { timeout: 30_000, maxWait: 30_000 },
     );
     expect(await balance()).toBe('105.000');
     expect(await movements('return')).toBe(1);
