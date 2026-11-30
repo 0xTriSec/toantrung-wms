@@ -73,6 +73,8 @@ model Account {
   updatedAt          DateTime      @updatedAt @map("updated_at")
   sessions           Session[]
   resetRequests      PasswordResetRequest[]
+  // Người quyết định (duyệt / từ chối) yêu cầu cấp lại mật khẩu.
+  decidedResetRequests PasswordResetRequest[] @relation("ResetDecidedBy")
   authEvents            AuthEvent[]
   goodsReceiptCreators  GoodsReceiptNote[]     @relation("GoodsReceiptCreator")
   goodsReceiptApprovers GoodsReceiptNote[]     @relation("GoodsReceiptApprover")
@@ -118,6 +120,7 @@ model PasswordResetRequest {
   requestedAt  DateTime           @default(now()) @map("requested_at")
   requestIp    String?            @map("request_ip")
   decidedById  String?            @map("decided_by_id")
+  decidedBy    Account?           @relation("ResetDecidedBy", fields: [decidedById], references: [id])
   decidedAt    DateTime?          @map("decided_at")
   rejectReason String?            @map("reject_reason")
 

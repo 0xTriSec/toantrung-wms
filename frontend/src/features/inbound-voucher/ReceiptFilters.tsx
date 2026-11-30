@@ -7,6 +7,8 @@ import { RECOVERY_RETURN_STATUS_OPTIONS } from './recoveryReturnStatus';
 export interface ReceiptFilterValues {
   search: string;
   status?: string;
+  /** Trạng thái phiếu THU HỒI — tách riêng để không dính với select "Trạng thái". */
+  recoveryStatus?: string;
   materialGroup?: string;
   supplier?: string;
   warehouse?: string;
@@ -65,6 +67,7 @@ export default function ReceiptFilters({
     let count = 0;
     if (value.search.trim()) count += 1;
     if (value.status) count += 1;
+    if (value.recoveryStatus) count += 1;
     if (value.materialGroup) count += 1;
     if (value.supplier) count += 1;
     if (value.warehouse) count += 1;
@@ -78,6 +81,7 @@ export default function ReceiptFilters({
     onChange({
       search: '',
       status: undefined,
+      recoveryStatus: undefined,
       materialGroup: undefined,
       supplier: undefined,
       warehouse: undefined,
@@ -154,14 +158,12 @@ export default function ReceiptFilters({
         <Select
           aria-label="Lọc theo trạng thái phiếu thu hồi"
           placeholder="Trạng thái thu hồi"
-          value={
-            value.status?.startsWith(RECOVERY_STATUS_PREFIX) ? value.status : undefined
-          }
+          value={value.recoveryStatus}
           options={recoveryStatusOptions}
           allowClear
           size="middle"
-          onChange={(status) =>
-            onChange({ ...value, status: status ?? undefined })
+          onChange={(recoveryStatus) =>
+            onChange({ ...value, recoveryStatus: recoveryStatus ?? undefined })
           }
           style={{ width: 175, maxWidth: '100%', height: CONTROL_HEIGHT, fontSize: 13.5 }}
         />

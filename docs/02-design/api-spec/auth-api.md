@@ -166,7 +166,7 @@ Các chuyển trạng thái khác trả 409 `INVALID_STATUS_TRANSITION`. Không 
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/users/password-reset-requests?status=PENDING` | Danh sách yêu cầu |
+| GET | `/users/password-reset-requests?status=` | Danh sách yêu cầu. `status` rỗng hoặc `ALL` = **toàn bộ** lịch sử; `PENDING` / `APPROVED` / `REJECTED` = lọc |
 | POST | `/users/password-reset-requests/:id/approve` | Duyệt, hệ thống sinh mật khẩu tạm |
 | POST | `/users/password-reset-requests/:id/reject` | Từ chối, có thể kèm lý do |
 
@@ -179,7 +179,53 @@ Duyệt, response 200:
 }
 ```
 
-Khi duyệt, hệ thống đặt mật khẩu tạm (chỉ lưu bản băm, có hạn dùng `TEMP_PASSWORD_TTL_HOURS`), bắt buộc đổi mật khẩu ở lần đăng nhập sau, thu hồi mọi phiên của tài khoản, và ghi sự kiện. Từ chối: request `{ "reason": "..." }` (không bắt buộc). Lỗi: 403, 404, 409 `REQUEST_ALREADY_DECIDED`.
+Danh sách, response 200 (mỗi phần tử):
+```json
+{
+  "id": "d728e0dd-1391-420c-935a-5041121d3e3f",
+  "username": "giamdoc01",
+  "accountId": "98dd3602-101e-4ace-be4a-13406043abd4",
+  "status": "REJECTED",
+  "requestedAt": "2026-11-30T16:07:48.054Z",
+  "requestIp": "172.20.0.1",
+  "decidedAt": "2026-11-30T16:08:23.977Z",
+  "decidedBy": "ketoantonghop01",
+  "decidedByName": "Kế toán tổng hợp 01",
+  "rejectReason": "admin test log"
+}
+```
+
+| Trường | Ý nghĩa |
+|---|---|
+| `status` | `PENDING` (chờ duyệt) / `APPROVED` (đã duyệt) / `REJECTED` (đã từ chối) |
+| `decidedAt` | Thời điểm quyết định, `null` nếu còn chờ duyệt |
+| `decidedBy` / `decidedByName` | Tài khoản và họ tên người quyết định (quan hệ `decidedBy` → `accounts`) |
+| `rejectReason` | **Lý do từ chối** do Kế toán tổng hợp nhập; `null` nếu không nhập lý do |
+
+Khi duyệt, hệ thống đặt mật khẩu tạm (chỉ lưu bản băm, có hạn dùng `TEMP_PASSWORD_TTL_HOURS`), bắt buộc đổi mật khẩu ở lần đăng nhập sau, thu hồi mọi phiên của tài khoản, và ghi sự kiện. Từ chối: request `{ "reason": "..." }` (không bắt buộc), lưu vào `password_reset_requests.reject_reason`. Lỗi: 400 `VALIDATION_ERROR` (khi `status` lọc không hợp lệ), 403, 404, 409 `REQUEST_ALREADY_DECIDED`.
+
+### 4.1 Lịch sử yêu cầu cấp lại mật khẩu (bổ sung 2026-11-30)
+
+**Vấn đề gốc:** bảng "Yêu cầu cấp lại mật khẩu" chỉ tải `status=PENDING` và API **không trả** `rejectReason` / `decidedBy`. Kết quả: sau khi Kế toán tổng hợp từ chối, yêu cầu **biến mất khỏi bảng** và lý do từ chối **không tra được ở bất kỳ đâu** (bảng `auth_events` có sự kiện `PASSWORD_RESET_REJECTED` nhưng trang "Lịch sử đăng nhập" chỉ đọc `LOGIN_SUCCESS` / `LOGIN_FAILED`; trang Nhật ký hoạt động `/audit-log` đọc bảng `audit_logs` — hai nguồn tách biệt).
+
+**Quyết định thiết kế:** nguồn sự thật của luồng này là bảng `password_reset_requests`; **không** ghi thêm vào `audit_logs` để tránh log trùng và tránh ảnh hưởng lịch sử các chứng từ khác.
+
+| Nơi | Thay đổi |
+|---|---|
+| BE `listResetRequests(status?)` | Mặc định (`status` rỗng / `ALL`) trả **toàn bộ** lịch sử thay vì chỉ `PENDING`; validate `status` ∈ {ALL, PENDING, APPROVED, REJECTED}, sai → 400 `VALIDATION_ERROR`; trả thêm `decidedAt`, `decidedBy`, `decidedByName`, `rejectReason` (**additive**, không đổi contract) |
+| BE schema | Thêm quan hệ `PasswordResetRequest.decidedBy` → `accounts` (FK `decided_by_id`, `ON DELETE SET NULL` để giữ dòng lịch sử khi xoá tài khoản) + migration `20261130162319_add_reset_request_decided_by_fk` |
+| FE `ResetRequestsPage.tsx` | Bộ lọc trạng thái (mặc định **Tất cả trạng thái**); cột **Người xử lý**, **Thời gian xử lý**, **Lý do từ chối**; badge màu theo trạng thái; yêu cầu `PENDING` xếp lên trên; yêu cầu đã xử lý chỉ hiện "Đã xử lý" (không còn nút Duyệt/Từ chối) |
+
+**Không đổi:** endpoint, phương thức HTTP, tên route, tên bảng/cột DB, logic duyệt/từ chối, tab "Lịch sử đăng nhập", trang Nhật ký hoạt động `/audit-log`, ma trận quyền.
+
+### 4.2 Tắt ETag của API (bổ sung 2026-11-30)
+
+Express mặc định sinh header `ETag` cho mọi response. Khi shape response thay đổi (thêm/bớt field — ví dụ thêm `rejectReason`), browser gửi `If-None-Match` và nhận `304 Not Modified` → axios đọc `res.data` **rỗng** mà **không có lỗi rõ ràng** → bảng hiển thị trống dù API trả 200 với dữ liệu.
+
+Đây là lỗi **chung của toàn hệ thống**, không riêng tính năng này: bất kỳ API nào đổi shape response đều có nguy cơ client đọc cache cũ. `main.ts` đã đặt `app.getHttpAdapter().getInstance().set('etag', false)` để API trả dữ liệu mới mỗi lần. Tài nguyên tĩnh (JS/CSS) vẫn được cache bởi nginx với `Cache-Control: public, immutable` — không ảnh hưởng.
+
+Test hồi quy: `backend/src/modules/user-role/reset-request-history.spec.ts` (8 case), `frontend/src/features/user-role/resetRequestsPage.test.tsx` (7 case).
+
 
 BA yêu cầu "mật khẩu mới được lưu trong mục thông báo". Nhóm đề xuất chỉ hiển thị mật khẩu một lần cho Kế toán tổng hợp thay vì lưu dạng đọc được. Chờ BA xác nhận (câu hỏi 28).
 

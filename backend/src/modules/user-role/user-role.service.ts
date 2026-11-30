@@ -633,11 +633,37 @@ export class UserRoleService {
 
   async listResetRequests(status?: string) {
     const where: any = {};
-    if (status) where.status = status;
+    const st = String(status ?? '').trim().toUpperCase();
+    if (st && st !== 'ALL') {
+      const allowed = ['PENDING', 'APPROVED', 'REJECTED'];
+      if (!allowed.includes(st)) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Trạng thái lọc không hợp lệ (ALL | PENDING | APPROVED | REJECTED)',
+        });
+      }
+      where.status = st;
+    }
     const items = await this.prisma.passwordResetRequest.findMany({
-      where, include: { account: true }, orderBy: { requestedAt: 'desc' }, take: 100,
+      where,
+      include: { account: true, decidedBy: { select: { username: true, fullName: true } } },
+      orderBy: [{ status: 'asc' }, { requestedAt: 'desc' }],
+      take: 100,
     });
-    return items.map((r) => ({ id: r.id, username: r.account.username, accountId: r.accountId, status: r.status, requestedAt: r.requestedAt, requestIp: r.requestIp }));
+    return items.map((r) => ({
+      id: r.id,
+      username: r.account.username,
+      accountId: r.accountId,
+      status: r.status,
+      requestedAt: r.requestedAt,
+      requestIp: r.requestIp,
+      // Lịch sử quyết định: để Kế toán tổng hợp tra được lý do từ chối.
+      decidedAt: r.decidedAt,
+      decidedBy: r.decidedBy?.username ?? null,
+      decidedByName: r.decidedBy?.fullName ?? null,
+      rejectReason: r.rejectReason ?? null,
+    }));
   }
 
   async approveReset(id: string, decidedById: string) {

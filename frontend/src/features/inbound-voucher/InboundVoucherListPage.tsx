@@ -287,6 +287,7 @@ export default function InboundVoucherListPage() {
     useState<ReceiptFilterValues>({
       search: '',
       status: undefined,
+      recoveryStatus: undefined,
       materialGroup: undefined,
       supplier: undefined,
       warehouse: undefined,
@@ -476,9 +477,10 @@ export default function InboundVoucherListPage() {
         warehouseCode: r.warehouseCode ?? 'THUHOI',
         receiptType: 'Thu hồi',
         confirmedBy: null,
-        // Phiếu thu hồi đã ghi tồn ngay khi tạo -> hiển thị "Hoàn thành"
-        // nếu BE báo COMPLETED, còn lại là trạng thái vòng đời của thu hồi.
-        status: 'recorded',
+        // Phiếu thu hồi đã ghi tồn ngay khi tạo. SAU KHI HỦY phải hiện
+        // `status: 'cancelled'` như mọi phiếu nhập khác — nếu vẫn 'recorded'
+        // thì bảng kê lọc/hành xử sai và phiếu trông như biến mất.
+        status: r.status === 'CANCELLED' ? 'cancelled' : 'recorded',
         // Trạng thái thô của phiếu thu hồi -> ReceiptStatusTag hiển thị nhãn
         // đúng ("Thu hồi" / "Hoàn thành" / "Đã hủy").
         recoveryStatus: r.status,
@@ -812,10 +814,10 @@ export default function InboundVoucherListPage() {
       // Trạng thái phiếu thu hồi dùng MÃ RIÊNG (`recovery:<STATUS>`) để không
       // lẫn với trạng thái phiếu nhập kho (BA 2026-11-29 lần 2).
       const isRecoveryFilter = Boolean(
-        filters.status?.startsWith(RECOVERY_STATUS_PREFIX),
+        filters.recoveryStatus?.startsWith(RECOVERY_STATUS_PREFIX),
       );
       const recoveryWanted = isRecoveryFilter
-        ? filters.status!.slice(RECOVERY_STATUS_PREFIX.length)
+        ? filters.recoveryStatus!.slice(RECOVERY_STATUS_PREFIX.length)
         : null;
 
       const matchesStatus = recoveryWanted
@@ -1030,6 +1032,22 @@ export default function InboundVoucherListPage() {
           }
           return;
         }
+        // PHẢI dừng ở đây. Nếu rơi tiếp xuống nhánh phiếu nhập/localStorage,
+        // `cancelReceipt` trả false (id thu hồi không có ở localStorage) ->
+        // báo "Không thể hủy phiếu nhập kho" DÙ BE ĐÃ HỦY THÀNH CÔNG.
+        await refreshReceipts();
+        // BA 2026-11-30: nếu kế toán đang lọc "Thu hồi", phiếu vừa đổi sang
+        // "Đã hủy" sẽ rời khỏi bộ lọc. Clear CHỈ filter trạng thái thu hồi
+        // (giữ lại từ khoá/kho khác) để phiếu VẪN HIỆN trong bảng, ngay dưới
+        // nhãn "Đã hủy" — cùng hành vi với hủy phiếu nhập kho.
+        if (filters.recoveryStatus) {
+          setFilters((prev) => ({ ...prev, recoveryStatus: undefined }));
+        }
+        notifyInventoryChanged('inbound-changed');
+        setCancelReceiptId(null);
+        setCancelReason('');
+        messageApi.success('Đã hủy phiếu thu hồi, tồn kho đã được đảo lại');
+        return;
       }
       const api = apiVouchers.find((v) => v.id === cancelReceiptId);
       if (api) {
@@ -1073,12 +1091,7 @@ export default function InboundVoucherListPage() {
       setCancelReceiptId(null);
       setCancelReason('');
 
-      const wasRecovery = recoveryReturns.some((r) => r.id === cancelReceiptId);
-      messageApi.success(
-        wasRecovery
-          ? 'Đã hủy phiếu thu hồi, tồn kho đã được đảo lại'
-          : 'Đã hủy phiếu nhập kho thành công',
-      );
+      messageApi.success('Đã hủy phiếu nhập kho thành công');
     } catch {
       messageApi.error(
         'Có lỗi xảy ra khi hủy phiếu nhập kho',

@@ -717,11 +717,16 @@ export class RecoveryService {
         // 1. Đảo bút toán tăng tồn (dùng chung helper với `update`).
         await this.reverseInventoryPosting(tx, existing, existing.inventoryTransactions);
 
-        // 2. Xoá bút toán + dòng chứng từ cũ; giữ lại header (status = CANCELLED).
+        // 2. Xoá BÚT TOÁN cũ; GIỮ LẠI `material_return_details`.
+        //
+        // BA 2026-11-30: nếu xoá cả dòng chứng từ thì `GET /recovery/returns`
+        // trả `lines: []`, FE `flatMap` không tạo được row -> phiếuBIẾN MẤT
+        // khỏi bảng kê sau khi hủy (lỗi nghiêm trọng). Chứng từ đã hủy vẫn
+        // phải hiện nhãn "Đã hủy" để kế toán đối chiếu lịch sử. Tồn kho đã
+        // được đảo ở bước 1 nên dòng chỉ còn ý nghĩa lịch sử, không ghi tồn.
         await tx.inventoryTransaction.deleteMany({
           where: { sourceType: 'MATERIAL_RETURN', sourceId: id },
         });
-        await tx.materialReturnDetail.deleteMany({ where: { returnId: id } });
 
         const cancelled = await tx.materialReturn.update({
           where: { id },

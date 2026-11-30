@@ -277,7 +277,7 @@ Quyền: `recovery:manage`. Body: `{ "reason"?: string }` (tối đa 500 ký t�
 Hủy **tại chỗ**, giữ nguyên `returnNumber`. Trong **một transaction**:
 
 1. Đảo bút toán `RETURN`: trừ `closing_stock` và `total_imported` tại đúng kho/vật tư/lô.
-2. Xoá `inventory_transactions` (`sourceType=MATERIAL_RETURN`, `sourceId=id`) và `material_return_details`.
+2. Xoá `inventory_transactions` (`sourceType=MATERIAL_RETURN`, `sourceId=id`). **GIỮ LẠI `material_return_details`** — dòng vật tư là lịch sử đối chiếu; nếu xoá, `GET /recovery/returns` trả `lines: []` và bảng kê **mất hẳn phiếu** (xem `confirmed-business-rules.md`, BA 2026-11-30).
 3. `materialReturn.update({ status: 'CANCELLED' })` — **không xoá header**.
 4. Ghi `audit_logs` action `RECOVERY_RETURN_CANCEL` kèm `before`/`after`/`reason`.
 
@@ -285,4 +285,8 @@ Response: `RecoveryReturnResponseDto` (status `CANCELLED`). Lỗi: `404 RECOVERY
 `400 RECOVERY_RETURN_CANCELLED` khi hủy lần 2; `409 INVENTORY_UPDATE_FAILED` nếu không đảo được tồn.
 
 Khác `PATCH /returns/:id` (điều chỉnh nội dung, giữ trạng thái): endpoint này **không nhận** `lines`,
-chỉ chuyển trạng thái. Cả hai endpoint đều additive — client cũ không bị ảnh hưởng.
+chỉ chuyển trạng thái.
+
+**Hiển thị sau khi hủy (BA 2026-11-30)**: phiếu **vẫn xuất hiện** trong `/inbound-voucher`
+với nhãn trạng thái **"Đã hủy"** — y hệt hủy phiếu nhập kho. FE gán `status: 'cancelled'`
+cho dòng thu hồi đã hủy và tự clear bộ lọc trạng thái thu hồi sau khi hủy. Cả hai endpoint đều additive — client cũ không bị ảnh hưởng.

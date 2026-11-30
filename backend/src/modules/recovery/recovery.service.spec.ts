@@ -730,7 +730,7 @@ describe('RecoveryService.cancel — hủy phiếu thu hồi (BA 2026-11-30)', (
     expect(tx.inventoryTransaction.deleteMany).toHaveBeenCalledWith({
       where: { sourceType: 'MATERIAL_RETURN', sourceId: id },
     });
-    expect(tx.materialReturnDetail.deleteMany).toHaveBeenCalledWith({ where: { returnId: id } });
+    expect(tx.materialReturnDetail.deleteMany).not.toHaveBeenCalled(); // giữ dòng để phiếu vẫn hiện trong bảng kê
     // Khong co lenh xoa header va khong doi returnNumber.
     expect(tx.materialReturn.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id }, data: { status: 'CANCELLED' } }),

@@ -83,5 +83,28 @@ describe('Bảng kê — ngày thu hồi DD/MM/YYYY và hủy phiếu thu hồi'
       'ret-1',
       'Hủy do thu hồi nhầm công trình',
     ));
+    // LỖI NGHIÊM TRỌNG ĐÃ SỬA: trước đây sau khi BE hủy thành công, code
+    // rơi tiếp xuống nhánh phiếu nhập/localStorage -> báo "Không thể hủy
+    // phiếu nhập kho" DÙ phiếu đã bị hủy. Không được tái diễn.
+    await waitFor(() => expect(screen.getByText(/Đã hủy phiếu thu hồi/)).toBeTruthy());
+    expect(screen.queryByText('Không thể hủy phiếu nhập kho')).toBeNull();
+    expect(screen.queryByText('Không thể hủy phiếu thu hồi')).toBeNull();
+  });
+
+  it('sau huy phieu van HHIEN THI trong bang ke voi nhan "Da huy" (khong bien mat)', async () => {
+    // BE giữ lại material_return_details khi hủy -> lines KHÔNG rỗng.
+    // Trước đây service xoá details, FE flatMap không tạo row -> mất phiếu.
+    G.__recList = vi.fn(async () => ({
+      items: [recovery({ status: 'CANCELLED' })],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+    }));
+    renderList();
+    await waitFor(() => expect(screen.getByText('TH2026000001')).toBeTruthy());
+    const row = screen.getByText('TH2026000001').closest('tr') as HTMLElement;
+    expect(row.textContent).toContain('Đã hủy');
+    // Không được hiện nút Hủy trên dòng đã hủy (tránh hủy lần 2).
+    expect(Array.from(row.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Hủy')).toBe(false);
   });
 });
