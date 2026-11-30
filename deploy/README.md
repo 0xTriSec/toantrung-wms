@@ -48,6 +48,16 @@ bash deploy/scripts/02-deploy.sh
 Script: chặn secret mẫu → build → up (giữ volume) → `prisma migrate deploy` →
 `prisma seed` (roles/quyền + admin đầu tiên, không tạo acc thử) → kiểm tra ps + loopback.
 
+> **Lưu ý `COOKIE_SECURE`**: script CHẶN `COOKIE_SECURE=false` vì production
+> cần HTTPS. VPS hiện chạy `http://103.252.136.163` (chưa có domain/TLS) nên
+> đã chốt giữ `false` — session refresh có thể mất trên HTTP. Khi đã cấu hình
+> HTTPS + domain, bật `COOKIE_SECURE=true` và `FRONTEND_URL=https://wms.<domain>`.
+
+> **Lưu ý seed**: `npm run prisma:seed` chạy `ts-node prisma/seed.ts`, nên image
+> runtime BẮT BUỘC phải có `tsconfig.json` (đã thêm `COPY` trong
+> `backend/Dockerfile`). Thiếu nó → `Unknown file extension ".ts"` và deploy
+> dừng ở bước seed.
+
 Rollback (không xóa DB):
 ```bash
 bash deploy/scripts/03-rollback.sh            # xem image cũ
