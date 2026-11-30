@@ -241,14 +241,21 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     detailText(detail, ["reason"]) ||
     "";
   const note = detailText(detail, ["after", "note"]) || detailText(detail, ["note"]) || "";
+  const upperRaw = String(item.action || "").toUpperCase();
   /**
    * Tóm tắt thay đổi SỐ LƯỢNG vật tư của phiếu thu hồi (BA 2026-11-29 lần 6).
    *
    * Vì sao cần: khi điều chỉnh, trạng thái phiếu KHÔNG đổi (vẫn "Thu hồi")
    * -> cột GIÁ TRỊ CŨ/MỚI chỉ hiện "Trạng thái: Thu hồi" ở cả hai bên,
    * kế toán không thấy ĐÃ đổi gì. Phải so sánh TỪNG DÒNG vật tư.
+   *
+   * BA 2026-11-30: CHỈ áp dụng cho `RECOVERY_RETURN_UPDATE`. Khi hủy phiếu,
+   * dòng material_return_details bị xóa -> diff sẽ hiện "CABINET: 9 -> (trống)"
+   * thay vì trạng thái "Thu hồi -> Đã hủy" mà kế toán cần thấy.
    */
-  const recoveryLineDiff = describeRecoveryLineDiff(detail);
+  const recoveryLineDiff = upperRaw.includes("RECOVERY_RETURN_UPDATE")
+    ? describeRecoveryLineDiff(detail)
+    : null;
   // G5: hiển thị giá trị cũ/mới bằng tiếng Việt nghiệp vụ.
   const oldValue = recoveryLineDiff
     ? recoveryLineDiff.before
@@ -262,7 +269,6 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     : afterStatus
       ? `Trạng thái: ${viStatus(afterStatus)}`
       : cancelReason || rejectReason || note || "—";
-  const upperRaw = String(item.action || "").toUpperCase();
   // PHIẾU THU HỒI (BA 2026-11-29 lần 2): BE ghi action `RECOVERY_RETURN_CREATE`.
   const isRecoveryReturn = entity === "recovery-return";
   /**
@@ -277,9 +283,16 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_UPDATE");
   const isRecoveryCreate =
     isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_CREATE");
+  // BA 2026-11-30: hủy phiếu thu hồi phải hiện "Hủy phiếu thu hồi",
+  // không rơi về nhãn chung "Hủy phiếu nhập kho".
+  const isRecoveryCancel =
+    isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_CANCEL");
   const reason =
     (isRecoveryUpdate
       ? "Điều chỉnh phiếu thu hồi — sửa số lượng/tình trạng vật tư tại chỗ, giữ nguyên số chứng từ"
+      : "") ||
+    (isRecoveryCancel
+      ? "Hủy phiếu thu hồi — đảo bút toán tồn kho, giữ nguyên số chứng từ"
       : "") ||
     cancelReason ||
     rejectReason ||

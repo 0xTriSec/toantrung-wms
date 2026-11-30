@@ -203,3 +203,45 @@ describe('Nhat ky hoat dong — ĐIỀU CHỈNH PHIẾU THU HỒI (RECOVERY_RETU
     expect(entry.rawAction).toBe('RECOVERY_RETURN_UPDATE');
   });
 });
+
+/**
+ * BA 2026-11-30: hủy phiếu thu hồi đã ghi tồn phải hiện trong /audit-log
+ * với nhãn "Hủy", trạng thái trước/sau "Thu hồi" -> "Đã hủy",
+ * và lý do KHÔNG được gộp nhầm thành "Hủy phiếu nhập".
+ */
+describe('Nhat ky hoat dong — HỦY PHIẾU THU HỒI (RECOVERY_RETURN_CANCEL)', () => {
+  const base = {
+    id: 'log-rec-cancel-1',
+    createdAt: '2026-11-30T03:00:00.000Z',
+    entity: 'recovery-return',
+    entityId: 'aaaaaaaa-1111-4111-8111-111111111111',
+    actorId: 'ktk-1',
+    actorUsername: 'ketoankho01',
+    actorName: 'Kế toán tổng hợp 01',
+  };
+  const detail = {
+    before: {
+      returnNumber: 'TH2026000001',
+      status: 'PENDING_PROCESSING',
+      lines: [{ materialCode: 'CABINET', quantity: '9' }],
+    },
+    after: {
+      returnNumber: 'TH2026000001',
+      status: 'CANCELLED',
+      lines: [],
+    },
+    reason: 'Hủy do thu hồi nhầm công trình',
+  };
+
+  it('hien Huy / Phieu thu hoi / TH... va old->new la Thu hoi -> Da huy', () => {
+    const entry = mapAuditItemToEntry({ ...base, action: 'RECOVERY_RETURN_CANCEL', detail });
+    expect(entry.action).toBe('cancel');
+    expect(entry.target).toBe('Phiếu thu hồi');
+    expect(entry.reference).toBe('TH2026000001');
+    expect(entry.reason).toContain('Hủy phiếu thu hồi');
+    expect(entry.reason).not.toContain('Hủy phiếu nhập');
+    expect(entry.oldValue).toContain('Thu hồi');
+    expect(entry.newValue).toContain('Đã hủy');
+    expect(entry.rawAction).toBe('RECOVERY_RETURN_CANCEL');
+  });
+});

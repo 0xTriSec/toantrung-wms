@@ -23,6 +23,7 @@ import { validated } from '../../common/validation';
 import { RecoveryService } from './recovery.service';
 import {
   CreateRecoveryReturnDto,
+  CancelRecoveryReturnDto,
   ListRecoveryReturnsDto,
   RecoveryMaterialSuggestionDto,
   RecoveryProjectMaterialSuggestionDto,
@@ -143,6 +144,27 @@ export class RecoveryController {
    *  - ghi `audit_logs` action `RECOVERY_RETURN_UPDATE` (before/after) để
    *    `/audit-log` hiện đúng thao tác "Điều chỉnh".
    */
+  /**
+   * BA 2026-11-30: HỦY phiếu thu hồi tại chỗ — giữ nguyên số chứng từ,
+   * đảo bút toán tồn kho trong cùng transaction và ghi audit log
+   * `RECOVERY_RETURN_CANCEL` để `/audit-log` hiện đúng lịch sử.
+   *
+   * Khác `PATCH /returns/:id` (điều chỉnh nội dung): endpoint này chỉ chuyển
+   * trạng thái sang CANCELLED, KHÔNG nhận dòng vật tư mới.
+   */
+  @Patch('returns/:id/cancel')
+  @ApiOperation({
+    summary: 'Hủy phiếu thu hồi (đảo tồn kho, giữ nguyên số chứng từ)',
+  })
+  @ApiOkResponse({ type: RecoveryReturnResponseDto })
+  cancel(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() body: CancelRecoveryReturnDto,
+  ) {
+    return this.service.cancel(actor, id, body?.reason);
+  }
+
   @Patch('returns/:id')
   @ApiOperation({
     summary: 'Điều chỉnh phiếu thu hồi (sửa tại chỗ, giữ nguyên số chứng từ)',

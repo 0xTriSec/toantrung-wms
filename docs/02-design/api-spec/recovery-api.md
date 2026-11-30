@@ -269,3 +269,20 @@ Bộ lọc: `/audit-log` có thêm lựa chọn **"Điều chỉnh phiếu thu h
 - Nghiệp vụ đã chốt: [../01-business/confirmed-business-rules.md](../01-business/confirmed-business-rules.md) (mục "Điều chỉnh PHIẾU THU HỒI — SỬA TẠI CHỖ, GIỮ SỐ CHỨNG TỪ", BA 2026-11-29 lần 6).
 - Ma trận quyền: [../authorization-matrix.md](../authorization-matrix.md) (`recovery:manage`).
 - Thiết kế sổ cái tồn kho: [../backend/inventory-core-design.md](../backend/inventory-core-design.md).
+
+### `PATCH /api/v1/recovery/returns/:id/cancel` — hủy phiếu thu hồi (BA 2026-11-30)
+
+Quyền: `recovery:manage`. Body: `{ "reason"?: string }` (tối đa 500 ký tự).
+
+Hủy **tại chỗ**, giữ nguyên `returnNumber`. Trong **một transaction**:
+
+1. Đảo bút toán `RETURN`: trừ `closing_stock` và `total_imported` tại đúng kho/vật tư/lô.
+2. Xoá `inventory_transactions` (`sourceType=MATERIAL_RETURN`, `sourceId=id`) và `material_return_details`.
+3. `materialReturn.update({ status: 'CANCELLED' })` — **không xoá header**.
+4. Ghi `audit_logs` action `RECOVERY_RETURN_CANCEL` kèm `before`/`after`/`reason`.
+
+Response: `RecoveryReturnResponseDto` (status `CANCELLED`). Lỗi: `404 RECOVERY_RETURN_NOT_FOUND`;
+`400 RECOVERY_RETURN_CANCELLED` khi hủy lần 2; `409 INVENTORY_UPDATE_FAILED` nếu không đảo được tồn.
+
+Khác `PATCH /returns/:id` (điều chỉnh nội dung, giữ trạng thái): endpoint này **không nhận** `lines`,
+chỉ chuyển trạng thái. Cả hai endpoint đều additive — client cũ không bị ảnh hưởng.

@@ -132,6 +132,22 @@ export async function updateRecoveryReturn(
   return res.data as RecoveryReturn;
 }
 
+/**
+ * HỦY phiếu thu hồi — hủy TẠI CHỖ (BA 2026-11-30).
+ *
+ * BE đảo bút toán tồn kho trong cùng transaction, giữ nguyên `returnNumber`
+ * và ghi audit `RECOVERY_RETURN_CANCEL`. Không có API tạo phiếu đỏ nào.
+ */
+export async function cancelRecoveryReturn(
+  id: string,
+  reason?: string,
+): Promise<RecoveryReturn> {
+  const res = await api.patch(`/recovery/returns/${id}/cancel`, {
+    ...(reason ? { reason } : {}),
+  });
+  return res.data as RecoveryReturn;
+}
+
 /** Gợi ý vật tư có thể thu hồi (tồn kho thu hồi + vật tư đã xuất cho công trình). */
 export async function fetchRecoveryMaterialSuggestions(params: {
   projectId?: string;
