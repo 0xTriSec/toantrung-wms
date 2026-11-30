@@ -121,6 +121,23 @@ describe('Inventory Query', () => {
       ).total,
     ).toBe(0);
   });
+  it('filters material/lot/warehouse/project codes case-insensitively (BA 2026-11-30)', async () => {
+    const dto = Object.assign(new JournalQueryDto(), {
+      to: '2026-11-04',
+    });
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { materialCode: 'vt001' }))).total,
+    ).toBe(4);
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { materialCode: 'VT001' }))).total,
+    ).toBe(4);
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { lotCode: 'l1' }))).total,
+    ).toBe(3);
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { warehouseCode: 'k1' }))).total,
+    ).toBe(4);
+  });
   it('rejects inverted periods before reading source', async () => {
     await expect(
       service.report(Object.assign(query(), { from: '2026-12-01' })),

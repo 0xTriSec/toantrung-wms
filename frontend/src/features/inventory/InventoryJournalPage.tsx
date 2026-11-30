@@ -6,6 +6,12 @@ import { getAllStockTransactions, getMaterial, inventoryAsOf, type StockTransact
 import { fetchInventoryJournal, type JournalMovement } from './journalApi';
 import { resolveJournalStatusDisplay } from './journalStatus';
 import { normalizeRecoveryReturnStatus } from '../inbound-voucher/recoveryReturnStatus';
+import {
+  INBOUND_OPERATION_OPTIONS,
+  classifyInboundOperation,
+  matchesInboundOperation,
+  type InboundOperationGroup,
+} from './journalOperationGroup';
 import { subscribeInventoryChanged } from './inventoryRealtime';
 import { useStablePolling } from '../notifications/polling';
 import { Badge, DataTable, FilterSelect, PageHeader, Pagination, SearchBox } from './components';
@@ -13,7 +19,9 @@ import VoucherPrint02VT from '../../components/VoucherPrint02VT';
 import { Button, Modal, Space } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 
-type JournalOperationType = 'all' | StockTransaction['operationType'] | string;
+// BA 2026-11-30: dropdown "Loại nghiệp vụ" dùng 5 nhóm NHẬP do BA chốt,
+// định nghĩa tại journalOperationGroup.ts (không đụng transaction_type thô).
+type JournalOperationType = InboundOperationGroup;
 type JournalStockType = 'all' | StockTransaction['stockType'];
 type JournalTransactionType = 'all' | StockTransaction['type'];
 
@@ -80,6 +88,16 @@ const apiOperationLabels: Record<string, string> = {
   RETURN: 'Nhập trả hàng',
   REVERSE_IN: 'Đảo tồn',
 };
+
+function operationGroupLabel(
+  row: Parameters<typeof classifyInboundOperation>[0],
+): string {
+  const group = classifyInboundOperation(row);
+  return (
+    INBOUND_OPERATION_OPTIONS.find((option) => option.value === group)?.label ??
+    operationLabel(row.transactionType ?? '')
+  );
+}
 
 function operationLabel(code: string): string {
   return (
@@ -407,7 +425,9 @@ export default function InventoryJournalPage() {
       to: to || undefined,
       warehouseCode: warehouse === 'all' ? undefined : warehouse,
       stockType: stockType === 'all' ? undefined : stockType,
-      operationType: operationType === 'all' ? undefined : operationType,
+      // BA 2026-11-30: nhóm nghiệp vụ BA (PURCHASE/FINISHED/...) không phải mã
+      // transaction_type thô của BE -> lọc client-side trong filteredRecords.
+      // Gửi nhóm xuống BE sẽ bị so sánh `m.operationType !== group` -> 0 dòng.
       direction: type === 'all' ? undefined : type === 'in' ? 'IN' : 'OUT',
       lotCode: lotCode.trim() || undefined,
       projectCode: projectCode.trim() || undefined,
@@ -496,7 +516,22 @@ export default function InventoryJournalPage() {
       && (warehouse === 'all' || record.transaction.warehouse === warehouse)
       && (stockType === 'all' || record.transaction.stockType === stockType)
       && (type === 'all' || record.transaction.type === type)
-      && (operationType === 'all' || record.transaction.operationType === operationType)
+      && matchesInboundOperation(
+        record.movement
+          ? {
+              transactionType: record.movement.operationType,
+              sourceType: record.movement.sourceType,
+              partnerCode: record.movement.partnerCode,
+              projectCode: record.movement.projectCode,
+              description: record.movement.description,
+            }
+          : {
+              transactionType: record.transaction.operationType,
+              description: record.transaction.description,
+              projectCode: record.transaction.projectCode,
+            },
+        operationType,
+      )
       && (!normalizedLot || record.transaction.lotCode?.toLocaleLowerCase('vi').includes(normalizedLot))
       && (!normalizedProject || record.transaction.projectCode?.toLocaleLowerCase('vi').includes(normalizedProject))
       && (!normalizedMaterial || record.transaction.materialCode.toLocaleLowerCase('vi').includes(normalizedMaterial))
@@ -599,7 +634,15 @@ export default function InventoryJournalPage() {
         {transaction.voucher}
       </button>,
       <span className={`type ${transaction.type}`}>{transaction.type === 'in' ? 'Nhập' : 'Xuất'}</span>,
-      operationLabel(transaction.operationType),
+      apiRow
+        ? operationGroupLabel({
+            transactionType: apiRow.operationType,
+            sourceType: apiRow.sourceType,
+            partnerCode: apiRow.partnerCode,
+            projectCode: apiRow.projectCode,
+            description: apiRow.description,
+          })
+        : operationLabel(transaction.operationType),
       transaction.description,
       transaction.materialCode,
       record.materialName,
@@ -675,9 +718,9 @@ export default function InventoryJournalPage() {
           </JournalField>
           <JournalField label="Loại nghiệp vụ">
             <select value={operationType} onChange={(event) => setOperationType(event.target.value as JournalOperationType)} aria-label="Loại nghiệp vụ">
-              <option value="all">Tất cả nghiệp vụ{useApi ? '' : ` (${allTransactions.length})`}</option>
-              {(Object.entries(operationLabels) as Array<[StockTransaction['operationType'], string]>).map(([value, label]) => (
-                <option key={value} value={value}>{label}{useApi ? '' : ` (${operationCounts.get(value) ?? 0})`}</option>
+              <option value="all">Tất cả nghiệp vụ</option>
+              {INBOUND_OPERATION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
               ))}
             </select>
           </JournalField>
