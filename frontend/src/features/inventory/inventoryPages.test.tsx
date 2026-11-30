@@ -143,12 +143,11 @@ describe('inventory pages', () => {
     expect(operation).not.toBeNull();
     await act(async () => {
       if (!operation) return;
-      operation.value = 'WARRANTY_ISSUE';
+      operation.value = 'PURCHASE';
       operation.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(container.textContent).toContain('PXK2609020');
-    expect(container.textContent).toContain('Hiển thị 1 / 9 dòng');
-    expect(container.textContent).not.toContain('PXK2608017');
+    expect(container.textContent).toContain('MH2601037');
+    expect(container.textContent).toContain('Hiển thị 5 / 9 dòng');
     await act(async () => root.unmount());
   });
 

@@ -82,14 +82,23 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
         'Chưa cấu hình contract nguồn kho INVENTORY_QUERY_POLICY',
       );
     const conditions: Prisma.Sql[] = [];
+    // BA 2026-11-30: mã vật tư / công trình phải lọc KHÔNG phân biệt hoa
+    // thường (`a100` = `A100`). Dùng UPPER() ở cả SQL và defensive filter
+    // trong service để không lệch giữa 2 lớp.
     if (scope.materialCode !== undefined)
-      conditions.push(Prisma.sql`t.material_code = ${scope.materialCode}`);
+      conditions.push(
+        Prisma.sql`UPPER(t.material_code) = UPPER(${scope.materialCode})`,
+      );
     if (scope.lotCode !== undefined)
-      conditions.push(Prisma.sql`b.batch_code = ${scope.lotCode}`);
+      conditions.push(Prisma.sql`UPPER(b.batch_code) = UPPER(${scope.lotCode})`);
     if (scope.warehouseCode !== undefined)
-      conditions.push(Prisma.sql`w.warehouse_code = ${scope.warehouseCode}`);
+      conditions.push(
+        Prisma.sql`UPPER(w.warehouse_code) = UPPER(${scope.warehouseCode})`,
+      );
     if (scope.projectCode !== undefined)
-      conditions.push(Prisma.sql`p.code = ${scope.projectCode}`);
+      conditions.push(
+        Prisma.sql`UPPER(p.code) = UPPER(${scope.projectCode})`,
+      );
     // Do not filter operation/warehouse types before validation: unknown types must
     // fail explicitly rather than disappearing from totals.
     const where = conditions.length
@@ -98,13 +107,13 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
     const openingConditions: Prisma.Sql[] = [];
     if (scope.materialCode !== undefined)
       openingConditions.push(
-        Prisma.sql`i.material_code = ${scope.materialCode}`,
+        Prisma.sql`UPPER(i.material_code) = UPPER(${scope.materialCode})`,
       );
     if (scope.lotCode !== undefined)
-      openingConditions.push(Prisma.sql`b.batch_code = ${scope.lotCode}`);
+      openingConditions.push(Prisma.sql`UPPER(b.batch_code) = UPPER(${scope.lotCode})`);
     if (scope.warehouseCode !== undefined)
       openingConditions.push(
-        Prisma.sql`w.warehouse_code = ${scope.warehouseCode}`,
+        Prisma.sql`UPPER(w.warehouse_code) = UPPER(${scope.warehouseCode})`,
       );
     const openingWhere = openingConditions.length
       ? Prisma.sql`AND ${Prisma.join(openingConditions, ' AND ')}`
@@ -163,7 +172,12 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             t.material_code AS "materialCode", m.name AS "materialName", m.unit,
             b.batch_code AS "lotCode", t.batch_id AS "lotId", w.warehouse_code AS "warehouseCode",
             w.warehouse_type AS "warehouseType", p.code AS "projectCode", s.code AS "partnerCode",
-            m.spct_code AS "spctCode", mr.note AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
+            -- BA 2026-11-30: "Mã SPCT" phải cho biết phiếu Thu hồi về từ
+            -- công trình nào và phiếu Xuất cho công trình nào. Nguồn đúng là
+            -- project_sites.code (t.project_id), không phải mã SPCT tĩnh của
+            -- catalog materials.spct_code (thường rỗng). Giữ nguyên field
+            -- spctCode nên KHÔNG đổi API contract; chỉ đổi nguồn dữ liệu.
+            COALESCE(NULLIF(m.spct_code, ''), p.code) AS "spctCode", mr.note AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
             t.performed_by_id AS "performedById",
             CASE WHEN t.receipt_id IS NOT NULL THEN 'RECEIPT' WHEN t.issue_id IS NOT NULL THEN 'ISSUE'
               WHEN t.return_id IS NOT NULL THEN 'RETURN' ELSE 'LEDGER' END AS "sourceType",

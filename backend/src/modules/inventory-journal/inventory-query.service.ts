@@ -50,10 +50,25 @@ export class InventoryQueryService {
       .filter(
         (m) =>
           m.documentDate <= to &&
-          Object.entries(scope).every(
-            ([key, value]) =>
-              value === undefined || m[key as keyof InventoryScope] === value,
-          ),
+          Object.entries(scope).every(([key, value]) => {
+            if (value === undefined) return true;
+            const actual = m[key as keyof InventoryScope];
+            if (actual === undefined || actual === null) return false;
+            // BA 2026-11-30: mã vật tư / lô / kho / công trình lọc không phân
+            // biệt hoa thường — phải khớp với UPPER() trong SQL adapter.
+            if (
+              key === 'materialCode' ||
+              key === 'lotCode' ||
+              key === 'warehouseCode' ||
+              key === 'projectCode'
+            ) {
+              return (
+                String(actual).toLocaleUpperCase('vi') ===
+                String(value).toLocaleUpperCase('vi')
+              );
+            }
+            return actual === value;
+          }),
       )
       .slice()
       .sort(
