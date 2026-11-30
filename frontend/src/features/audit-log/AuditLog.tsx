@@ -381,7 +381,8 @@ function ActivityLogTable({ data }: AuditPageProps) {
       // PHIẾU THU HỒI (BA 2026-11-29 lần 2): BE ghi action `RECOVERY_RETURN_CREATE`.
       : actionFilter === "recovery-return-create" ? "RECOVERY_RETURN_CREATE"
       // BA 2026-11-29 lần 6: điều chỉnh phiếu thu hồi (sửa tại chỗ).
-      : actionFilter === "recovery-return-update" ? "RECOVERY_RETURN_UPDATE"
+      // BA 2026-11-30: hủy phiếu thu hồi (đảo tồn, giữ số chứng từ).
+      : actionFilter === "recovery-return-cancel" ? "RECOVERY_RETURN_CANCEL"
       : undefined;
     const backendEntity = entityFilter === "all" ? undefined : entityFilter;
     // adjust không có mã BE tương ứng -> lọc client trên kết quả thật.
@@ -440,6 +441,12 @@ function ActivityLogTable({ data }: AuditPageProps) {
       // BA 2026-11-29 lần 6: điều chỉnh phiếu thu hồi.
       if (actionFilter === "recovery-return-update") {
         if (String(log.rawAction ?? "").toUpperCase() !== "RECOVERY_RETURN_UPDATE") {
+          return false;
+        }
+      }
+      // BA 2026-11-30: hủy phiếu thu hồi.
+      if (actionFilter === "recovery-return-cancel") {
+        if (String(log.rawAction ?? "").toUpperCase() !== "RECOVERY_RETURN_CANCEL") {
           return false;
         }
       }
@@ -652,6 +659,10 @@ function ActivityLogTable({ data }: AuditPageProps) {
                   {
                     label: "Điều chỉnh phiếu thu hồi",
                     value: "recovery-return-update",
+                  },
+                  {
+                    label: "Hủy phiếu thu hồi",
+                    value: "recovery-return-cancel",
                   },
                 ],
               },

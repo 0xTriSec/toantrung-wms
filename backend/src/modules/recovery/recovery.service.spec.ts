@@ -675,3 +675,92 @@ describe('RecoveryService.suggestProjectMaterials — gợi ý theo công trình
     ).rejects.toMatchObject({ status: 403 });
   });
 });
+
+/**
+ * BA 2026-11-30 — HỦY phiếu thu hồi tại chỗ.
+ *
+ * Phiếu thu hồi đã cộng tồn tại kho THUHOI. Hủy phải ĐẢO bút toán trong cùng
+ * transaction, giữ nguyên `returnNumber` và ghi audit để /audit-log có vết.
+ */
+describe('RecoveryService.cancel — hủy phiếu thu hồi (BA 2026-11-30)', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+
+  function cancelPrismaMock(alreadyCancelled = false, overrides: Record<string, any> = {}) {
+    const sourceRow = {
+      ...row(),
+      id,
+      status: alreadyCancelled ? 'CANCELLED' : 'PENDING_PROCESSING',
+      inventoryTransactions: [
+        {
+          warehouseId: 'w-1',
+          materialCode: 'R_VT01',
+          batchId: null,
+          // Prisma.Decimal thực có .plus(); mock tối thiểu cho helper gộp.
+          quantity: { plus: jest.fn().mockReturnValue('10'), toString: () => '10' },
+          transactionType: 'RETURN',
+        },
+      ],
+    };
+    const cancelledRow = { ...sourceRow, status: 'CANCELLED' };
+    const tx: any = {
+      materialReturn: {
+        findUnique: jest.fn().mockResolvedValue(sourceRow),
+        update: jest.fn().mockResolvedValue(cancelledRow),
+      },
+      materialReturnDetail: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      inventoryTransaction: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-cancel' }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ closing_stock: '0' }]),
+      ...overrides,
+    };
+    const prisma: any = {
+      $transaction: jest.fn(async (fn: (t: any) => Promise<any>) => fn(tx)),
+      __tx: tx,
+    };
+    return { prisma, tx };
+  }
+
+  it('dao ton, doi status CANCELLED, giu so chung tu va ghi audit', async () => {
+    const { prisma, tx } = cancelPrismaMock();
+    const svc = new RecoveryService(prisma, inventoryMock() as any);
+
+    const res: any = await svc.cancel(actor, id, 'Huy do nham cong trinh');
+
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1); // UPDATE inventories (dao RETURN)
+    expect(tx.inventoryTransaction.deleteMany).toHaveBeenCalledWith({
+      where: { sourceType: 'MATERIAL_RETURN', sourceId: id },
+    });
+    expect(tx.materialReturnDetail.deleteMany).not.toHaveBeenCalled(); // giữ dòng để phiếu vẫn hiện trong bảng kê
+    // Khong co lenh xoa header va khong doi returnNumber.
+    expect(tx.materialReturn.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id }, data: { status: 'CANCELLED' } }),
+    );
+    expect(res.returnNumber).toBe('TH-001');
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = tx.auditLog.create.mock.calls[0][0].data;
+    expect(audit.action).toBe('RECOVERY_RETURN_CANCEL');
+    expect(audit.entity).toBe('recovery-return');
+    expect(audit.detail.before.status).toBe('PENDING_PROCESSING');
+    expect(audit.detail.after.status).toBe('CANCELLED');
+    expect(audit.detail.reason).toBe('Huy do nham cong trinh');
+  });
+
+  it('tu choi huy phieu da huy (khong dao ton lan 2)', async () => {
+    const { prisma, tx } = cancelPrismaMock(true);
+    // Lần đầu service đọc phiếu CANCELLED từ DB.
+    const svc = new RecoveryService(prisma, inventoryMock() as any);
+
+    await expect(svc.cancel(actor, id)).rejects.toMatchObject({
+      response: { code: 'RECOVERY_RETURN_CANCELLED' },
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('tu choi thieu quyen recovery:manage', async () => {
+    const { prisma } = cancelPrismaMock();
+    const svc = new RecoveryService(prisma, inventoryMock() as any);
+    await expect(
+      svc.cancel({ id: 'u1', permissions: ['journal:view'] } as any, id),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+});

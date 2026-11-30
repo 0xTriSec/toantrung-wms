@@ -96,6 +96,7 @@ model Account {
   updatedAt          DateTime             @updatedAt @map("updated_at")
   sessions           Session[]
   resetRequests      PasswordResetRequest[]
+  decidedResetRequests PasswordResetRequest[] @relation("ResetDecidedBy")
 
   @@index([roleId])
   @@map("accounts")
@@ -129,6 +130,9 @@ model PasswordResetRequest {
   requestedAt  DateTime           @default(now()) @map("requested_at")
   requestIp    String?            @map("request_ip")
   decidedById  String?            @map("decided_by_id")
+  // Người quyết định (duyệt / từ chối). ON DELETE SET NULL: xoá tài khoản người xử lý
+  // vẫn giữ dòng lịch sử yêu cầu cấp lại mật khẩu.
+  decidedBy    Account?           @relation("ResetDecidedBy", fields: [decidedById], references: [id])
   decidedAt    DateTime?          @map("decided_at")
   rejectReason String?            @map("reject_reason")
   // Không lưu mật khẩu tạm. Mật khẩu tạm chỉ được băm vào accounts.password_hash

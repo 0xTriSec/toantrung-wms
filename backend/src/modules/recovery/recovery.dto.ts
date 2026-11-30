@@ -299,3 +299,13 @@ export class RecoveryProjectMaterialSuggestionDto {
   @ApiPropertyOptional({ example: 'LO-ABC-01' })
   suggestedLotCode?: string;
 }
+
+/** BA 2026-11-30: hủy phiếu thu hồi tại chỗ (giữ số chứng từ, đảo bút toán). */
+export class CancelRecoveryReturnDto {
+  @ApiPropertyOptional({ example: 'Hủy do thu hồi nhầm công trình', maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(500)
+  reason?: string;
+}

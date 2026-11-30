@@ -678,6 +678,86 @@ export class RecoveryService {
   }
 
   /**
+   * HỦY PHIẾU THU HỒI (BA 2026-11-30) — hủy TẠI CHỖ, giữ nguyên số chứng từ.
+   *
+   * Phiếu thu hồi đã ghi tồn NGAY khi tạo (RETURN cộng `closing_stock` +
+   * `total_imported` tại kho THUHOI). Hủy phiếu phải ĐẢO bút toán đó trong
+   * CÙNG transaction rồi mới chuyển `status = 'CANCELLED'`; nếu không tồn
+   * kho sẽ bị cộng dồn dù phiếu đã hủy.
+   *
+   * Bất biến: KHÔNG xoá dòng `material_returns`, KHÔNG đổi `returnNumber`
+   * (số chứng từ là định danh nghiệp vụ) -> bảng kê vẫn hiện phiếu với
+   * nhãn "Đã hủy" và `/audit-log` ghi `RECOVERY_RETURN_CANCEL`.
+   */
+  async cancel(actor: AuthUser, id: string, reason?: string): Promise<RecoveryReturnResponseDto> {
+    authorize(actor, 'recovery:manage');
+
+    return write(() =>
+      this.prisma.$transaction(async (tx) => {
+        const existing = await tx.materialReturn.findUnique({
+          where: { id },
+          include: {
+            returnWarehouse: true,
+            project: true,
+            details: { include: { material: true, batch: true } },
+            inventoryTransactions: true,
+          },
+        });
+        if (!existing) missing('RECOVERY_RETURN_NOT_FOUND');
+        if (existing.status === 'CANCELLED') {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: 'RECOVERY_RETURN_CANCELLED',
+            message: 'Phiếu thu hồi đã hủy, không thể hủy lần nữa',
+          });
+        }
+
+        const before = this.snapshot(existing);
+
+        // 1. Đảo bút toán tăng tồn (dùng chung helper với `update`).
+        await this.reverseInventoryPosting(tx, existing, existing.inventoryTransactions);
+
+        // 2. Xoá BÚT TOÁN cũ; GIỮ LẠI `material_return_details`.
+        //
+        // BA 2026-11-30: nếu xoá cả dòng chứng từ thì `GET /recovery/returns`
+        // trả `lines: []`, FE `flatMap` không tạo được row -> phiếuBIẾN MẤT
+        // khỏi bảng kê sau khi hủy (lỗi nghiêm trọng). Chứng từ đã hủy vẫn
+        // phải hiện nhãn "Đã hủy" để kế toán đối chiếu lịch sử. Tồn kho đã
+        // được đảo ở bước 1 nên dòng chỉ còn ý nghĩa lịch sử, không ghi tồn.
+        await tx.inventoryTransaction.deleteMany({
+          where: { sourceType: 'MATERIAL_RETURN', sourceId: id },
+        });
+
+        const cancelled = await tx.materialReturn.update({
+          where: { id },
+          data: { status: 'CANCELLED' },
+          include: {
+            returnWarehouse: true,
+            project: true,
+            details: { include: { material: true, batch: true } },
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'RECOVERY_RETURN_CANCEL',
+            entity: 'recovery-return',
+            entityId: id,
+            detail: JSON.parse(JSON.stringify({
+              before,
+              after: this.snapshot(cancelled),
+              reason: reason?.trim() || 'Hủy phiếu thu hồi',
+            })) as never,
+          },
+        });
+
+        return toResponse(cancelled as unknown as ReturnRow);
+      }),
+    );
+  }
+
+  /**
    * Ảnh chụp dữ liệu phiếu thu hồi (dùng cho `before`/`after` của audit log).
    *
    * Giữ đúng shape với `after` của `RECOVERY_RETURN_CREATE` để FE đọc

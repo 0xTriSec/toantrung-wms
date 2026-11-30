@@ -58,6 +58,7 @@ import {
 import {
   fetchRecoveryReturn,
   fetchRecoveryReturns,
+  cancelRecoveryReturn,
   type RecoveryReturn,
 } from './recoveryReturnApi';
 import { normalizeRecoveryReturnStatus } from './recoveryReturnStatus';
@@ -74,6 +75,20 @@ import {
 } from './receiptPermissions';
 import { useAuth } from '../auth/AuthContext';
 const { TextArea } = Input;
+
+/**
+ * Ngày chứng từ hiển thị trong BẢNG KÊ: luôn `DD/MM/YYYY` (ngày-tháng-năm),
+ * đồng nhất với mọi dòng phiếu nhập kho (BA 2026-11-30).
+ *
+ * Lỗi đã sửa: phiếu thu hồi từng gán thẳng `returnDate` dạng `YYYY-MM-DD`
+ * vào `documentDate` -> dòng thu hồi hiện `2026-11-30` cạnh các dòng
+ * `30/11/2026` của phiếu nhập. `documentDateIso` vẫn giữ ISO để lọc/sort.
+ */
+function formatDocumentDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+}
 
 /**
  * So sánh nội dung hai danh sách phiếu nhập (bao gồm cả `lines` lồng nhau).
@@ -272,6 +287,7 @@ export default function InboundVoucherListPage() {
     useState<ReceiptFilterValues>({
       search: '',
       status: undefined,
+      recoveryStatus: undefined,
       materialGroup: undefined,
       supplier: undefined,
       warehouse: undefined,
@@ -348,17 +364,13 @@ export default function InboundVoucherListPage() {
   // ==========================================
 
   const mapApiToRows = (items: InboundVoucher[]): GoodsReceipt[] => {
-    const toDisplay = (iso: string) => {
-      const [y, m, d] = iso.split('-');
-      return y && m && d ? `${d}/${m}/${y}` : iso;
-    };
     return items.flatMap((v) =>
       v.lines.map((line, index) => ({
         id: `${v.id}-${index}`,
         receiptId: v.id,
         createdById: v.createdBy,
         documentNumber: v.receiptNumber || v.id.slice(0, 8).toUpperCase(),
-        documentDate: toDisplay(v.receivedDate),
+        documentDate: formatDocumentDate(v.receivedDate),
         documentDateIso: v.receivedDate,
         // Thời điểm TẠO phiếu nhập -> khóa ưu tiên khi sort "mới nhất lên đầu".
         createdAt: v.createdAt,
@@ -447,7 +459,7 @@ export default function InboundVoucherListPage() {
         id: `${r.id}-${index}`,
         receiptId: r.id,
         documentNumber: r.returnNumber || r.id.slice(0, 8).toUpperCase(),
-        documentDate: r.returnDate,
+        documentDate: formatDocumentDate(r.returnDate),
         documentDateIso: r.returnDate,
         // Thời điểm TẠO phiếu (BA 2026-11-29 lần 3) -> khóa ưu tiên khi sort
         // "mới nhất lên đầu". Không có thì sort rơi về ngày + số phiếu.
@@ -465,9 +477,10 @@ export default function InboundVoucherListPage() {
         warehouseCode: r.warehouseCode ?? 'THUHOI',
         receiptType: 'Thu hồi',
         confirmedBy: null,
-        // Phiếu thu hồi đã ghi tồn ngay khi tạo -> hiển thị "Hoàn thành"
-        // nếu BE báo COMPLETED, còn lại là trạng thái vòng đời của thu hồi.
-        status: 'recorded',
+        // Phiếu thu hồi đã ghi tồn ngay khi tạo. SAU KHI HỦY phải hiện
+        // `status: 'cancelled'` như mọi phiếu nhập khác — nếu vẫn 'recorded'
+        // thì bảng kê lọc/hành xử sai và phiếu trông như biến mất.
+        status: r.status === 'CANCELLED' ? 'cancelled' : 'recorded',
         // Trạng thái thô của phiếu thu hồi -> ReceiptStatusTag hiển thị nhãn
         // đúng ("Thu hồi" / "Hoàn thành" / "Đã hủy").
         recoveryStatus: r.status,
@@ -515,7 +528,7 @@ export default function InboundVoucherListPage() {
   const mapRecoveryReturnToSavedReceipt = (r: RecoveryReturn): SavedReceipt => ({
     id: r.id,
     documentNumber: r.returnNumber || r.id.slice(0,  8).toUpperCase(),
-    documentDate: r.returnDate,
+    documentDate: formatDocumentDate(r.returnDate),
     // Đối tượng nhập của phiếu thu hồi là CÔNG TRÌNH (Mã SPCT), không phải NCC.
     inboundParty: r.projectCode
       ? `${r.projectCode}${r.projectName ? ` · ${r.projectName}` : ''}`
@@ -801,10 +814,10 @@ export default function InboundVoucherListPage() {
       // Trạng thái phiếu thu hồi dùng MÃ RIÊNG (`recovery:<STATUS>`) để không
       // lẫn với trạng thái phiếu nhập kho (BA 2026-11-29 lần 2).
       const isRecoveryFilter = Boolean(
-        filters.status?.startsWith(RECOVERY_STATUS_PREFIX),
+        filters.recoveryStatus?.startsWith(RECOVERY_STATUS_PREFIX),
       );
       const recoveryWanted = isRecoveryFilter
-        ? filters.status!.slice(RECOVERY_STATUS_PREFIX.length)
+        ? filters.recoveryStatus!.slice(RECOVERY_STATUS_PREFIX.length)
         : null;
 
       const matchesStatus = recoveryWanted
@@ -914,6 +927,23 @@ export default function InboundVoucherListPage() {
   };
 
   const handleOpenCancel = (receiptId: string) => {
+    // BA 2026-11-30: phiếu thu hồi nằm ở `material_returns`, KHÔNG phải
+    // `goods_receipt_notes`. Nhận diện theo id trước khi rơi về nhánh phiếu
+    // nhập/localStorage (nguyên nhân báo "Phiếu không tồn tại hoặc đã bị hủy").
+    const recovery = recoveryReturns.find((r) => r.id === receiptId);
+    if (recovery) {
+      if (recovery.status === 'CANCELLED') {
+        messageApi.warning('Phiếu thu hồi đã hủy');
+        return;
+      }
+      if (!permissions.canCancel) {
+        messageApi.warning('Bạn không có quyền hủy phiếu thu hồi');
+        return;
+      }
+      setCancelReason('');
+      setCancelReceiptId(receiptId);
+      return;
+    }
     const api = apiVouchers.find((v) => v.id === receiptId);
     if (api) {
       if (api.status === 'CANCELLED') {
@@ -982,6 +1012,43 @@ export default function InboundVoucherListPage() {
     setIsCancelling(true);
 
     try {
+      // BA 2026-11-30: hủy phiếu thu hồi qua endpoint RIÊNG — BE đảo bút
+      // toán RETURN trong cùng transaction, giữ số chứng từ và ghi audit.
+      // Không gọi cancelInboundVoucher (id không tồn tại ở bảng nhập kho).
+      const recovery = recoveryReturns.find((r) => r.id === cancelReceiptId);
+      if (recovery) {
+        try {
+          await cancelRecoveryReturn(recovery.id, cancelReason.trim());
+        } catch (err) {
+          const response = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
+          const status = response?.status;
+          const serverMessage = response?.data?.message;
+          if (status === 403) {
+            messageApi.warning('Bạn không có quyền hủy phiếu thu hồi');
+          } else if (status === 400 || status === 404 || status === 409) {
+            messageApi.warning(serverMessage || 'Không thể hủy phiếu thu hồi');
+          } else {
+            messageApi.error('Không thể hủy phiếu thu hồi');
+          }
+          return;
+        }
+        // PHẢI dừng ở đây. Nếu rơi tiếp xuống nhánh phiếu nhập/localStorage,
+        // `cancelReceipt` trả false (id thu hồi không có ở localStorage) ->
+        // báo "Không thể hủy phiếu nhập kho" DÙ BE ĐÃ HỦY THÀNH CÔNG.
+        await refreshReceipts();
+        // BA 2026-11-30: nếu kế toán đang lọc "Thu hồi", phiếu vừa đổi sang
+        // "Đã hủy" sẽ rời khỏi bộ lọc. Clear CHỈ filter trạng thái thu hồi
+        // (giữ lại từ khoá/kho khác) để phiếu VẪN HIỆN trong bảng, ngay dưới
+        // nhãn "Đã hủy" — cùng hành vi với hủy phiếu nhập kho.
+        if (filters.recoveryStatus) {
+          setFilters((prev) => ({ ...prev, recoveryStatus: undefined }));
+        }
+        notifyInventoryChanged('inbound-changed');
+        setCancelReceiptId(null);
+        setCancelReason('');
+        messageApi.success('Đã hủy phiếu thu hồi, tồn kho đã được đảo lại');
+        return;
+      }
       const api = apiVouchers.find((v) => v.id === cancelReceiptId);
       if (api) {
         // Phiếu API thật: KTT hủy được cả CONFIRMED (backend tự đảo tồn
@@ -1024,9 +1091,7 @@ export default function InboundVoucherListPage() {
       setCancelReceiptId(null);
       setCancelReason('');
 
-      messageApi.success(
-        'Đã hủy phiếu nhập kho thành công',
-      );
+      messageApi.success('Đã hủy phiếu nhập kho thành công');
     } catch {
       messageApi.error(
         'Có lỗi xảy ra khi hủy phiếu nhập kho',

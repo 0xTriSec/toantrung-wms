@@ -13,6 +13,15 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api/v1');
+  // API trả dữ liệu động (tồn kho, chứng từ, yêu cầu cấp lại mật khẩu...).
+  // Tắt ETag của Express: nếu giữ, browser sẽ trả 304 với cache cũ khi shape
+  // response thay đổi (thêm/bớt field) -> client đọc `res.data` rỗng mà không
+  // có lỗi rõ ràng. Tắt ETag buộc server gửi dữ liệu mới mỗi lần.
+  try {
+    app.getHttpAdapter().getInstance().set('etag', false);
+  } catch {
+    logger.warn('Không tắt được ETag, client có thể đọc cache cũ');
+  }
   app.use(helmet());
   app.use(cookieParser());
 
