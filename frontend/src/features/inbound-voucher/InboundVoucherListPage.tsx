@@ -51,6 +51,7 @@ import {
   fetchInboundVouchers,
   fetchInboundVoucher,
   cancelInboundVoucher,
+  confirmInboundVoucher,
   transitionInboundVoucher,
   type InboundVoucher,
 } from './inboundVoucherApi';
@@ -855,10 +856,12 @@ export default function InboundVoucherListPage() {
   // KTT (backend tự đảo tồn bằng REVERSE_IN + ghi INBOUND_CANCEL).
   // ==========================================
 
-  // Lịch sử chuyển trạng thái vòng đời (phía KHO): DRAFT -> ORDERED (Gửi NCC) ->
+  // Vòng đời mới (BA 2026-11-30): DRAFT -> ORDERED (Gửi NCC) ->
   // DELIVERING (do NCC bấm "Xác nhận & giao hàng" trên cổng NCC) -> CONFIRMED
-  // (kho kiểm nhận tại kho, mở màn hình receiving). Chỉ đổi trạng thái, KHÔNG
-  // ghi tồn; CONFIRMED mới postInbound tăng tồn. Kho KHÔNG bấm hộ NCC.
+  // (kế toán/kho bấm "Xác nhận" 1 lần = nhập kho thành công, ghi tồn ngay).
+  // BA quyết định BỎ bước kiểm đếm số lượng: confirm API chỉ cần {version},
+  // backend đã dùng quantity gốc của phiếu -> KHÔNG gọi màn hình receiving
+  // và KHÔNG gửi thêm field mới (zero API/schema change).
   const handleLifecycle = async (receiptId: string, lifecycleStatus: string) => {
     const api = apiVouchers.find((v) => v.id === receiptId);
     if (!api) {
@@ -866,12 +869,26 @@ export default function InboundVoucherListPage() {
       return;
     }
     const current = (lifecycleStatus || api.status || '').toUpperCase();
-    if (current === 'DELIVERING') {
-      navigate(`${INBOUND_PATH}/${receiptId}/receiving`);
-      return;
-    }
     if (current === 'ORDERED') {
       messageApi.info('Đơn đã gửi NCC — chờ NCC xác nhận và bấm "Giao hàng" trên cổng NCC, kho không bấm hộ');
+      return;
+    }
+    if (current === 'DELIVERING') {
+      if (!permissions.canConfirm) {
+        messageApi.warning('Bạn không có quyền xác nhận nhập kho');
+        return;
+      }
+      try {
+        await confirmInboundVoucher(api.id, api.version);
+        messageApi.success('Nhập kho thành công — hàng đã tự ghi tăng tồn');
+        notifyInventoryChanged();
+        await refreshReceipts();
+      } catch (err) {
+        const resp = (err as { response?: { status?: number; data?: { message?: unknown; code?: string } } })?.response;
+        const rawMsg = resp?.data?.message;
+        const msg = Array.isArray(rawMsg) ? rawMsg.join('; ') : (rawMsg as string | undefined);
+        messageApi.error(msg || 'Không thể xác nhận nhập kho');
+      }
       return;
     }
     const target = current === 'DRAFT' ? 'ORDERED' : null;

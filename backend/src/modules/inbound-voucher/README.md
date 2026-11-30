@@ -55,6 +55,8 @@ Base path sau global prefix: /api/v1/inbound-vouchers.
 | POST | /:id/confirm | inbound:manage | 200: xác nhận phiếu, ghi tăng tồn + tự lên nhật ký, body {"version":1} |
 | POST | /:id/cancel | inbound:manage (mở endpoint) + kiểm tra sở hữu/quyền trong service: `journal:cancel` (KTT) hủy mọi trạng thái — DRAFT hủy trực tiếp, CONFIRMED đã ghi sổ tự đảo tồn bằng `REVERSE_IN` rồi chuyển `CANCELLED`; `inbound:manage` (KHO) chỉ hủy DRAFT do chính mình tạo (`createdBy === actor.id`) và chưa ghi sổ; 403 khi hủy phiếu người khác | 200: hủy phiếu, body {"version":1,"cancelReason":"..."}; DRAFT đã có bút toán lệch trả 409; CONFIRMED hết tồn để đảo trả 409 `INSUFFICIENT_STOCK`; gọi lặp khi đã CANCELLED idempotent trả 200 |
 
+> **BA 2026-11-30 — vòng đời nhập kho:** `DRAFT → ORDERED (Gửi NCC) → DELIVERING (NCC bấm "Xác nhận & giao hàng" trên cổng NCC) → CONFIRMED`. Endpoint `POST /:id/confirm` chấp nhận cả `DRAFT` lẫn `DELIVERING`, chỉ cần `{version}` và dùng `quantity` gốc của phiếu — **không** nhận số lượng kiểm đếm. FE gọi thẳng từ nút **"Xác nhận"** trên bảng kê; màn hình `/inbound-voucher/:id/receiving` cũ vẫn tồn tại nhưng không còn là luồng mặc định. Không đổi contract/quyền.
+
 Ví dụ body tạo phiếu, sử dụng dữ liệu giả:
 
 ~~~json

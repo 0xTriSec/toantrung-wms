@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 
 import {
   ArrowRightOutlined,
@@ -445,6 +446,7 @@ function RecentTransactions({
 }
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [dateRange, setDateRange] = useState<DateRange>([
     DEFAULT_START,
     DEFAULT_END,
@@ -464,6 +466,7 @@ export default function Dashboard() {
         startDate: dateRange[0].format("YYYY-MM-DD"),
         endDate: dateRange[1].format("YYYY-MM-DD"),
         warehouseCode,
+        permissions: user?.permissions ?? [],
       });
 
       setData(result);
@@ -476,7 +479,7 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [dateRange, warehouseCode]);
+  }, [dateRange, warehouseCode, user]);
 
   useEffect(() => {
     void loadDashboard();

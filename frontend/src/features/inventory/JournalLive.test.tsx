@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import InventoryJournalPage from './InventoryJournalPage';
 
@@ -51,5 +51,48 @@ describe('InventoryJournalPage Bac 1', () => {
     G.__jFetch = async () => { throw { response: { status: 403 } }; };
     renderJ();
     await waitFor(() => expect(screen.getByText(/Tài khoản chưa có quyền xem nhật ký/)).toBeInTheDocument());
+  });
+
+  // BA 2026-11-30 — REGRESSION: nhánh useApi trả sớm trước bộ lọc chung
+  // -> chọn nhóm nghiệp vụ dropdown không đổi bảng. Dòng có NCC NHUNG diễn
+  // giải "bảo hành" phải xếp vào Nhập bảo hành thay thế, KHÔNG phải Nhập mua.
+  it('loc theo nhóm nghiệp vụ qua API, tong/phân trang khớp (BA 2026-11-30)', async () => {
+    const rows = [
+      mv({ id: '1', documentNumber: 'PN-MUA', description: 'mua vật tư', partnerCode: 'NCC1' }),
+      mv({ id: '2', documentNumber: 'PN-BH', description: 'chuẩn bị bảo hành', partnerCode: 'NCC1' }),
+      mv({ id: '3', documentNumber: 'TH-01', operationType: 'RETURN', direction: 'IN', description: null, partnerCode: null }),
+    ];
+    const spy = vi.fn(async (params: any) => {
+      // Giả lập BE: nhóm BA được lọc server-side (code thật ở inbound-operation-group.ts).
+      const group = params?.operationType?.startsWith('BA:')
+        ? params.operationType.slice(3)
+        : undefined;
+      const items = group === 'RETURN'
+        ? rows.filter((r) => r.operationType === 'RETURN')
+        : group === 'WARRANTY'
+          ? rows.filter((r) => String(r.description).includes('bảo hành'))
+          : rows;
+      return { items, total: items.length, page: 1, pageSize: 20, from: null, to: '2026-11-30', asOf: '' };
+    });
+    G.__jFetch = spy;
+    const { container } = renderJ();
+    await waitFor(() => expect(screen.getByText(/Hiển thị 3 \/ 3 dòng đã ghi sổ/)).toBeInTheDocument());
+
+    const select = container.querySelector('select[aria-label="Loại nghiệp vụ"]') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'WARRANTY' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hiển thị 1 \/ 1 dòng đã ghi sổ/)).toBeInTheDocument();
+    });
+    expect((spy.mock.calls.at(-1)?.[0] as any)?.operationType).toBe('BA:WARRANTY');
+    expect(screen.getByText('PN-BH')).toBeInTheDocument();
+    expect(screen.queryByText('PN-MUA')).not.toBeInTheDocument();
+    expect(screen.queryByText('TH-01')).not.toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: 'RETURN' } });
+    await waitFor(() => expect(screen.getByText(/Hiển thị 1 \/ 1 dòng đã ghi sổ/)).toBeInTheDocument());
+    expect((spy.mock.calls.at(-1)?.[0] as any)?.operationType).toBe('BA:RETURN');
+    expect(screen.getByText('TH-01')).toBeInTheDocument();
+    expect(screen.queryByText('PN-BH')).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('./ReceiptExcelImportModal', () => ({ default: () => null }));
@@ -9,6 +9,9 @@ vi.mock('../auth/AuthContext', () => ({
 vi.mock('./inboundVoucherApi', () => ({
   fetchInboundVouchers: (...a: unknown[]) => (globalThis as any).__inList(...a),
   fetchInboundVoucher: (...a: unknown[]) => (globalThis as any).__inOne(...a),
+  cancelInboundVoucher: (...a: unknown[]) => (globalThis as any).__inCancel?.(...a),
+  transitionInboundVoucher: (...a: unknown[]) => (globalThis as any).__inTransition?.(...a),
+  confirmInboundVoucher: (...a: unknown[]) => (globalThis as any).__inConfirm?.(...a),
 }));
 
 import InboundVoucherListPage from './InboundVoucherListPage';
@@ -62,5 +65,20 @@ describe('InboundVoucherListPage live (Bac 1, BUG-R17-01)', () => {
     await waitFor(() => expect(screen.getByText(/Không đọc được dữ liệu phiếu nhập/)).toBeInTheDocument());
     expect(screen.queryByText('Dữ liệu mẫu')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+  });
+
+  // BA 2026-11-30: DELIVERING -> bấm "Xác nhận" 1 lần là nhập kho thành công.
+  // Không navigate sang /receiving, không hỏi số lượng kiểm đếm.
+  it('nut Xac nhan tren dong DELIVERING goi confirm truc tiep', async () => {
+    const confirmSpy = vi.fn(async () => ({}) as any);
+    G.__inConfirm = confirmSpy;
+    G.__inList = async () => ({ items: [v({ id: 'v-deliver', status: 'DELIVERING', version: 3 })], total: 1 });
+    const { container } = renderList();
+    await waitFor(() => expect(container.textContent).toContain('Xác nhận'), { timeout: 3000 });
+    expect(screen.queryByText('Kiểm nhận')).not.toBeInTheDocument();
+    const btn = Array.from(container.querySelectorAll('button, a')).find((el) => el.textContent?.trim() === 'Xác nhận');
+    expect(btn).toBeTruthy();
+    fireEvent.click(btn!);
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledWith('v-deliver', 3));
   });
 });

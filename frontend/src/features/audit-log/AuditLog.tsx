@@ -325,7 +325,7 @@ function PermissionMatrix({ data }: AuditPageProps) {
           <div className="al-permission-note">
             Nguồn chuẩn: <b>authorization-matrix.md</b> + <b>backend/prisma/seed.ts</b> (5 vai trò cố định, 22 quyền, chỉ Kế toán tổng hợp có <b>user:manage</b>).
             Giám đốc có thể <b>Duyệt</b> và <b>Từ chối</b> phiếu xuất; lý do từ chối được gửi tới chuông realtime của Kế toán tổng hợp và Kế toán kho.
-            Kinh doanh chỉ xem phiếu xuất đã duyệt, không thấy giá vốn. Nhà cung cấp chỉ xem đơn của chính mình theo Mã KH.
+            Kinh doanh (BA 2026-11-30) xem phiếu xuất đã duyệt + danh mục + nhật ký/bảng kê + tồn kho/thẻ kho (chỉ đọc, không thấy giá vốn). Nhà cung cấp chỉ xem đơn của chính mình theo Mã KH.
             Mela AI beta: Kế toán kho · Kế toán tổng hợp · Giám đốc.
           </div>
         </section>

@@ -127,7 +127,7 @@ describe('Auth Acceptance Giai doan 3 (DB test rieng)', () => {
       .get('/api/v1/auth/me')
       .set('Authorization', `Bearer ${tempLogin.body.accessToken}`);
     expect(me.status).toBe(200);
-    // Đổi mật khẩu xong thì hết chặn (lúc này hết mustChange, còn lại kiểm tra quyền SALES -> FORBIDDEN).
+    // Đổi mật khẩu xong thì hết chặn (kiểm tra quyền SALES bị chặn ở endpoint test).
     const changed = await request(app.getHttpServer())
       .post('/api/v1/auth/change-password')
       .set('Authorization', `Bearer ${tempLogin.body.accessToken}`)
@@ -233,7 +233,8 @@ describe('Auth Acceptance Giai doan 3 (DB test rieng)', () => {
       GENERAL_ACCOUNTANT: ['catalog:view', 'catalog:manage', 'inbound:manage', 'outbound:view', 'outbound:create', 'outbound:confirm', 'outbound:approve', 'journal:view', 'journal:update', 'journal:cancel', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'recovery:manage', 'ccdc:manage', 'costing:adjust', 'report:export', 'user:manage', 'ai:use'],
       // BA 2026-11-28: Giam doc duyet + tu choi + tu xac nhan phieu xuat da duyet.
       DIRECTOR: ['catalog:view', 'outbound:view', 'outbound:approve', 'outbound:reject', 'outbound:confirm', 'journal:view', 'history:view', 'stock:view', 'stocktake:manage', 'stocktake:approve', 'report:export', 'ai:use'],
-      SALES: ['outbound:view'],
+      // BA 2026-11-30: SALES được 3 quyền CHỈ ĐỌC mới.
+      SALES: ['outbound:view', 'catalog:view', 'journal:view', 'stock:view'],
       SUPPLIER: ['supplier-order:view-own'],
     };
     const PATH: Record<string, string> = {
@@ -428,15 +429,15 @@ describe('Auth Acceptance Giai doan 3 (DB test rieng)', () => {
       .send({ currentPassword: 'MatKhauManh123', newPassword: 'MatKhauMoi12345' }).expect(204);
     l = await login(temp.username, 'MatKhauMoi12345');
     const oldToken = l.body.accessToken as string;
-    // SALES chỉ có outbound:view -> gọi stock-view phải 403.
-    const before = await request(app.getHttpServer()).get('/api/v1/test-matrix/stock-view').set('Authorization', `Bearer ${oldToken}`);
+    // BA 2026-11-30: SALES có stock:view nhưng KHÔNG có stocktake:manage -> gọi vẫn 403.
+    const before = await request(app.getHttpServer()).get('/api/v1/test-matrix/stocktake-manage').set('Authorization', `Bearer ${oldToken}`);
     expect(before.status).toBe(403);
     // Admin đổi vai trò sang WAREHOUSE_ACCOUNTANT (có stock:view), thu hồi phiên nhưng access token cũ vẫn phải thấy quyền mới ngay.
     const list = await request(app.getHttpServer()).get(`/api/v1/users?q=${temp.username}`).set('Authorization', `Bearer ${admin.token}`);
     const tid = (list.body.items as any[]).find((u) => u.username === temp.username).id as string;
     await request(app.getHttpServer()).patch(`/api/v1/users/${tid}`).set('Authorization', `Bearer ${admin.token}`)
       .send({ roleCode: 'WAREHOUSE_ACCOUNTANT', reason: 'Thang chuc de test hieu luc ngay' }).expect(200);
-    const after = await request(app.getHttpServer()).get('/api/v1/test-matrix/stock-view').set('Authorization', `Bearer ${oldToken}`);
+    const after = await request(app.getHttpServer()).get('/api/v1/test-matrix/stocktake-manage').set('Authorization', `Bearer ${oldToken}`);
     expect(after.status).toBe(200);
     // Khóa tài khoản -> request kế tiếp bằng token cũ bị từ chối ngay.
     await request(app.getHttpServer()).post(`/api/v1/users/${tid}/lock`).set('Authorization', `Bearer ${admin.token}`).expect(200);

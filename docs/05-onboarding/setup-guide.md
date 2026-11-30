@@ -188,6 +188,28 @@ WHERE r."code"='DIRECTOR' AND p."code" IN ('outbound:reject','outbound:confirm')
 Sau khi cấp quyền, tài khoản dev phải **đăng nhập lại** để token mới chứa
 đủ quyền (token cũ vẫn mang permission cũ).
 
+### 4.5b Cấp 3 quyền chỉ-đọc cho KINH DOANH (BA 2026-11-30)
+
+`prisma migrate deploy` đã có migration idempotent
+`backend/prisma/migrations/20261130010000_sales_read_permissions/migration.sql`
+và `prisma/seed.ts` (`MATRIX['SALES']`) đã cập nhật. Nếu DB dev không chạy
+được migration/seed, dùng SQL idempotent sau (chỉ INSERT vào `role_permissions`,
+không đụng role/quyền khác, không đổi schema):
+
+```sql
+INSERT INTO "role_permissions" ("roleId","permissionId")
+SELECT r."id", p."id" FROM "roles" r CROSS JOIN "permissions" p
+WHERE r."code"='SALES'
+  AND p."code" IN ('catalog:view','journal:view','stock:view')
+  AND NOT EXISTS (SELECT 1 FROM "role_permissions" rp
+                  WHERE rp."roleId"=r."id" AND rp."permissionId"=p."id");
+```
+
+Kết quả sau khi apply: SALES có `outbound:view` + 3 quyền mới = **4 quyền chỉ đọc**.
+Không cấp `catalog:manage`, `inbound:manage`, `journal:update`, `journal:cancel`,
+`history:view`, `stocktake:*`, `recovery:manage`, `costing:adjust`, `report:export`,
+`user:manage`, `ai:use`. Đăng nhập lại bằng `kinhdoanh01` để token mới có quyền.
+
 ### 4.6 Đặt lại mật khẩu tài khoản dev
 
 `prisma seed` tạo lại tài khoản dev với mật khẩu mặc định (xem

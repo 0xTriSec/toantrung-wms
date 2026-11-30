@@ -41,7 +41,7 @@ const MATRIX: Record<string, string[]> = {
   WAREHOUSE_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','journal:view','stock:view','stocktake:manage','recovery:manage','ccdc:manage','report:export','ai:use'],
   GENERAL_ACCOUNTANT: ['catalog:view','catalog:manage','inbound:manage','outbound:view','outbound:create','outbound:confirm','outbound:approve','journal:view','journal:update','journal:cancel','history:view','stock:view','stocktake:manage','stocktake:approve','recovery:manage','ccdc:manage','costing:adjust','report:export','user:manage','ai:use'],
   DIRECTOR: ['catalog:view','outbound:view','outbound:approve','outbound:reject','outbound:confirm','journal:view','history:view','stock:view','stocktake:manage','stocktake:approve','report:export','ai:use'],
-  SALES: ['outbound:view'],
+  SALES: ['outbound:view', 'catalog:view', 'journal:view', 'stock:view'],
   SUPPLIER: ['supplier-order:view-own'],
 };
 
