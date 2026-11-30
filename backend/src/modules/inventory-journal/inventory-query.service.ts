@@ -7,6 +7,10 @@ import {
   InventoryScope,
 } from './inventory-query.ports';
 import { InventoryQueryDto, JournalQueryDto } from './inventory-query.dto';
+import {
+  classifyInboundOperation,
+  parseInboundOperationGroup,
+} from './inbound-operation-group';
 
 // Avoid Decimal's default 20-significant-digit rounding on ledger aggregates.
 const Quantity = Decimal.clone({ precision: 65 });
@@ -95,7 +99,14 @@ export class InventoryQueryService {
     const normalizedQ = query.q?.trim().toLocaleLowerCase('vi');
     const items = movements.filter((m) => {
       if (query.from && m.documentDate < query.from) return false;
-      if (query.operationType && m.operationType !== query.operationType) return false;
+      if (query.operationType) {
+        const baGroup = parseInboundOperationGroup(query.operationType);
+        if (baGroup) {
+          // BA 2026-11-30: nhóm BA (prefix BA:) suy từ nhiều field -> lọc ở BE
+          // để tổng + phân trang khớp. Mã thô của client cũ vẫn đi nhánh dưới.
+          if (classifyInboundOperation(m) !== baGroup) return false;
+        } else if (m.operationType !== query.operationType) return false;
+      }
       if (query.direction && m.direction !== query.direction) return false;
       if (normalizedQ) {
         const haystack = [

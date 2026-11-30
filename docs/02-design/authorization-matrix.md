@@ -20,7 +20,7 @@ Ký hiệu: Có = được phép. Trống = không được phép. "(chờ xác 
 | `WAREHOUSE_ACCOUNTANT` | Kế toán kho | Nhân viên kế toán kho | Chương 5 |
 | `GENERAL_ACCOUNTANT` | Kế toán tổng hợp | Kế toán tổng hợp | Chương 5 |
 | `DIRECTOR` | Giám đốc | Ban giám đốc: xem báo cáo, đồng duyệt lệnh xuất | Chương 5, câu 8, 19 |
-| `SALES` | Bộ phận kinh doanh | Nhân viên kinh doanh, chỉ xem đơn xuất | Câu 18 |
+| `SALES` | Bộ phận kinh doanh | Nhân viên kinh doanh: xem đơn xuất + (BA 2026-11-30) danh mục, nhật ký/bảng kê, tồn kho/thẻ kho — **chỉ đọc** | Câu 18; BA 2026-11-30 |
 | `SUPPLIER` | Nhà cung cấp (đối tượng nhập kho) | Bên ngoài công ty, mỗi nhà cung cấp một tài khoản, chỉ xem đơn của mình | Chương 5, câu 17, 22 |
 
 Không có vai trò Quản trị viên: việc quản lý tài khoản thuộc về Kế toán tổng hợp.
@@ -31,7 +31,7 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 
 | Permission | Ý nghĩa | Kế toán kho | Kế toán tổng hợp | Giám đốc | Kinh doanh | Nhà cung cấp | Căn cứ |
 |---|---|---|---|---|---|---|---|
-| `catalog:view` | Xem danh mục vật tư, lô, thành phẩm | Có | Có | Có | | | UC01 |
+| `catalog:view` | Xem danh mục vật tư, lô, thành phẩm | Có | Có | Có | Có | | UC01; BA 2026-11-30 (Kinh doanh được xem danh mục) |
 | `catalog:manage` | Thêm, sửa, xóa danh mục | Có | Có | | | | UC01 |
 | `inbound:manage` | Tạo đơn nhập, ghi nhập, cập nhật trạng thái đơn nhập | Có | Có | | | | UC02, câu 5 |
 | `outbound:view` | Xem đơn và phiếu xuất | Có | Có | Có | Có (chờ xác nhận, câu 27) | | UC03, câu 18 |
@@ -39,11 +39,11 @@ Bộ phận kỹ thuật và thủ kho chưa được xác nhận có tài kho�
 | `outbound:confirm` | Xác nhận xuất kho theo phiếu (ghi sổ tồn kho). Chỉ xác nhận được phiếu đã ở trạng thái `APPROVED` | Có | Có | Có (Giám đốc tự duyệt thì tự xác nhận, không bắt buộc chờ Kế toán) | | | UC03, câu 8; quyết định vận hành 2026-11-28: Giám đốc xác nhận được như Kế toán tổng hợp |
 | `outbound:approve` | Duyệt lệnh xuất | | Có | Có (song duyệt full quyền cùng Kế toán tổng hợp, được duyệt cả phiếu do chính mình tạo) | | | Quyết định vận hành 2026-11-18: Kế toán tổng hợp và Giám đốc đều duyệt được mọi phiếu nháp |
 | `outbound:reject` | Từ chối phiếu xuất kèm lý do (bắt buộc ≥5 ký tự). Chuyển `DRAFT → REJECTED`, ghi `rejectedReason`, sinh thông báo nội bộ tới chuông của Kế toán tổng hợp và Kế toán kho, ghi nhật ký `OUTBOUND_REJECT` | | | Có (chỉ Giám đốc) | | | Quyết định vận hành 2026-11-28: Giám đốc từ chối phiếu xuất; Kế toán tổng hợp và Kế toán kho chỉ nhận thông báo, không được từ chối |
-| `journal:view` | Xem và tra cứu nhật ký, bảng kê phiếu nhập và xuất | Có | Có | Có | | | UC04, UC05 |
+| `journal:view` | Xem và tra cứu nhật ký, bảng kê phiếu nhập và xuất | Có | Có | Có | Có | | UC04, UC05; BA 2026-11-30 (Kinh doanh được xem nhật ký/bảng kê) |
 | `journal:update` | Sửa dòng nhật ký | | Có | | | | UC09 |
 | `journal:cancel` | Hủy dòng nhật ký, bắt buộc lý do | | Có | | | | UC09, câu 13 |
 | `history:view` | Xem lịch sử thay đổi | | Có | Có | | | UC09, câu 13 |
-| `stock:view` | Xem tồn kho, giá trị tồn, thẻ kho | Có | Có | Có | | | UC04 |
+| `stock:view` | Xem tồn kho, giá trị tồn, thẻ kho | Có | Có | Có | Có | | UC04; BA 2026-11-30 (Kinh doanh được xem tồn/thẻ kho) |
 | `stocktake:manage` | Nhập thực kiểm, truy dòng lệch, xác nhận chênh lệch, gửi yêu cầu | Có | Có | Có | | | UC06, câu 10, 11 |
 | `stocktake:approve` | Duyệt yêu cầu giải quyết chênh lệch | | Có | Có | | | Câu 11 |
 | `recovery:manage` | Tiếp nhận và quản lý vật tư thu hồi — GĐ hiện tại: `GET /recovery/returns`, `GET /recovery/returns/summary`, `GET /recovery/returns/:id`, `GET /recovery/returns/material-suggestions`, `GET /recovery/returns/project-materials` (đọc); `POST /recovery/returns` (tạo phiếu thu hồi, **ghi tồn kho kho `RETURNS`**); `PATCH /recovery/returns/:id` (điều chỉnh **tại chỗ**, giữ nguyên số chứng từ, đảo bút toán cũ rồi ghi bút toán mới, ghi `audit_logs` action `RECOVERY_RETURN_UPDATE`); gợi ý tái sử dụng ở `GET /ai-report/reuse-suggestions` | Có | Có | | | | UC07, câu 15 |

@@ -17,13 +17,13 @@ import { normalizeInboundStatus } from './inboundLifecycle';
  * KHÔNG nằm ngoài bảng kê):
  * - DRAFT     : KHÔNG có nút ngoài bảng (mở phiếu -> "Gửi nhà cung cấp" cạnh "Lưu nháp").
  * - ORDERED   : Chờ NCC giao hàng — KHO KHÔNG có nút (tránh bấm hộ NCC).
- * - DELIVERING: Kho bấm "Kiểm nhận" (mở màn hình kiểm nhận tại kho).
+ * - DELIVERING: Kho/KTT bấm "Xác nhận" -> nhập kho thành công ngay (ghi tồn).
  * - CONFIRMED/CANCELLED: không có hành động vòng đời (tránh trùng nút "Xem").
  */
 function lifecycleActionLabel(lifecycleStatus?: string): string | null {
   switch (normalizeInboundStatus(lifecycleStatus)) {
     case 'DELIVERING':
-      return 'Kiểm nhận';
+      return 'Xác nhận';
     default:
       return null;
   }
@@ -33,7 +33,7 @@ function lifecycleActionLabel(lifecycleStatus?: string): string | null {
 function lifecycleActionHint(lifecycleStatus?: string): string | null {
   switch (normalizeInboundStatus(lifecycleStatus)) {
     case 'DELIVERING':
-      return 'Mở màn hình kiểm nhận tại kho (đếm số lượng, kiểm chất lượng)';
+      return 'Xác nhận nhập kho ngay, ghi tăng tồn (không cần kiểm đếm số lượng)';
     default:
       return null;
   }
@@ -424,7 +424,7 @@ export default function ReceiptTable({
                 DRAFT      -> KHÔNG có nút ngoài bảng (mở phiếu -> "Gửi nhà cung cấp"
                             cạnh "Lưu nháp" trong form tạo/tiếp tục).
                 ORDERED    -> KHÔNG có nút (chờ NCC giao hàng, tránh kho bấm hộ NCC).
-                DELIVERING -> "Kiểm nhận" (mở màn hình kiểm nhận tại kho).
+                DELIVERING -> "Xác nhận" (bấm 1 lần = nhập kho thành công, ghi tồn).
                 CONFIRMED/CANCELLED -> KHÔNG có nút (tránh trùng nút "Xem").
                 Chỉ hiện với phiếu API có trạng thái vòng đời; phiếu local/mock
                 giữ hành vi cũ. */}

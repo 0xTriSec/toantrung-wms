@@ -121,6 +121,20 @@ describe('Inventory Query', () => {
       ).total,
     ).toBe(0);
   });
+  it('filters BA operation groups server-side while legacy raw codes stay unchanged', async () => {
+    const dto = Object.assign(new JournalQueryDto(), { to: '2026-11-04' });
+    // movement() mẫu có partnerCode NCC1 + operationType PURCHASE -> nhóm PURCHASE.
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'BA:PURCHASE' }))).total,
+    ).toBe(3);
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'BA:RETURN' }))).total,
+    ).toBe(0);
+    // legacy code PURCHASE vẫn so khớp operationType thô như cũ.
+    expect(
+      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'PURCHASE' }))).total,
+    ).toBe(3);
+  });
   it('filters material/lot/warehouse/project codes case-insensitively (BA 2026-11-30)', async () => {
     const dto = Object.assign(new JournalQueryDto(), {
       to: '2026-11-04',

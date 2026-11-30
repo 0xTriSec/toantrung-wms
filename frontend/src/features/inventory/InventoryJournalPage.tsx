@@ -425,9 +425,9 @@ export default function InventoryJournalPage() {
       to: to || undefined,
       warehouseCode: warehouse === 'all' ? undefined : warehouse,
       stockType: stockType === 'all' ? undefined : stockType,
-      // BA 2026-11-30: nhóm nghiệp vụ BA (PURCHASE/FINISHED/...) không phải mã
-      // transaction_type thô của BE -> lọc client-side trong filteredRecords.
-      // Gửi nhóm xuống BE sẽ bị so sánh `m.operationType !== group` -> 0 dòng.
+      // BA 2026-11-30 lần 2: BE đã hỗ trợ nhóm BA trong `operationType`
+      // (additive — mã thô cũ vẫn chạy) để tổng + phân trang khớp dữ liệu lọc.
+      operationType: operationType === 'all' ? undefined : `BA:${operationType}`,
       direction: type === 'all' ? undefined : type === 'in' ? 'IN' : 'OUT',
       lotCode: lotCode.trim() || undefined,
       projectCode: projectCode.trim() || undefined,
@@ -499,6 +499,8 @@ export default function InventoryJournalPage() {
     if (useApi) {
       // Lọc TRẠNG THÁI PHIẾU client-side trên `sourceStatus` mà BE đã trả kèm
       // (BA 2026-11-29 lần 2) -> KHÔNG đụng API/BE.
+      // Nhóm nghiệp vụ BA đã được BE lọc (xem params fetch) -> KHÔNG lọc lại
+      // ở đây; nếu lọc lại chỉ trên trang hiện tại thì tổng/phân trang lệch.
       if (voucherStatus === 'all') return apiRecords;
       return apiRecords.filter((record) =>
         matchesVoucherStatusFilter(record.movement, voucherStatus),

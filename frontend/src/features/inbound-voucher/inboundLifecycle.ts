@@ -91,11 +91,12 @@ export function inboundStatusColor(status: string | null | undefined): string {
 
 /**
  * Hành động tiếp theo cho phiếu đang ở trạng thái `status`, dùng cho bảng kê.
- * Tách vai rõ để hết "ma trận" (phía KHO chỉ Gửi NCC + Kiểm nhận):
+ * Tách vai rõ để hết "ma trận" (phía KHO/KTT chỉ Gửi NCC + Xác nhận nhập kho):
  * - DRAFT      : Kho "Gửi NCC nhận đơn" -> ORDERED
  * - ORDERED    : Chờ NCC giao hàng — KHO KHÔNG có nút (NCC bấm "Giao hàng"
  *                bên cổng NCC -> DELIVERING). Trả [] để bảng kho không hiện nút bấm hộ.
- * - DELIVERING : Kho "Nhập kho thành công" -> CONFIRMED / "Trả về nháp" -> ORDERED
+ * - DELIVERING : BA 2026-11-30 — "Xác nhận" -> CONFIRMED (ghi tồn, KHÔNG kiểm đếm SL);
+ *                "Trả về nháp" -> ORDERED vẫn giữ ở màn hình receiving legacy.
  */
 export interface InboundNextAction {
   label: string;

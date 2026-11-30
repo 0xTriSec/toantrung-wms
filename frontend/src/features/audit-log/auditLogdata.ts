@@ -29,7 +29,7 @@ export const auditLogMockData: AuditLogData = {
       key: "sales",
       name: "Bộ phận kinh doanh",
       description:
-        "Chỉ xem phiếu xuất đã duyệt (APPROVED/CONFIRMED), không thấy giá vốn",
+        "Xem phiếu xuất đã duyệt, danh mục, nhật ký/bảng kê, tồn kho & thẻ kho (chỉ đọc)",
     },
     {
       key: "supplier",
@@ -47,7 +47,7 @@ export const auditLogMockData: AuditLogData = {
       warehouseAccountant: true,
       generalAccountant: true,
       boardOfDirectors: true,
-      sales: false,
+      sales: true,
       supplier: false,
     },
     {
@@ -127,7 +127,7 @@ export const auditLogMockData: AuditLogData = {
       warehouseAccountant: true,
       generalAccountant: true,
       boardOfDirectors: true,
-      sales: false,
+      sales: true,
       supplier: false,
     },
     {
@@ -167,7 +167,7 @@ export const auditLogMockData: AuditLogData = {
       warehouseAccountant: true,
       generalAccountant: true,
       boardOfDirectors: true,
-      sales: false,
+      sales: true,
       supplier: false,
     },
     {

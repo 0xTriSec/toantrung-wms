@@ -160,7 +160,7 @@ export default function PurchaseOrderFormPage() {
   const [form] = Form.useForm<ReceiptFormValues>();
   const [messageApi, contextHolder] = message.useMessage();
   // Gửi NCC ngay từ form (kỹ sư lâu năm: gom hành động chính vào chỗ tạo đơn,
-  // bảng kê chỉ còn Xem/Tiếp tục/Kiểm nhận/Hủy nên hết "ma trận").
+  // bảng kê chỉ còn Xem/Tiếp tục/Xác nhận/Hủy nên hết "ma trận").
   const [sending, setSending] = useState(false);
 
   // ==========================================

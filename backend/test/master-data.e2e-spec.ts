@@ -406,8 +406,10 @@ describe('Master Data API with PostgreSQL', () => {
       ).toBe(401);
     });
 
+    // BA 2026-11-30: SALES được catalog:view -> đọc danh mục 200, vẫn KHÔNG được ghi (403).
+    // Nhà cung cấp vẫn bị chặn cả đọc lẫn ghi.
     it.each(['sales', 'supplier'])(
-      'denies read and write access for %s',
+      'enforces read-only access for %s',
       async (role) => {
         expect(
           (
@@ -415,7 +417,7 @@ describe('Master Data API with PostgreSQL', () => {
               .get(url)
               .auth(tokens[role], { type: 'bearer' })
           ).status,
-        ).toBe(403);
+        ).toBe(role === 'sales' ? 200 : 403);
         expect(
           (
             await request(app.getHttpServer())

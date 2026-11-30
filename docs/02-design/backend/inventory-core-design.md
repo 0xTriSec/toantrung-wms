@@ -115,6 +115,8 @@ r.confirmed_by_id AS "sourceConfirmedBy"
 | `CONFIRMED` còn lại | Đã ghi nhận | blue |
 | `ORDERED` | NCC đã nhận đơn | blue |
 | `DELIVERING` | Chờ kiểm nhận | orange |
+
+> **BA 2026-11-30:** nhãn `Chờ kiểm nhận` GIỮ NGUYÊN (đồng bộ 3 màn hình); riêng hành động trên Bảng kê phiếu nhập đổi từ "Kiểm nhận" (mở màn hình đếm số lượng) thành **"Xác nhận"** — bấm 1 lần gọi `POST /inbound-vouchers/:id/confirm` → `CONFIRMED`, ghi tồn ngay, không bắt điền số lượng. Không đổi API/schema/nhãn trạng thái.
 | `DRAFT` / `PENDING` | Nháp | gray |
 
 **Phiếu xuất (`ISSUE`)** — mirror đúng `STATUS` của `OutboundList.tsx`:
@@ -132,7 +134,7 @@ r.confirmed_by_id AS "sourceConfirmedBy"
 
 `InventoryJournalPage` dùng `subscribeInventoryChanged` (`inventoryRealtime.ts`): `BroadcastChannel('wms-inbound-lifecycle')` + window event `wms-inbound-changed`/`wms-outbound-changed` + poll 10s + nghe `focus`/`visibilitychange`. Các điểm gọi `notifyInventoryChanged()`:
 
-- Nhập: `InboundVoucherListPage` (chuyển `ORDERED`, hủy phiếu), `InboundVoucherFormPage` (tạo + xác nhận), `PurchaseOrderFormPage` (gửi đơn NCC → `ORDERED`), `GoodsReceivingCheckPage` (trả về nháp, xác nhận nhập kho), `SupplierPortalPage` (NCC giao hàng → `DELIVERING`).
+- Nhập: `InboundVoucherListPage` (chuyển `ORDERED`, **xác nhận nhập kho từ `DELIVERING`** BA 2026-11-30, hủy phiếu), `InboundVoucherFormPage` (tạo + xác nhận), `PurchaseOrderFormPage` (gửi đơn NCC → `ORDERED`), `GoodsReceivingCheckPage` (trả về nháp, xác nhận nhập kho — route cũ vẫn giữ nhưng không còn luồng mặc định), `SupplierPortalPage` (NCC giao hàng → `DELIVERING`).
 - Xuất: `OutboundManagement` (tạo/sửa nháp, duyệt, xác nhận, hủy) → `'outbound-changed'`.
 
 Việc thêm `notifyInventoryChanged` cho các điểm chuyển trạng thái chỉ là **broadcast sự kiện nội bộ**, không đụng API/nghiệp vụ — giúp nhật ký tự tươi trong ~0ms thay vì chờ poll 10s.

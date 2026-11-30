@@ -34,6 +34,9 @@ export interface DashboardQuery {
   endDate: string;
   warehouseCode?: string;
   mode?: MockMode;
+  /** BA 2026-11-30: SALES có 4 quyền chỉ-đọc, KHÔNG có stocktake:manage.
+   *  Khi truyền mảng này, service bỏ qua nguồn kiểm kê thay vì gọi API 403. */
+  permissions?: string[];
 }
 
 /** 429/503 = throttle (BE 100 req/phut/IP; host Nginx mac dinh tra 503 khi vuot
@@ -181,7 +184,12 @@ export async function getDashboardData(query: DashboardQuery): Promise<Dashboard
         withRetry(() => collectJournal(query.startDate, query.endDate, warehouseFilter)),
         withRetry(() => fetchInboundVouchers(1, 20)),
         withRetry(() => fetchOutboundVouchersPage(1, 100)),
-        withRetry(() => fetchStocktakes(1, 20)),
+        // BA 2026-11-30: chỉ gọi /stocktakes khi có quyền. SALES không có
+        // stocktake:manage -> trả fulfilled rỗng, KHÔNG báo lỗi 403 giả tạo
+        // (đúng nguyên tắc: quyền mới không được tự cấp).
+        query.permissions && !query.permissions.includes("stocktake:manage")
+          ? Promise.resolve({ items: [], total: 0 })
+          : withRetry(() => fetchStocktakes(1, 20)),
         withRetry(() => fetchWarehouses()),
       ]);
 
