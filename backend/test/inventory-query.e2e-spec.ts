@@ -296,7 +296,7 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
         ('reuse-repair', 'RT-R', 'project', 'recovered', '2026-11-03', 'WAREHOUSE_ACCOUNTANT', 'POSTED')`;
     try {
       await prisma.$executeRaw`INSERT INTO material_return_details(id, return_id, material_code, batch_id, reconciliation_quantity, material_condition)
-        VALUES ('reuse-good', 'reuse-good', 'VT001', 'lot1', 10, 'GOOD'),
+        VALUES ('reuse-good', 'reuse-good', 'VT001', 'lot1', 10, 'TOT'),
           ('reuse-pending', 'reuse-pending', 'VT001', 'lot2', 10, 'CHUA_QC'),
           ('reuse-repair', 'reuse-repair', 'VT001', 'lot-duplicate', 10, 'CAN_SUA')`;
       await prisma.$executeRaw`INSERT INTO inventory_transactions(id, source_type, source_id, source_line_key, return_id, transaction_type, warehouse_id, material_code, batch_id, quantity, transaction_date, performed_by_id)
@@ -311,7 +311,7 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
         lotCode: 'LOT1',
         projectCode: 'CT1',
         quantity: '8',
-        condition: 'GOOD',
+        condition: 'TOT',
       });
       // A second detail for the same source/lot is ambiguous: fail closed, do not borrow GOOD from another row.
       await prisma.$executeRaw`INSERT INTO material_return_details(id, return_id, material_code, batch_id, reconciliation_quantity, material_condition)

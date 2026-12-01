@@ -509,7 +509,7 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       row: typeof snapshot.movements[number]; balance: InstanceType<typeof Quantity>;
       eligible: boolean; projectCode: string | null; hasIncoming: boolean;
     }>();
-    const reusable = new Set(['TOT', 'TAI_SU_DUNG', 'GOOD']);
+    const reusable = new Set(['TOT', 'TAI_SU_DUNG']);
     for (const row of snapshot.movements) {
       const key = JSON.stringify([row.warehouseCode, row.materialCode, row.lotId ?? row.lotCode]);
       let lot = lots.get(key);

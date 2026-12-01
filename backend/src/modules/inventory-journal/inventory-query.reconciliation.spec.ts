@@ -38,7 +38,7 @@ const row = (
   description: null,
   status: 'POSTED',
   sourceType: 'RETURN',
-  recoveryCondition: 'GOOD',
+  recoveryCondition: 'TOT',
   ...overrides,
 });
 
@@ -193,7 +193,7 @@ describe('Inventory report completion', () => {
       lotId: 'lot1',
       lotCode: 'LOT',
       projectCode: 'CT1',
-      condition: 'GOOD',
+      condition: 'TOT',
     });
   });
 
@@ -325,3 +325,25 @@ describe('Inventory report completion', () => {
     },
   );
 });
+
+ describe('BA-approved reuse contract', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it.each(['GOOD', 'CHUA_QC', 'UNKNOWN', 'CAN_SUA', 'LOAI_BO'])('excludes unapproved condition %s', async (condition) => {
+    jest.spyOn(PrismaInventoryQuerySource.prototype, 'read').mockResolvedValue({ asOf: 'snapshot', movements: [row({ recoveryCondition: condition })] });
+    expect((await new PrismaInventoryAdapter({} as PrismaService).listReusableRecovered({})).total).toBe(0);
+  });
+  it.each(['TOT', 'TAI_SU_DUNG'])('accepts approved condition %s', async (condition) => {
+    jest.spyOn(PrismaInventoryQuerySource.prototype, 'read').mockResolvedValue({ asOf: 'snapshot', movements: [row({ recoveryCondition: condition })] });
+    expect((await new PrismaInventoryAdapter({} as PrismaService).listReusableRecovered({})).total).toBe(1);
+  });
+  it('does not infer a base code from R_/N_ prefixes or numeric suffixes and does not mark GOOD as passed QC', async () => {
+    jest.spyOn(PrismaInventoryAdapter.prototype, 'listReusableRecovered').mockResolvedValue({ asOf: 'snapshot', total: 3, items:
+      ['R_LED_1','N_LED_2','LED_3'].map(materialCode => ({ materialCode, materialName: 'Test', warehouseCode: 'K1', quantity: '1', condition: 'GOOD', note: '' })) });
+    const previous = process.env.INVENTORY_QUERY_POLICY;
+    delete process.env.INVENTORY_QUERY_POLICY;
+    try {
+      const result = await new AiReportService({} as PrismaService).reuseSuggestions({});
+      for (const item of result.items) expect(item).toMatchObject({ baseCode: null, canCompensate: null, qcBadge: 'Chưa QC' });
+    } finally { if(previous===undefined) delete process.env.INVENTORY_QUERY_POLICY; else process.env.INVENTORY_QUERY_POLICY=previous; }
+  });
+ });

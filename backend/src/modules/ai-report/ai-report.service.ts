@@ -1,3 +1,4 @@
+import { parseInventoryReadPolicy } from '../inventory-journal/prisma-inventory-query.source';
 import { Injectable, Logger } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
 import { StockReportQueryDto } from '../inventory-journal/inventory-query.dto';
@@ -150,27 +151,15 @@ export class AiReportService {
     const q = (params.q ?? '').trim().toLowerCase();
     let items = raw.items ?? [];
     if (q) items = items.filter((x) => `${x.warehouseCode ?? ''} ${x.materialCode ?? ''} ${x.materialName ?? ''}`.toLowerCase().includes(q));
-    // Ghép R_ -> mã gốc (quy tắc rõ ràng duy nhất: tiền tố R_).
-    const enriched = items.map((x) => {
-      const code = String(x.materialCode ?? '');
-      const baseCode = code.startsWith('R_') ? code.slice(2) : null;
-      return { ...x, baseCode, canCompensate: null as boolean | null, qcBadge: String(x.condition ?? 'CHUA_QC') === 'CHUA_QC' ? 'Chưa QC' : 'Đã đạt QC' };
+    // Only explicit BA-approved mappings; never infer from prefixes/suffixes.
+    const mapping = parseInventoryReadPolicy(process.env.INVENTORY_QUERY_POLICY)?.originalCodes;
+    const finalItems = items.map((item) => {
+      const baseCode = mapping && Object.prototype.hasOwnProperty.call(mapping, item.materialCode)
+        ? mapping[item.materialCode] : null;
+      const passedQc = ['TOT', 'TAI_SU_DUNG'].includes(item.condition);
+      return { ...item, baseCode, canCompensate: null as boolean | null,
+        qcBadge: passedQc ? 'Đã đạt QC' : 'Chưa QC' };
     });
-    // Đánh dấu "Có thể bù cho mã đang thiếu" khi mã gốc tồn tại trong materials (không đoán bừa).
-    const baseCodes = Array.from(new Set(enriched.map((x) => x.baseCode).filter(Boolean))) as string[];
-    let existing = new Set<string>();
-    if (baseCodes.length) {
-      try {
-        const rows = await (this.prisma as unknown as { material: { findMany: (a: unknown) => Promise<Array<{ code: string }>> } }).material.findMany({
-          where: { code: { in: baseCodes } },
-          select: { code: true },
-        });
-        existing = new Set(rows.map((r) => r.code));
-      } catch {
-        existing = new Set();
-      }
-    }
-    const finalItems = enriched.map((x) => ({ ...x, canCompensate: x.baseCode ? existing.has(x.baseCode) : null }));
     const page = Math.max(1, Number(params.page ?? 1) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(params.pageSize ?? 20) || 20));
     const result = {
