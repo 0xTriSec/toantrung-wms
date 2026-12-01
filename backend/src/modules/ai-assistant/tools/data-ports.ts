@@ -32,6 +32,8 @@ export interface StockCardParams {
 }
 
 export interface StockCardResult {
+  runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER';
+  orderStatus: 'DISPLAY_ONLY';
   materialCode: string;
   opening: string;
   inbound: string;
@@ -46,7 +48,7 @@ export interface StockCardResult {
     operationType: string;
     direction: string;
     quantity: string;
-    balance: string;
+    balance: null;
     warehouseCode: string;
   }>;
 }

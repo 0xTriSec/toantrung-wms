@@ -193,50 +193,13 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
   }
 
   async getStockCard(params: StockCardParams): Promise<StockCardResult> {
-    const code = (params.materialCode ?? '').trim();
-    const to = params.to ?? todayVn();
-    const warehouseId = await this.resolveWarehouseId(params.warehouseCode).catch(() => null);
-    const rows = await this.baseTransactions({ materialCode: code, warehouseId, to });
-    let opening = new Prisma.Decimal(0);
-    let inbound = new Prisma.Decimal(0);
-    let outbound = new Prisma.Decimal(0);
-    let balance = new Prisma.Decimal(0);
-    const out: StockCardResult['rows'] = [];
-    for (const r of rows) {
-      const qty = new Prisma.Decimal(r.quantity);
-      const delta = this.isOut(r.transactionType) ? qty.negated() : qty;
-      balance = balance.plus(delta);
-      const docDate = toVnDate(new Date(r.transactionDate));
-      if (params.from && docDate < params.from) {
-        opening = balance;
-        continue;
-      }
-      if (this.isOut(r.transactionType)) outbound = outbound.plus(qty);
-      else inbound = inbound.plus(qty);
-      out.push({
-        documentDate: docDate,
-        documentNumber: this.docNumber(r),
-        operationType: r.transactionType,
-        direction: this.isOut(r.transactionType) ? 'OUT' : 'IN',
-        quantity: qty.toFixed(3),
-        balance: balance.toFixed(3),
-        warehouseCode: r.warehouse?.warehouseCode ?? '',
-      });
-    }
-    const page = Math.max(1, params.page ?? 1);
-    const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20));
-    const start = (page - 1) * pageSize;
-    return {
-      materialCode: code,
-      opening: opening.toFixed(3),
-      inbound: inbound.toFixed(3),
-      outbound: outbound.toFixed(3),
-      closing: balance.toFixed(3),
-      asOf: to,
-      from: params.from ?? null,
-      to,
-      rows: out.slice(start, start + pageSize),
-    };
+    const { items, ...card } = await new InventoryQueryService(this.querySource()).card(
+      (params.materialCode ?? '').trim(),
+      Object.assign(new InventoryQueryDto(), params),
+    );
+    // Keep AI and the public card on the same read-only contract. A legacy
+    // display rank is not evidence of successful Core posting chronology.
+    return { ...card, rows: items };
   }
 
   async getIssuedByProject(params: IssuedByProjectParams): Promise<IssuedByProjectResult> {

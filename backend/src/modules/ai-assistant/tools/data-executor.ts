@@ -103,12 +103,12 @@ export class AiToolExecutor {
           return { tool: p.tool, args: p.args, ok: false, errorCode: 'NO_DATA', block: `[TOOL get_stock_card] không có biến động cho mã ${fmt(a.materialCode)}` };
         }
         return {
-          tool: p.tool, args: p.args, ok: true, raw: r,
-          block: `[TOOL get_stock_card | mã=${r.materialCode} | kỳ: ${r.from ?? 'đầu'}..${r.to} | tồn đầu=${r.opening} | nhập=${r.inbound} | xuất=${r.outbound} | tồn cuối=${r.closing} | asOf=${r.asOf}]\n${r.rows.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.direction} ${x.quantity} (tồn ${x.balance})`).join('\n')}`,
+          tool: p.tool, args: p.args, ok: true, raw: { ...r, rows: r.rows.map((row) => ({ ...row, balance: null })) },
+          block: `[TOOL get_stock_card | mã=${r.materialCode} | kỳ: ${r.from ?? 'đầu'}..${r.to} | tồn đầu=${r.opening} | nhập=${r.inbound} | xuất=${r.outbound} | tồn cuối=${r.closing} | asOf=${r.asOf}]\nChưa xác minh thứ tự ghi sổ; không cung cấp tồn sau từng giao dịch.\n${r.rows.slice(0, 10).map((x) => `${x.documentDate} ${x.documentNumber} ${x.direction} ${x.quantity}`).join('\n')}`,
           table: {
             title: `Thẻ kho ${r.materialCode}`,
-            columns: ['Ngày', 'Chứng từ', 'Loại', 'Số lượng', 'Tồn sau'],
-            rows: r.rows.slice(0, 20).map((x) => [x.documentDate, x.documentNumber, x.operationType, x.quantity, x.balance]),
+            columns: ['Ngày', 'Chứng từ', 'Loại', 'Số lượng', 'Tồn sau (chưa xác minh)'],
+            rows: r.rows.slice(0, 20).map((x) => [x.documentDate, x.documentNumber, x.operationType, x.quantity, '—']),
           },
         };
       }

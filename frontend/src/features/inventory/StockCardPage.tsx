@@ -24,7 +24,7 @@ interface MaterialOption {
 
 interface LedgerRow {
   movement: StockCardApiRow;
-  balance: number;
+  balance: string | null;
 }
 
 function formatDate(iso: string): string {
@@ -50,6 +50,7 @@ export default function StockCardPage() {
   });
   const [unit, setUnit] = useState('');
   const [asOf, setAsOf] = useState('');
+  const [runningBalanceUnavailable, setRunningBalanceUnavailable] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -107,10 +108,12 @@ export default function StockCardPage() {
           to: to || undefined,
         });
         if (cancelled) return;
+        const unavailable = card.runningBalanceStatus !== 'VERIFIED' || card.orderStatus === 'DISPLAY_ONLY';
+        setRunningBalanceUnavailable(unavailable);
         setRows(
           card.items.map((movement) => ({
             movement,
-            balance: Number(movement.balance ?? 0),
+            balance: unavailable || typeof movement.balance !== 'string' ? null : movement.balance,
           })),
         );
         setSummary({
@@ -177,7 +180,7 @@ export default function StockCardPage() {
         ) : (
           '—'
         ),
-        balance,
+        balance ?? '—',
         movement.description || '—',
       ]),
     [rows],
@@ -294,6 +297,12 @@ export default function StockCardPage() {
             </b>
           </div>
         </div>
+        {!loading && !error && rows.length > 0 && runningBalanceUnavailable && (
+          <div className="journal-validation" role="status">
+            Chưa có thứ tự ghi sổ đã xác minh. Tồn sau từng giao dịch chưa được hiển thị;
+            tổng đầu kỳ, nhập, xuất và cuối kỳ vẫn theo sổ cái.
+          </div>
+        )}
         <DataTable
           headers={[
             'Ngày',

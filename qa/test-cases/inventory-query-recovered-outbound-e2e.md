@@ -36,7 +36,7 @@ Không sửa production module xuất hoặc Inventory Core trong PR này. Quy�
 
 Schema InventoryTransaction chưa lưu timestamp/sequence posting độc lập. Core hiện ghi transactionDate từ ngày nghiệp vụ; khóa nguồn và unique source-line chống ghi trùng, không chứng minh thứ tự giữa các posting khác nhau.
 
-Biểu thức SQL hiện tại kế thừa từ develop còn dùng thời gian duyệt/tạo/audit và UUID để xếp hiển thị. **Không coi rank này là thứ tự ghi sổ chuẩn.** Đã bỏ chú thích gây hiểu nhầm; chưa đổi SQL/order/API hoặc backfill khi chưa có trường chính thức. Số dư tổng độc lập thứ tự; số dư từng dòng thẻ kho cùng ngày chưa được xác minh theo thứ tự posting thực.
+Biểu thức SQL hiện tại kế thừa từ develop còn dùng thời gian duyệt/tạo/audit và UUID để xếp hiển thị. **Không coi rank này là thứ tự ghi sổ chuẩn.** Đã bỏ chú thích gây hiểu nhầm; chưa đổi SQL/order hoặc backfill khi chưa có trường chính thức. **Thẻ kho đã ngừng trả số dư từng dòng:** balance=null, runningBalanceStatus=UNAVAILABLE_PENDING_POSTING_ORDER, orderStatus=DISPLAY_ONLY. Tổng kỳ vẫn tính bằng Decimal độc lập thứ tự. Frontend hiển thị dấu — và thông báo chưa xác minh; AI không diễn giải số dư từng dòng.
 
 Việc riêng cần Core/DB Owner phối hợp:
 

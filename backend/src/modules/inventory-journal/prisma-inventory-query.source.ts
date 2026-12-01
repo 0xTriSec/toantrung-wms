@@ -184,8 +184,8 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- Document approval/creation/audit times below do not prove successful
             -- Core posting order. Preserve display compatibility pending the
             -- separate Core/DB-owner contract; no invented historical backfill.
-            -- Same-day per-line card balances are not yet verified against real
-            -- posting order. Totals remain order independent.
+            -- Per-line card balances are withheld (null) until official posting
+            -- order is persisted. Period totals remain order independent.
             (row_number() OVER (ORDER BY t.transaction_date, COALESCE(r.confirmed_at, r.created_at, g.approved_at, g.created_at, mra.created_at, mr.return_date, t.transaction_date), t.id))::text AS sequence,
             -- BUG 2026-11-23: phiếu nhập cho phép receipt_number NULL (SỐ CT hiện
             -- id rút gọn ở bảng kê). Trước đây COALESCE về t.id (mã bút toán) nên

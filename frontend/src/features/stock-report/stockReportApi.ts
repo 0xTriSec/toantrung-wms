@@ -50,10 +50,12 @@ export interface StockCardApiRow {
   partnerCode: string | null;
   description: string | null;
   status: string;
-  balance?: string;
+  balance?: string | null;
 }
 
 export interface StockCardApiResponse {
+  runningBalanceStatus?: string;
+  orderStatus?: string;
   items: StockCardApiRow[];
   total: number;
   page: number;
@@ -91,6 +93,8 @@ async function fetchAllPages<T>(
   inbound?: string;
   outbound?: string;
   closing?: string;
+  runningBalanceStatus?: string;
+  orderStatus?: string;
 }> {
   const collected: T[] = [];
   let page = 1;
@@ -102,6 +106,8 @@ async function fetchAllPages<T>(
   let inbound: string | undefined;
   let outbound: string | undefined;
   let closing: string | undefined;
+  let runningBalanceStatus: string | undefined;
+  let orderStatus: string | undefined;
 
   // Tối đa 50 trang để tránh vòng lặp vô hạn nếu BE trả total sai.
   for (let guard = 0; guard < 50; guard += 1) {
@@ -118,7 +124,17 @@ async function fetchAllPages<T>(
       inbound?: string;
       outbound?: string;
       closing?: string;
+      runningBalanceStatus?: string;
+      orderStatus?: string;
     };
+    if (page === 1) {
+      runningBalanceStatus = body.runningBalanceStatus;
+      orderStatus = body.orderStatus;
+    } else if (body.runningBalanceStatus !== runningBalanceStatus || body.orderStatus !== orderStatus) {
+      // Conflicting/missing verification metadata on another page must fail closed.
+      runningBalanceStatus = 'UNAVAILABLE_PENDING_POSTING_ORDER';
+      orderStatus = 'DISPLAY_ONLY';
+    }
     collected.push(...(body.items ?? []));
     total = body.total ?? collected.length;
     if (typeof body.asOf === 'string') asOf = body.asOf;
@@ -132,7 +148,7 @@ async function fetchAllPages<T>(
     page += 1;
   }
 
-  return { items: collected, total, asOf, from, to, opening, inbound, outbound, closing };
+  return { items: collected, total, asOf, from, to, opening, inbound, outbound, closing, runningBalanceStatus, orderStatus };
 }
 
 export async function fetchStockReports(
@@ -164,7 +180,7 @@ export async function fetchStockCard(
   materialCode: string,
   query: Omit<StockQuery, 'materialCode'> = {},
 ): Promise<StockCardApiResponse> {
-  const { items, total, asOf, opening, inbound, outbound, closing } =
+  const { items, total, asOf, opening, inbound, outbound, closing, runningBalanceStatus, orderStatus } =
     await fetchAllPages<StockCardApiRow>(
       `/stock-cards/${encodeURIComponent(materialCode)}`,
       {
@@ -185,6 +201,8 @@ export async function fetchStockCard(
     inbound: inbound ?? '0',
     outbound: outbound ?? '0',
     closing: closing ?? '0',
+    runningBalanceStatus,
+    orderStatus,
   };
 }
 

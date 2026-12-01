@@ -11,7 +11,11 @@ import {
   InventoryQuerySource,
   InventoryScope,
 } from './inventory-query.ports';
-import { InventoryQueryDto, JournalQueryDto, StockReportQueryDto } from './inventory-query.dto';
+import {
+  InventoryQueryDto,
+  JournalQueryDto,
+  StockReportQueryDto,
+} from './inventory-query.dto';
 import {
   classifyInboundOperation,
   parseInboundOperationGroup,
@@ -136,8 +140,8 @@ export class InventoryQueryService {
       return true;
     });
     // UX nhật ký: mới nhất lên đầu để phiếu vừa xác nhận hiện ngay trang 1,
-    // không phải lật tới trang cuối. `load()` vẫn giữ thứ tự tăng dần để
-    // tính số dư thẻ kho/báo cáo nhất quán; ở đây chỉ đảo thứ tự hiển thị.
+    // không phải lật tới trang cuối. Đây chỉ là thứ tự hiển thị; tổng kỳ
+    // độc lập thứ tự và chưa trả số dư từng dòng khi Core chưa có posting order.
     const newestFirst = items.slice().reverse();
     return { ...period, ...this.page(newestFirst, query) };
   }
@@ -147,17 +151,17 @@ export class InventoryQueryService {
     let opening = decimal();
     let inbound = decimal();
     let outbound = decimal();
-    let balance = decimal();
     const rows = [];
     for (const m of movements) {
-      balance = balance.plus(delta(m));
       if (query.from && m.documentDate < query.from) {
-        opening = balance;
+        opening = opening.plus(delta(m));
         continue;
       }
       if (m.direction === 'IN') inbound = inbound.plus(m.quantity);
       else outbound = outbound.plus(m.quantity);
-      rows.push({ ...m, balance: balance.toFixed() });
+      // A display rank is not evidence of successful posting chronology.
+      // Do not expose a fabricated per-movement balance, even for one-row pages.
+      rows.push({ ...m, balance: null });
     }
     return {
       ...period,
@@ -166,7 +170,9 @@ export class InventoryQueryService {
       opening: opening.toFixed(),
       inbound: inbound.toFixed(),
       outbound: outbound.toFixed(),
-      closing: balance.toFixed(),
+      closing: opening.plus(inbound).minus(outbound).toFixed(),
+      runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER' as const,
+      orderStatus: 'DISPLAY_ONLY' as const,
       ...this.page(rows, query),
     };
   }

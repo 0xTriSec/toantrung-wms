@@ -633,7 +633,7 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
             warehouseId: selectedWarehouse.id,
             projectId,
             recipientId,
-            issueDate: '2026-11-06',
+            issueDate: '2026-11-05',
             lines: [
               {
                 materialCode: suggestion.materialCode,
@@ -690,6 +690,40 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
           transactionType: 'OUT',
         });
         expect(posted[0].quantity.toFixed(3)).toBe('3.125');
+        // Core returns and the confirmed issue share one business day. Until
+        // official posting order is persisted, never present display-rank balances.
+        const pendingCard = await get('stock-cards/' + code, {
+          from: '2026-11-05',
+          to: '2026-11-05',
+          warehouseCode: suggestion.warehouseCode,
+        }).expect(200);
+        expect(pendingCard.body).toMatchObject({
+          opening: '0',
+          inbound: '30.375',
+          outbound: '3.125',
+          closing: '27.25',
+          total: 3,
+          runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+          orderStatus: 'DISPLAY_ONLY',
+        });
+        expect(
+          pendingCard.body.items.every(
+            (item: { balance: null }) => item.balance === null,
+          ),
+        ).toBe(true);
+        const laterPage = await get('stock-cards/' + code, {
+          from: '2026-11-05',
+          to: '2026-11-05',
+          warehouseCode: suggestion.warehouseCode,
+          page: 2,
+          pageSize: 1,
+        }).expect(200);
+        expect(laterPage.body).toMatchObject({
+          closing: '27.25',
+          total: 3,
+          runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+        });
+        expect(laterPage.body.items[0].balance).toBeNull();
         const afterReport = await report();
         expect(afterReport.total).toBe(3);
         expect(
@@ -841,9 +875,13 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
     expect(new Prisma.Decimal(card.body.closing).equals(balance.closing)).toBe(
       true,
     );
-    expect(card.body.items.map((m: { balance: string }) => m.balance)).toEqual([
-      '110.125',
-      '90.125',
+    expect(card.body).toMatchObject({
+      runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+      orderStatus: 'DISPLAY_ONLY',
+    });
+    expect(card.body.items.map((m: { balance: null }) => m.balance)).toEqual([
+      null,
+      null,
     ]);
   });
 
@@ -904,7 +942,7 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       opening: '10.125',
       closing: '90.125',
     });
-    expect(body.items[0]).toMatchObject({ id: 'outbound', balance: '90.125' });
+    expect(body.items[0]).toMatchObject({ id: 'outbound', balance: null });
     expect(
       (
         await get('stock-cards/VT001', {

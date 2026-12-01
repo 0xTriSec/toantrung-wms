@@ -22,6 +22,7 @@ export class MockInventoryAdapter implements AiInventoryPort {
   }
   async getStockCard(p: StockCardParams): Promise<StockCardResult> {
     return {
+      runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER', orderStatus: 'DISPLAY_ONLY',
       materialCode: p.materialCode, opening: '0', inbound: '0', outbound: '0', closing: '0',
       asOf: new Date().toISOString(), from: p.from ?? null, to: p.to ?? '', rows: [],
     };

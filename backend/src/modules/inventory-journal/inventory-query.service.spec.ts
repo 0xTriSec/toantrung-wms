@@ -68,7 +68,7 @@ describe('Inventory Query', () => {
       lotCode: 'L1',
     });
 
-  it('preserves decimals and calculates balances BEFORE pagination, in canonical numeric sequence order', async () => {
+  it('preserves exact period totals before pagination without claiming verified per-row balances', async () => {
     const result = await service.card(
       'VT001',
       Object.assign(query(), { page: 2, pageSize: 1 }),
@@ -80,7 +80,7 @@ describe('Inventory Query', () => {
       closing: '80.3',
       total: 2,
     });
-    expect(result.items[0]).toMatchObject({ id: '3', balance: '80.3' });
+    expect(result.items[0]).toMatchObject({ id: '3', balance: null });
     expect(source.read).toHaveBeenCalledWith(
       expect.objectContaining({ materialCode: 'VT001', lotCode: 'L1' }),
       '2026-11-03',
@@ -125,14 +125,32 @@ describe('Inventory Query', () => {
     const dto = Object.assign(new JournalQueryDto(), { to: '2026-11-04' });
     // movement() mẫu có partnerCode NCC1 + operationType PURCHASE -> nhóm PURCHASE.
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'BA:PURCHASE' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, {
+            operationType: 'BA:PURCHASE',
+          }),
+        )
+      ).total,
     ).toBe(3);
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'BA:RETURN' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, {
+            operationType: 'BA:RETURN',
+          }),
+        )
+      ).total,
     ).toBe(0);
     // legacy code PURCHASE vẫn so khớp operationType thô như cũ.
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { operationType: 'PURCHASE' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, {
+            operationType: 'PURCHASE',
+          }),
+        )
+      ).total,
     ).toBe(3);
   });
   it('filters material/lot/warehouse/project codes case-insensitively (BA 2026-11-30)', async () => {
@@ -140,16 +158,32 @@ describe('Inventory Query', () => {
       to: '2026-11-04',
     });
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { materialCode: 'vt001' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, { materialCode: 'vt001' }),
+        )
+      ).total,
     ).toBe(4);
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { materialCode: 'VT001' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, { materialCode: 'VT001' }),
+        )
+      ).total,
     ).toBe(4);
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { lotCode: 'l1' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, { lotCode: 'l1' }),
+        )
+      ).total,
     ).toBe(3);
     expect(
-      (await service.journal(Object.assign(new JournalQueryDto(), dto, { warehouseCode: 'k1' }))).total,
+      (
+        await service.journal(
+          Object.assign(new JournalQueryDto(), dto, { warehouseCode: 'k1' }),
+        )
+      ).total,
     ).toBe(4);
   });
   it('rejects inverted periods before reading source', async () => {
@@ -222,40 +256,38 @@ describe('Stock report regression scenarios', () => {
       pageSize: 1,
     });
   it('filters catalog groups before totals, preserves opening and warns on negative stock off-page', async () => {
-    const read = jest
-      .fn()
-      .mockResolvedValue({
-        asOf: 'snapshot-1',
-        movements: [
-          movement({
-            id: 'opening',
-            documentDate: '2026-10-31',
-            quantity: '10.125',
-            materialGroup: 'LED',
-          }),
-          movement({ id: 'in', quantity: '0.001', materialGroup: 'LED' }),
-          movement({
-            id: 'out',
-            direction: 'OUT',
-            quantity: '2',
-            materialGroup: 'LED',
-          }),
-          movement({
-            id: 'negative',
-            materialCode: 'ZZ',
-            direction: 'OUT',
-            quantity: '0.001',
-            materialGroup: 'LED',
-          }),
-          movement({ id: 'excluded', quantity: '999', materialGroup: 'TOOLS' }),
-          movement({
-            id: 'future',
-            documentDate: '2026-11-02',
-            quantity: '999',
-            materialGroup: 'LED',
-          }),
-        ],
-      });
+    const read = jest.fn().mockResolvedValue({
+      asOf: 'snapshot-1',
+      movements: [
+        movement({
+          id: 'opening',
+          documentDate: '2026-10-31',
+          quantity: '10.125',
+          materialGroup: 'LED',
+        }),
+        movement({ id: 'in', quantity: '0.001', materialGroup: 'LED' }),
+        movement({
+          id: 'out',
+          direction: 'OUT',
+          quantity: '2',
+          materialGroup: 'LED',
+        }),
+        movement({
+          id: 'negative',
+          materialCode: 'ZZ',
+          direction: 'OUT',
+          quantity: '0.001',
+          materialGroup: 'LED',
+        }),
+        movement({ id: 'excluded', quantity: '999', materialGroup: 'TOOLS' }),
+        movement({
+          id: 'future',
+          documentDate: '2026-11-02',
+          quantity: '999',
+          materialGroup: 'LED',
+        }),
+      ],
+    });
     const service = new InventoryQueryService({ read });
     const result = await service.report(
       Object.assign(query(), { materialGroup: 'LED' }),
@@ -303,5 +335,90 @@ describe('Stock report regression scenarios', () => {
     expect(updated.asOf).toBe('after-posting');
     expect(updated.items[0].closing).toBe('1.001');
     expect(read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Stock card pending official posting order', () => {
+  it('never exposes inferred row balances for same-day returns/issues, regardless of display sequence and pagination', async () => {
+    const history = [
+      movement({
+        id: 'opening',
+        sequence: '1',
+        documentDate: '2026-10-31',
+        quantity: '0.125',
+      }),
+      movement({
+        id: 'return-z',
+        sequence: '30',
+        documentDate: '2026-11-01',
+        direction: 'IN',
+        quantity: '10.001',
+        operationType: 'RETURN',
+      }),
+      movement({
+        id: 'issue-a',
+        sequence: '2',
+        documentDate: '2026-11-01',
+        direction: 'OUT',
+        quantity: '3.126',
+        operationType: 'OUT',
+      }),
+      movement({
+        id: 'return-a',
+        sequence: '1',
+        documentDate: '2026-11-01',
+        direction: 'IN',
+        quantity: '1.000',
+        operationType: 'RETURN',
+      }),
+    ];
+    const read = jest.fn();
+    const service = new InventoryQueryService({ read });
+    for (const movements of [
+      history,
+      history
+        .slice()
+        .reverse()
+        .map((row, index) => ({ ...row, sequence: String(index + 1) })),
+    ]) {
+      read.mockResolvedValue({ asOf: 'snapshot', movements });
+      for (const page of [1, 2, 3]) {
+        const card = await service.card(
+          'VT001',
+          Object.assign(new InventoryQueryDto(), {
+            from: '2026-11-01',
+            to: '2026-11-01',
+            page,
+            pageSize: 1,
+          }),
+        );
+        expect(card).toMatchObject({
+          opening: '0.125',
+          inbound: '11.001',
+          outbound: '3.126',
+          closing: '8',
+          total: 3,
+          runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+          orderStatus: 'DISPLAY_ONLY',
+        });
+        expect(card.items).toHaveLength(1);
+        expect(card.items[0].balance).toBeNull();
+        expect(card.items[0].documentNumber).toBeDefined();
+      }
+    }
+  });
+  it('returns an explicit unavailable status with correct zero totals for an empty period', async () => {
+    const card = await new InventoryQueryService({
+      read: jest.fn().mockResolvedValue({ asOf: 'snapshot', movements: [] }),
+    }).card('VT001', new InventoryQueryDto());
+    expect(card).toMatchObject({
+      opening: '0',
+      inbound: '0',
+      outbound: '0',
+      closing: '0',
+      items: [],
+      runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+      orderStatus: 'DISPLAY_ONLY',
+    });
   });
 });
