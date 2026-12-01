@@ -1,3 +1,4 @@
+import { InventoryCoreService } from '../src/modules/inventory-core';
 import { PrismaInventoryAdapter } from '../src/modules/ai-assistant/tools/adapters/prisma-inventory.adapter';
 import { AiReportService } from '../src/modules/ai-report/ai-report.service';
 import { spawnSync } from 'child_process';
@@ -22,7 +23,14 @@ import {
 // Use the merged migration chain, including auth security migrations, so the
 // isolated schema always matches the generated Prisma client and real JWT code.
 const policy: InventoryReadPolicy = {
-  directions: { OPENING: 'IN', RECEIPT: 'IN', ISSUE: 'OUT', REVERSE_IN: 'OUT' },
+  directions: {
+    OPENING: 'IN',
+    RECEIPT: 'IN',
+    ISSUE: 'OUT',
+    REVERSE_IN: 'OUT',
+    RETURN: 'IN',
+    OUT: 'OUT',
+  },
   stockTypes: { NORMAL: 'MATERIAL', TOOLS: 'TOOL', RETURNS: 'RECOVERED' },
   timestampStorage: 'UTC',
   originalCodes: { VT001: 'VTROOT', VT002: 'VTROOT' },
@@ -99,12 +107,44 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
           action: 'view',
         },
         { id: 'stock', code: 'stock:view', resource: 'stock', action: 'view' },
-        { id: 'outbound-view', code: 'outbound:view', resource: 'outbound', action: 'view' },
+        {
+          id: 'outbound-view',
+          code: 'outbound:view',
+          resource: 'outbound',
+          action: 'view',
+        },
+        {
+          id: 'outbound-create',
+          code: 'outbound:create',
+          resource: 'outbound',
+          action: 'create',
+        },
+        {
+          id: 'outbound-confirm',
+          code: 'outbound:confirm',
+          resource: 'outbound',
+          action: 'confirm',
+        },
+        {
+          id: 'outbound-approve',
+          code: 'outbound:approve',
+          resource: 'outbound',
+          action: 'approve',
+        },
       ],
     });
     for (const [role, permissions] of [
-      ['WAREHOUSE_ACCOUNTANT', ['journal', 'stock', 'outbound-view']],
-      ['GENERAL_ACCOUNTANT', ['journal', 'stock']],
+      [
+        'WAREHOUSE_ACCOUNTANT',
+        [
+          'journal',
+          'stock',
+          'outbound-view',
+          'outbound-create',
+          'outbound-confirm',
+        ],
+      ],
+      ['GENERAL_ACCOUNTANT', ['journal', 'stock', 'outbound-approve']],
       ['DIRECTOR', ['journal', 'stock']],
       ['SALES', []],
       ['SUPPLIER', []],
@@ -253,7 +293,9 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
       { ...period, materialGroup: 'Test' },
     ]) {
       const report = await get('stock-reports', filters).expect(200);
-      const response = await get('ai-report/inventory-summary', filters).expect(200);
+      const response = await get('ai-report/inventory-summary', filters).expect(
+        200,
+      );
       const summary = response.body;
       expect(summary.items).toEqual(report.body.items);
       expect(summary.total).toBe(report.body.total);
@@ -327,31 +369,389 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
 
   it('sums all lots from the latest approved count session in PostgreSQL and excludes future sessions', async () => {
     const ids = ['count-old', 'count-latest', 'count-future'];
-    await prisma.stockTakeNote.createMany({ data: ids.map((id, index) => ({
-      id, stockTakeNumber: id, warehouseId: 'warehouse', stockTakePeriod: '2026-11',
-      stockTakeDate: new Date(['2026-11-01', '2026-11-20', '2026-12-01'][index]),
-      stockTakerId: 'WAREHOUSE_ACCOUNTANT', approvedById: 'GENERAL_ACCOUNTANT',
-      approvedAt: new Date(['2026-11-29', '2026-11-21', '2026-12-02'][index]), status: 'APPROVED',
-    })) });
+    await prisma.stockTakeNote.createMany({
+      data: ids.map((id, index) => ({
+        id,
+        stockTakeNumber: id,
+        warehouseId: 'warehouse',
+        stockTakePeriod: '2026-11',
+        stockTakeDate: new Date(
+          ['2026-11-01', '2026-11-20', '2026-12-01'][index],
+        ),
+        stockTakerId: 'WAREHOUSE_ACCOUNTANT',
+        approvedById: 'GENERAL_ACCOUNTANT',
+        approvedAt: new Date(['2026-11-29', '2026-11-21', '2026-12-02'][index]),
+        status: 'APPROVED',
+      })),
+    });
     try {
-      await prisma.stockTakeDetail.createMany({ data: [
-        { id: 'count-old-lot1', stockTakeId: 'count-old', batchId: 'lot1', actualQuantity: '999', countedAt: new Date('2026-11-29') },
-        { id: 'count-old-lot2', stockTakeId: 'count-old', batchId: 'lot2', actualQuantity: '888', countedAt: new Date('2026-11-29') },
-        { id: 'count-latest-lot1', stockTakeId: 'count-latest', batchId: 'lot1', actualQuantity: '0.1', countedAt: new Date('2026-11-20') },
-        { id: 'count-latest-lot2', stockTakeId: 'count-latest', batchId: 'lot2', actualQuantity: '0.2', countedAt: new Date('2026-11-21') },
-        { id: 'count-future-lot1', stockTakeId: 'count-future', batchId: 'lot1', actualQuantity: '500', countedAt: new Date('2026-12-01') },
-      ].map((detail) => ({ ...detail, materialCode: 'VT001', systemQuantity: '0', discrepancyQuantity: detail.actualQuantity })) });
+      await prisma.stockTakeDetail.createMany({
+        data: [
+          {
+            id: 'count-old-lot1',
+            stockTakeId: 'count-old',
+            batchId: 'lot1',
+            actualQuantity: '999',
+            countedAt: new Date('2026-11-29'),
+          },
+          {
+            id: 'count-old-lot2',
+            stockTakeId: 'count-old',
+            batchId: 'lot2',
+            actualQuantity: '888',
+            countedAt: new Date('2026-11-29'),
+          },
+          {
+            id: 'count-latest-lot1',
+            stockTakeId: 'count-latest',
+            batchId: 'lot1',
+            actualQuantity: '0.1',
+            countedAt: new Date('2026-11-20'),
+          },
+          {
+            id: 'count-latest-lot2',
+            stockTakeId: 'count-latest',
+            batchId: 'lot2',
+            actualQuantity: '0.2',
+            countedAt: new Date('2026-11-21'),
+          },
+          {
+            id: 'count-future-lot1',
+            stockTakeId: 'count-future',
+            batchId: 'lot1',
+            actualQuantity: '500',
+            countedAt: new Date('2026-12-01'),
+          },
+        ].map((detail) => ({
+          ...detail,
+          materialCode: 'VT001',
+          systemQuantity: '0',
+          discrepancyQuantity: detail.actualQuantity,
+        })),
+      });
       const adapter = new PrismaInventoryAdapter(prisma);
-      const result = await adapter.getLowStockAlerts({ from: period.from, to: period.to,
-        materialCode: 'VT001', warehouseCode: 'K1', actualStockSource: 'APPROVED_COUNT' });
+      const result = await adapter.getLowStockAlerts({
+        from: period.from,
+        to: period.to,
+        materialCode: 'VT001',
+        warehouseCode: 'K1',
+        actualStockSource: 'APPROVED_COUNT',
+      });
       expect(result.items).toHaveLength(1);
-      expect(result.items[0]).toMatchObject({ closing: '0.3', actualCountDate: '2026-11-20T00:00:00.000Z' });
-      const ledger = await adapter.getLowStockAlerts({ from: period.from, to: period.to,
-        materialCode: 'VT001', warehouseCode: 'K1', actualStockSource: 'LEDGER' });
+      expect(result.items[0]).toMatchObject({
+        closing: '0.3',
+        actualCountDate: '2026-11-20T00:00:00.000Z',
+      });
+      const ledger = await adapter.getLowStockAlerts({
+        from: period.from,
+        to: period.to,
+        materialCode: 'VT001',
+        warehouseCode: 'K1',
+        actualStockSource: 'LEDGER',
+      });
       expect(ledger.items[0].closing).toBe('867.125');
       expect(ledger.items[0].actualCountDate).toBeNull();
-    } finally { await prisma.stockTakeNote.deleteMany({ where: { id: { in: ids } } }); }
+    } finally {
+      await prisma.stockTakeNote.deleteMany({ where: { id: { in: ids } } });
+    }
   });
+
+  it.each(['TOT', 'TAI_SU_DUNG'])(
+    'connects a %s recovered suggestion to partial outbound confirmation and idempotent replay without touching other stock',
+    async (condition) => {
+      const key = randomUUID().replace(/-/g, '').toUpperCase();
+      const code = 'REC_' + key;
+      const warehouseId = randomUUID();
+      const otherWarehouseId = randomUUID();
+      const batchId = randomUUID();
+      const otherBatchId = randomUUID();
+      const projectId = randomUUID();
+      const recipientId = randomUUID();
+      const returns = [randomUUID(), randomUUID(), randomUUID()];
+      let outboundId: string | undefined;
+      const core = app.get(InventoryCoreService);
+      const post = (path: string, role = 'WAREHOUSE_ACCOUNTANT') =>
+        request(app.getHttpServer())
+          .post('/api/v1/' + path)
+          .auth(tokens[role], { type: 'bearer' });
+      const balances = async () =>
+        (
+          await prisma.inventory.findMany({
+            where: { materialCode: code },
+            orderBy: [{ warehouseId: 'asc' }, { batchKey: 'asc' }],
+          })
+        ).map((item) => ({
+          warehouseId: item.warehouseId,
+          batchId: item.batchId,
+          closing: item.closingStock!.toFixed(3),
+          imported: item.totalImported!.toFixed(3),
+          exported: item.totalExported!.toFixed(3),
+        }));
+      const report = async () =>
+        (
+          await get('stock-reports', {
+            from: '2026-11-01',
+            to: '2026-11-30',
+            materialCode: code,
+            stockType: 'RECOVERED',
+          }).expect(200)
+        ).body;
+      try {
+        await prisma.warehouse.createMany({
+          data: [
+            {
+              id: warehouseId,
+              warehouseCode: 'REC_A_' + key,
+              warehouseName: 'Fictional recovered warehouse A',
+              warehouseType: 'RETURNS',
+            },
+            {
+              id: otherWarehouseId,
+              warehouseCode: 'REC_B_' + key,
+              warehouseName: 'Fictional recovered warehouse B',
+              warehouseType: 'RETURNS',
+            },
+          ],
+        });
+        await prisma.material.create({
+          data: {
+            code,
+            name: 'Fictional recovered material',
+            category: 'Test',
+            unit: 'piece',
+          },
+        });
+        await prisma.batch.createMany({
+          data: [
+            {
+              id: batchId,
+              batchCode: 'DUPLICATE_LOT',
+              materialCode: code,
+              supplierId: 'supplier',
+            },
+            {
+              id: otherBatchId,
+              batchCode: 'DUPLICATE_LOT',
+              materialCode: code,
+              supplierId: 'supplier',
+            },
+          ],
+        });
+        await prisma.projectSite.create({
+          data: {
+            id: projectId,
+            code: 'SRC_' + key,
+            name: 'Fictional origin',
+            contractNumber: 'TEST_' + key,
+          },
+        });
+        await prisma.outboundRecipient.create({
+          data: {
+            id: recipientId,
+            code: 'RECIP_' + key,
+            name: 'Fictional recipient',
+          },
+        });
+        const dimensions = [
+          { warehouseId, batchId, quantity: '10.125' },
+          { warehouseId, batchId: otherBatchId, quantity: '20.250' },
+          { warehouseId: otherWarehouseId, batchId, quantity: '30.375' },
+        ];
+        for (const [index, dimension] of dimensions.entries()) {
+          const detailId = randomUUID();
+          await prisma.$transaction(async (tx) => {
+            await tx.materialReturn.create({
+              data: {
+                id: returns[index],
+                returnNumber: 'RET' + index + key,
+                projectId,
+                returnWarehouseId: dimension.warehouseId,
+                returnDate: new Date('2026-11-05'),
+                returnedById: 'WAREHOUSE_ACCOUNTANT',
+                status: 'POSTED',
+                details: {
+                  create: {
+                    id: detailId,
+                    materialCode: code,
+                    batchId: dimension.batchId,
+                    reconciliationQuantity: dimension.quantity,
+                    materialCondition: condition,
+                  },
+                },
+              },
+            });
+            await core.postReturn(
+              { context: tx },
+              {
+                sourceType: 'MATERIAL_RETURN',
+                sourceId: returns[index],
+                warehouseId: dimension.warehouseId,
+                projectId,
+                transactionDate: '2026-11-05',
+                performedById: 'WAREHOUSE_ACCOUNTANT',
+                lines: [
+                  {
+                    lineKey: detailId,
+                    materialId: code,
+                    lotId: dimension.batchId,
+                    quantity: dimension.quantity,
+                  },
+                ],
+              },
+            );
+          });
+        }
+        const before = await balances();
+        const suggestions = await get('ai-report/reuse-suggestions', {
+          materialCode: code,
+        }).expect(200);
+        expect(suggestions.body.total).toBe(3);
+        const suggestion = suggestions.body.items.find(
+          (item: { warehouseCode: string; lotId: string }) =>
+            item.warehouseCode === 'REC_A_' + key && item.lotId === batchId,
+        );
+        expect(suggestion).toMatchObject({
+          materialCode: code,
+          quantity: '10.125',
+          lotCode: 'DUPLICATE_LOT',
+          projectCode: 'SRC_' + key,
+          condition,
+          qcBadge: 'Đã đạt QC',
+        });
+        // Resolve code through the real warehouse API, never pass a code to a UUID DTO.
+        const warehouses = await get('warehouses/all', {}).expect(200);
+        const selectedWarehouse = warehouses.body.items.find(
+          (item: { warehouseCode: string }) =>
+            item.warehouseCode === suggestion.warehouseCode,
+        );
+        expect(selectedWarehouse).toMatchObject({
+          id: warehouseId,
+          warehouseType: 'RETURNS',
+        });
+        const created = await post('outbound-vouchers')
+          .send({
+            warehouseId: selectedWarehouse.id,
+            projectId,
+            recipientId,
+            issueDate: '2026-11-06',
+            lines: [
+              {
+                materialCode: suggestion.materialCode,
+                batchId: suggestion.lotId,
+                quantity: '3.125',
+              },
+            ],
+          })
+          .expect(201);
+        outboundId = created.body.id;
+        expect(created.body).toMatchObject({
+          status: 'DRAFT',
+          warehouseId,
+          lines: [
+            expect.objectContaining({
+              materialCode: code,
+              batchId: suggestion.lotId,
+              quantity: '3.125',
+            }),
+          ],
+        });
+        expect(await balances()).toEqual(before);
+        const approval = await post(
+          'outbound-vouchers/' + outboundId + '/approve',
+          'GENERAL_ACCOUNTANT',
+        ).expect(200);
+        expect(approval.body.status).toBe('APPROVED');
+        expect(await balances()).toEqual(before);
+        expect(
+          await prisma.inventoryTransaction.count({
+            where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: outboundId },
+          }),
+        ).toBe(0);
+        const confirmed = await post(
+          'outbound-vouchers/' + outboundId + '/confirm',
+        ).expect(200);
+        expect(confirmed.body.status).toBe('CONFIRMED');
+        const after = await balances();
+        expect(after).toEqual(
+          before.map((item) =>
+            item.warehouseId === warehouseId && item.batchId === batchId
+              ? { ...item, closing: '7.000', exported: '3.125' }
+              : item,
+          ),
+        );
+        const posted = await prisma.inventoryTransaction.findMany({
+          where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: outboundId },
+        });
+        expect(posted).toHaveLength(1);
+        expect(posted[0]).toMatchObject({
+          warehouseId,
+          batchId,
+          materialCode: code,
+          transactionType: 'OUT',
+        });
+        expect(posted[0].quantity.toFixed(3)).toBe('3.125');
+        const afterReport = await report();
+        expect(afterReport.total).toBe(3);
+        expect(
+          afterReport.items.find(
+            (item: { warehouseCode: string; lotId: string }) =>
+              item.warehouseCode === suggestion.warehouseCode &&
+              item.lotId === suggestion.lotId,
+          ),
+        ).toMatchObject({ inbound: '10.125', outbound: '3.125', closing: '7' });
+        const replay = await post(
+          'outbound-vouchers/' + outboundId + '/confirm',
+        ).expect(200);
+        expect(replay.body).toEqual(confirmed.body);
+        expect(await balances()).toEqual(after);
+        expect(
+          await prisma.inventoryTransaction.count({
+            where: { sourceType: 'OUTBOUND_VOUCHER', sourceId: outboundId },
+          }),
+        ).toBe(1);
+        expect((await report()).items).toEqual(afterReport.items);
+        const remaining = await get('ai-report/reuse-suggestions', {
+          materialCode: code,
+        }).expect(200);
+        expect(remaining.body.total).toBe(3);
+        expect(
+          remaining.body.items.find(
+            (item: { warehouseCode: string; lotId: string }) =>
+              item.warehouseCode === suggestion.warehouseCode &&
+              item.lotId === suggestion.lotId,
+          ).quantity,
+        ).toBe('7');
+      } finally {
+        // Only fictional fixtures in the test's isolated schema are removed.
+        await prisma.inventoryTransaction.deleteMany({
+          where: { materialCode: code },
+        });
+        await prisma.projectMaterialCard.deleteMany({
+          where: { materialCode: code },
+        });
+        await prisma.goodsIssueDetail.deleteMany({
+          where: { materialCode: code },
+        });
+        if (outboundId) {
+          await prisma.auditLog.deleteMany({ where: { entityId: outboundId } });
+          await prisma.goodsIssueNote.deleteMany({ where: { id: outboundId } });
+        }
+        await prisma.inventory.deleteMany({ where: { materialCode: code } });
+        await prisma.materialReturn.deleteMany({
+          where: { id: { in: returns } },
+        });
+        await prisma.batch.deleteMany({ where: { materialCode: code } });
+        await prisma.material.deleteMany({ where: { code } });
+        await prisma.projectSite.deleteMany({ where: { id: projectId } });
+        await prisma.outboundRecipient.deleteMany({
+          where: { id: recipientId },
+        });
+        await prisma.warehouse.deleteMany({
+          where: { id: { in: [warehouseId, otherWarehouseId] } },
+        });
+      }
+    },
+  );
 
   it('Mela sees a newly posted ledger line on the next identical request', async () => {
     const mela = new AiReportService(prisma);

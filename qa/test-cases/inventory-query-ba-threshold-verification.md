@@ -1,4 +1,4 @@
-﻿# PR #101: bằng chứng đối chiếu ngưỡng BA
+# PR #101: bằng chứng đối chiếu ngưỡng BA
 
 Ngày xác minh: 01/12/2026.
 
@@ -38,4 +38,4 @@ Chỉ TOT hoặc TAI_SU_DUNG, tồn dương ở kho thu hồi và bằng chứng
 
 ## Thứ tự trong ngày
 
-Develop hiện dùng audit tạo phiếu trả làm một mốc hiển thị; audit tạo phiếu không mặc nhiên là thời điểm ghi sổ. Contract posting cùng transaction, cách dùng audit lịch sử và đánh dấu thứ tự chưa xác định vẫn cần Long/Ân chốt trước migration hoặc backfill. Không tự tạo giờ hoặc coi UUID là thứ tự ghi sổ.
+Contract mới đã chốt transactionDate là ngày nghiệp vụ; thứ tự trong ngày phải là thứ tự Inventory Core ghi nhận thành công được lưu ổn định, không suy ra từ duyệt/tạo/audit. Core/schema hiện chưa lưu thứ tự đó nên sequence chưa hoàn tất trong PR này; không tự backfill hoặc tạo giờ cho dữ liệu cũ. Phạm vi việc riêng và E2E nối gợi ý → phiếu xuất → xác nhận lặp nằm trong [minh chứng thu hồi](inventory-query-recovered-outbound-e2e.md).

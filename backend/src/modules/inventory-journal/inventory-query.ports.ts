@@ -15,7 +15,11 @@ export interface InventoryScope {
 export interface InventoryMovement {
   id: string;
   documentDate: string; // YYYY-MM-DD, business date in Asia/Ho_Chi_Minh
-  sequence: string; // unique canonical posting order for equal business dates
+  /** Stable display rank only until Core persists successful posting order.
+   * Not evidence of chronology within a business day; do not treat document
+   * creation/approval/audit timestamps or UUID as the official posting order.
+   */
+  sequence: string;
   documentNumber: string;
   operationType: string;
   direction: 'IN' | 'OUT';
