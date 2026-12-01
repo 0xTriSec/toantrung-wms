@@ -141,6 +141,19 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
       ),
     );
   });
+  const voucherInput = (quantity: string) => ({
+    warehouseId: fixture.warehouse.id,
+    projectId: fixture.project.id,
+    recipientId: fixture.recipient.id,
+    issueDate: '2026-11-08',
+    lines: [
+      {
+        materialCode: fixture.material.code,
+        batchId: fixture.batch.id,
+        quantity,
+      },
+    ],
+  });
   const create = async (
     quantity = '10.000',
     extra: Record<string, unknown> = {},
@@ -148,20 +161,7 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     const r = await request(app.getHttpServer())
       .post('/api/v1/outbound-vouchers')
       .auth(warehouseToken, { type: 'bearer' })
-      .send({
-        warehouseId: fixture.warehouse.id,
-        projectId: fixture.project.id,
-        recipientId: fixture.recipient.id,
-        issueDate: '2026-11-08',
-        lines: [
-          {
-            materialCode: fixture.material.code,
-            batchId: fixture.batch.id,
-            quantity,
-          },
-        ],
-        ...extra,
-      })
+      .send({ ...voucherInput(quantity), ...extra })
       .expect(201);
     return r.body;
   };
@@ -404,5 +404,142 @@ describe('Outbound PostgreSQL + AppModule + JWT (real adapters)', () => {
     const doc = await create();
     await approve(doc.id).expect(409);
     await confirm(doc.id).expect(409);
+  });
+
+  describe('outbound audit transaction rollback', () => {
+    type Voucher = { id: string; version: number };
+    type AuditAction =
+      | 'OUTBOUND_CREATE'
+      | 'OUTBOUND_UPDATE'
+      | 'OUTBOUND_APPROVE'
+      | 'OUTBOUND_CANCEL';
+
+    const rejectAudit = async (
+      action: AuditAction,
+      write: () => PromiseLike<request.Response>,
+    ) => {
+      const warehouseId = fixture.warehouse.id as string;
+      expect(warehouseId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      const name = 'outbound_audit_failure_' + randomUUID().replace(/-/g, '');
+      try {
+        // The trigger can see this test's header even on the create transaction.
+        await db.$executeRawUnsafe(`
+          CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            IF NEW.entity = 'outbound-voucher' AND NEW.action = TG_ARGV[0]
+              AND EXISTS (
+                SELECT 1 FROM goods_issue_notes
+                WHERE id::text = NEW.entity_id AND warehouse_id::text = TG_ARGV[1]
+              )
+            THEN
+              RAISE EXCEPTION 'Fictional outbound audit failure';
+            END IF;
+            RETURN NEW;
+          END $$;
+        `);
+        await db.$executeRawUnsafe(`
+          CREATE TRIGGER ${name} BEFORE INSERT ON audit_logs FOR EACH ROW
+          EXECUTE FUNCTION ${name}('${action}', '${warehouseId}');
+        `);
+        return await write();
+      } finally {
+        await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${name} ON audit_logs`);
+        await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${name}()`);
+      }
+    };
+
+    const persistedVoucher = (id: string) =>
+      db.goodsIssueNote.findUniqueOrThrow({
+        where: { id },
+        include: { details: { orderBy: { id: 'asc' } } },
+      });
+    const movementCount = () =>
+      db.inventoryTransaction.count({
+        where: { warehouseId: fixture.warehouse.id, transactionType: 'OUT' },
+      });
+    const auditCount = (action: AuditAction, id: string) =>
+      db.auditLog.count({
+        where: { action, entity: 'outbound-voucher', entityId: id },
+      });
+
+    it('returns an error and creates no voucher when OUTBOUND_CREATE audit is rejected', async () => {
+      const result = await rejectAudit('OUTBOUND_CREATE', () =>
+        request(app.getHttpServer())
+          .post('/api/v1/outbound-vouchers')
+          .auth(warehouseToken, { type: 'bearer' })
+          .send(voucherInput('10.125')),
+      );
+
+      expect({
+        httpStatus: result.status,
+        documents: await db.goodsIssueNote.count({
+          where: { warehouseId: fixture.warehouse.id },
+        }),
+        movements: await movementCount(),
+        balance: await balance(),
+      }).toEqual({
+        httpStatus: 500,
+        documents: 0,
+        movements: 0,
+        balance: '100.000',
+      });
+
+      const retried = await create('10.125');
+      expect(await auditCount('OUTBOUND_CREATE', retried.id)).toBe(1);
+    });
+
+    it.each([
+      {
+        action: 'OUTBOUND_UPDATE',
+        status: 'DRAFT',
+        write: (doc: Voucher) =>
+          request(app.getHttpServer())
+            .put('/api/v1/outbound-vouchers/' + doc.id)
+            .auth(warehouseToken, { type: 'bearer' })
+            .send({ ...voucherInput('15.125'), version: doc.version }),
+      },
+      {
+        action: 'OUTBOUND_APPROVE',
+        status: 'APPROVED',
+        write: (doc: Voucher) => approve(doc.id),
+      },
+      {
+        action: 'OUTBOUND_CANCEL',
+        status: 'CANCELLED',
+        write: (doc: Voucher) =>
+          request(app.getHttpServer())
+            .post('/api/v1/outbound-vouchers/' + doc.id + '/cancel')
+            .auth(warehouseToken, { type: 'bearer' })
+            .send({ cancelReason: 'Fixture cancellation', version: doc.version }),
+      },
+    ] as const)(
+      'returns an error and preserves the voucher when $action audit is rejected',
+      async ({ action, status, write }) => {
+        const doc = await create();
+        const before = await persistedVoucher(doc.id);
+
+        const result = await rejectAudit(action, () => write(doc));
+        expect({
+          httpStatus: result.status,
+          voucher: await persistedVoucher(doc.id),
+          auditEntries: await auditCount(action, doc.id),
+          movements: await movementCount(),
+          balance: await balance(),
+        }).toEqual({
+          httpStatus: 500,
+          voucher: before,
+          auditEntries: 0,
+          movements: 0,
+          balance: '100.000',
+        });
+
+        const retried = await write(doc).expect(200);
+        expect(retried.body.status).toBe(status);
+        expect(retried.body.version).toBe(before.version + 1);
+        expect(await auditCount(action, doc.id)).toBe(1);
+      },
+    );
   });
 });
