@@ -523,8 +523,8 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         const origin = row.recoveryProjectCode === undefined ? row.projectCode : row.recoveryProjectCode;
         // No QC inference from another return, material code or different lot.
         // Mixed origins/conditions and unidentifiable lots require source-owner review.
-        if (!row.lotId || row.sourceType !== 'RETURN' ||
-            !reusable.has(row.recoveryCondition ?? '') || origin === null ||
+        if (!row.lotId?.trim() || !row.lotCode?.trim() || !row.warehouseCode.trim() || row.sourceType !== 'RETURN' ||
+            !reusable.has(row.recoveryCondition ?? '') || !origin?.trim() ||
             (lot.hasIncoming && origin !== lot.projectCode)) lot.eligible = false;
         lot.row = row; lot.projectCode = origin; lot.hasIncoming = true;
       }

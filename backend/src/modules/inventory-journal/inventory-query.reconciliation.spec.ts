@@ -347,3 +347,25 @@ describe('Inventory report completion', () => {
     } finally { if(previous===undefined) delete process.env.INVENTORY_QUERY_POLICY; else process.env.INVENTORY_QUERY_POLICY=previous; }
   });
  });
+
+ describe('PR101 traceable recovered stock boundaries', () => {
+  afterEach(() => jest.restoreAllMocks());
+  it.each([
+    { lotId: null }, { lotCode: null }, { lotCode: '' }, { recoveryProjectCode: null },
+    { recoveryProjectCode: '' }, { warehouseCode: '' },
+  ])('excludes incomplete lot or origin %j', async (missing) => {
+    jest.spyOn(PrismaInventoryQuerySource.prototype, 'read').mockResolvedValue({ asOf: 'snapshot', movements: [row(missing)] });
+    expect((await new PrismaInventoryAdapter({} as PrismaService).listReusableRecovered({})).total).toBe(0);
+  });
+  it.each(['10.125', '11'])('excludes fully issued or negative recovered lots after an OUT of %s', async (quantity) => {
+    jest.spyOn(PrismaInventoryQuerySource.prototype, 'read').mockResolvedValue({ asOf: 'snapshot', movements: [row(), row({id:'out', direction:'OUT', quantity, sourceType:'ISSUE'})] });
+    expect((await new PrismaInventoryAdapter({} as PrismaService).listReusableRecovered({})).total).toBe(0);
+  });
+  it('preserves lot, recovered warehouse, source project and passed-QC badge in the response', async () => {
+    jest.spyOn(PrismaInventoryQuerySource.prototype, 'read').mockResolvedValue({ asOf: 'snapshot', movements: [row({recoveryProjectCode:'SOURCE', recoveryCondition:'TAI_SU_DUNG'})] });
+    const previous=process.env.INVENTORY_QUERY_POLICY;delete process.env.INVENTORY_QUERY_POLICY;
+    try {const result=await new AiReportService({} as PrismaService).reuseSuggestions({});
+      expect(result.items[0]).toMatchObject({lotId:'lot1',lotCode:'LOT',warehouseCode:'K1',projectCode:'SOURCE',qcBadge:'Đã đạt QC',baseCode:null});
+    }finally {if(previous===undefined)delete process.env.INVENTORY_QUERY_POLICY;else process.env.INVENTORY_QUERY_POLICY=previous;}
+  });
+ });
