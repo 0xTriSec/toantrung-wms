@@ -17,6 +17,7 @@ import * as path from 'path';
 import * as XLSX from 'xlsx';
 import {
   computeThresholdRow,
+  computeThresholdRowExact,
   DEFAULT_MONTHS_OBSERVED,
   STOCK_TYPE_BY_WAREHOUSE_TYPE,
   type ThresholdInputRow,
@@ -151,7 +152,7 @@ export function compareRow(
   expected: ExcelExpectation,
   monthsObserved: number,
 ): { mismatches: ColumnMismatch[] } {
-  const computed = computeThresholdRow(toThresholdInput(input, monthsObserved));
+  const computed = computeThresholdRowExact(toThresholdInput(input, monthsObserved));
   const mismatches: ColumnMismatch[] = [];
   const materialCode = String(input.materialCode ?? '');
   const warehouseCode = String(input.warehouseCode ?? '');
@@ -321,7 +322,7 @@ describe('GD5 - Đối chiếu ngưỡng cảnh báo với file BA', () => {
     });
   });
 
-  describe('file BA gốc 180 dòng (bỏ qua nếu không có file)', () => {
+  (fs.existsSync(BA_EXCEL_PATH) ? describe : describe.skip)('file BA gốc 180 dòng (bỏ qua nếu không có file)', () => {
     const hasExcel = fs.existsSync(BA_EXCEL_PATH);
     const reason =
       `Không có file BA tại ${BA_EXCEL_PATH}. ` +

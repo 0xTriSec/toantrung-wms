@@ -1,3 +1,5 @@
+import { Decimal } from '@prisma/client/runtime/library';
+const ExactQuantity = Decimal.clone({ precision: 65 });
 /**
  * GD5: Hang muc ngung canh bao nhap kho - ham tinh thuan tuy.
  *
@@ -85,6 +87,7 @@ export type StockSourceMode = 'LEDGER' | 'APPROVED_COUNT';
 export interface ThresholdInputRow {
   /** Ma kho (hien thi). */
   warehouseCode: string;
+  stockType?: StockType;
   /** Ten kho (hien thi). */
   warehouseName?: string | null;
   /** `warehouse_type` trong DB: NORMAL | TOOLS | RETURNS. */
@@ -152,7 +155,7 @@ export function computeThresholdRow(row: ThresholdInputRow): ThresholdComputatio
 
   // Thu tu BA: H truoc G truoc F truoc A..E.
   const isRecovered =
-    isRecoveredWarehouse(row.warehouseType) || isRecoveredMaterialGroup(row.materialGroup);
+    row.stockType === 'RECOVERED' || isRecoveredWarehouse(row.warehouseType) || isRecoveredMaterialGroup(row.materialGroup);
 
   let groupCode: ThresholdGroupCode;
   let groupLabel: string;
@@ -228,22 +231,22 @@ export function computeThresholdRow(row: ThresholdInputRow): ThresholdComputatio
 /** Nhan tinh trang canh bao theo dung nhan BA. */
 export function deriveStatus(args: {
   groupCode: ThresholdGroupCode;
-  closing: number;
-  appliedThreshold: number | null;
+  closing: number | string | Decimal;
+  appliedThreshold: number | string | Decimal | null;
   hasStockData: boolean;
 }): string {
   const { groupCode, closing, appliedThreshold, hasStockData } = args;
   if (groupCode === 'H') return 'Thu hồi – theo dõi tồn';
   if (groupCode === 'G' || !hasStockData) return 'Thiếu số liệu – cần bổ sung';
   if (groupCode === 'F') {
-    return closing <= 0
+    return new ExactQuantity(closing).lte(0)
       ? 'Hết hàng – chưa phát sinh xuất'
       : 'Không xuất trong kỳ – theo dõi';
   }
   if (appliedThreshold === null) return 'Thiếu số liệu – cần bổ sung';
-  if (closing <= 0) return 'HẾT HÀNG';
-  if (closing < appliedThreshold) return 'Dưới ngưỡng';
-  if (closing < appliedThreshold * NEAR_THRESHOLD_FACTOR) return 'Sắp chạm ngưỡng';
+  if (new ExactQuantity(closing).lte(0)) return 'HẾT HÀNG';
+  if (new ExactQuantity(closing).lt(appliedThreshold)) return 'Dưới ngưỡng';
+  if (new ExactQuantity(closing).lt(new ExactQuantity(appliedThreshold).times(NEAR_THRESHOLD_FACTOR))) return 'Sắp chạm ngưỡng';
   return 'An toàn';
 }
 
@@ -264,5 +267,37 @@ export function monthsObservedForPeriod(from: string, to: string): number {
     return DEFAULT_MONTHS_OBSERVED;
   }
   const days = (end - start) / 86400000 + 1;
-  return Math.max(1, days / DAYS_PER_MONTH);
+  return Math.max(1, Math.round((days / DAYS_PER_MONTH) * 100) / 100);
+}
+
+/** Production decimal path; legacy numeric helpers remain compatible with BA fixtures. */
+export function computeThresholdRowExact(row: Omit<ThresholdInputRow, 'closingStock' | 'outbound' | 'manualThreshold'> & {
+  closingStock: string | number | Decimal;
+  outbound?: string | number | Decimal | null;
+  manualThreshold?: string | number | Decimal | null;
+}) {
+  const months = new ExactQuantity(row.monthsObserved ?? DEFAULT_MONTHS_OBSERVED);
+  const outbound = row.outbound == null ? null : new ExactQuantity(row.outbound);
+  const avg = outbound?.isFinite() ? outbound.div(months) : null;
+  let classification: { groupCode: ThresholdGroupCode; groupLabel: string; safetyMonths: number | null };
+  if (row.stockType === 'RECOVERED' || isRecoveredWarehouse(row.warehouseType) || isRecoveredMaterialGroup(row.materialGroup))
+    classification = { groupCode: 'H', groupLabel: 'H – Vật tư thu hồi', safetyMonths: null };
+  else if (!avg || !avg.isFinite())
+    classification = { groupCode: 'G', groupLabel: 'G – Thiếu số liệu', safetyMonths: null };
+  else if (outbound!.isZero())
+    classification = { groupCode: 'F', groupLabel: 'F – Không xuất trong kỳ', safetyMonths: null };
+  else {
+    // Pass only an exact classification boundary, never a rounded stock quantity.
+    const boundary = avg.gte(500) ? 500 : avg.gte(50) ? 50 : avg.gte(5) ? 5 : avg.gte('0.5') ? 0.5 : 0;
+    classification = classifyByAvgOutbound(boundary);
+  }
+  const closing = new ExactQuantity(row.closingStock);
+  const calculatedThreshold = classification.safetyMonths === null || !avg ? null :
+    ExactQuantity.max(MIN_SAFETY_THRESHOLD, avg.times(classification.safetyMonths).ceil());
+  const appliedThreshold = row.manualThreshold == null ? calculatedThreshold : new ExactQuantity(row.manualThreshold);
+  const shortage = appliedThreshold === null ? null : ExactQuantity.max(0, appliedThreshold.minus(closing));
+  return { ...classification, avgOutboundPerMonth: avg, calculatedThreshold, appliedThreshold, closing, shortage,
+    status: deriveStatus({ groupCode: classification.groupCode, closing, appliedThreshold,
+      hasStockData: row.hasStockData ?? closing.isFinite() }),
+  };
 }

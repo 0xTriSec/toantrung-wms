@@ -53,11 +53,26 @@ describe('Inventory Query HTTP contract', () => {
     'pageSize=101',
     'stockType=UNKNOWN',
     'materialCode=',
+    'materialGroup=',
     'unexpected=1',
   ])('rejects invalid query %s', async (query) => {
     await request(app.getHttpServer())
       .get(`/api/v1/inventory-journals?${query}`)
       .expect(400);
+  });
+  it.each(['1', 'TRUE', 'yes'])(
+    'rejects ambiguous groupOriginal=%s',
+    async (value) => {
+      await request(app.getHttpServer())
+        .get('/api/v1/stock-reports?groupOriginal=' + value)
+        .expect(400);
+    },
+  );
+  it('does not transform the string false into true', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/stock-reports?groupOriginal=false')
+      .expect(503);
+    expect(response.body.code).toBe('INVENTORY_SOURCE_UNAVAILABLE');
   });
   it('fails explicitly when Inventory Core is not configured', async () => {
     const response = await request(app.getHttpServer())
@@ -198,7 +213,7 @@ describe('Inventory Query configured adapter HTTP contract', () => {
       .query(period)
       .expect(200);
     // Nhật ký hiển thị mới nhất lên đầu để phiếu vừa xác nhận hiện ngay trang 1;
-    // thẻ kho/báo cáo vẫn giữ thứ tự tăng dần để tính số dư.
+    // thẻ kho chỉ dùng thứ tự hiển thị, không cung cấp số dư từng dòng chưa xác minh.
     expect(journal.body.items.map((m: InventoryMovement) => m.id)).toEqual([
       'outbound',
       'inbound',
@@ -210,9 +225,13 @@ describe('Inventory Query configured adapter HTTP contract', () => {
       closing: '90.125',
       scope: 'STOCK',
     });
-    expect(card.body.items.map((m: { balance: string }) => m.balance)).toEqual([
-      '110.125',
-      '90.125',
+    expect(card.body).toMatchObject({
+      runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER',
+      orderStatus: 'DISPLAY_ONLY',
+    });
+    expect(card.body.items.map((m: { balance: null }) => m.balance)).toEqual([
+      null,
+      null,
     ]);
     expect(report.body.items).toHaveLength(1);
     expect(report.body.items[0]).toMatchObject({
@@ -259,7 +278,7 @@ describe('Inventory Query configured adapter HTTP contract', () => {
       closing: '90.125',
       scope: 'PROJECT_MOVEMENTS',
     });
-    expect(body.items[0]).toMatchObject({ id: 'outbound', balance: '90.125' });
+    expect(body.items[0]).toMatchObject({ id: 'outbound', balance: null });
   });
 
   it.each(['warehouseCode', 'materialCode', 'projectCode', 'lotCode'])(

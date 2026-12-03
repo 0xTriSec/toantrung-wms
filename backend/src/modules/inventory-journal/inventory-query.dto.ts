@@ -1,6 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -39,6 +40,15 @@ export class InventoryQueryDto {
   @MinLength(1)
   @MaxLength(50)
   materialCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Exact material category from the catalog',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  materialGroup?: string;
 
   @ApiPropertyOptional()
   @ValidateIf((_o, v) => v !== undefined)
@@ -92,7 +102,8 @@ export class JournalQueryDto extends InventoryQueryDto {
   operationType?: string;
 
   @ApiPropertyOptional({
-    description: 'Từ khóa tìm nhanh: số CT, mã VT, tên VT, mã lô, đối tượng, SPCT, diễn giải',
+    description:
+      'Từ khóa tìm nhanh: số CT, mã VT, tên VT, mã lô, đối tượng, SPCT, diễn giải',
   })
   @ValidateIf((_o, v) => v !== undefined)
   @IsString()
@@ -104,4 +115,18 @@ export class JournalQueryDto extends InventoryQueryDto {
   @ValidateIf((_o, v) => v !== undefined)
   @IsIn(['IN', 'OUT'])
   direction?: 'IN' | 'OUT';
+}
+
+export class StockReportQueryDto extends InventoryQueryDto {
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Group only by DB-owner-approved originalCodes in INVENTORY_QUERY_POLICY; retain detailed material/lot rows.',
+  })
+  @ValidateIf((_o, value) => value !== undefined)
+  @Transform(({ value }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  groupOriginal?: boolean;
 }

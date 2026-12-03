@@ -1,14 +1,8 @@
+import { StockReportQueryDto } from '../inventory-journal/inventory-query.dto';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
-export class AiReportSummaryQuery {
-  @IsOptional() @IsString() @MaxLength(20) from?: string;
-  @IsOptional() @IsString() @MaxLength(20) to?: string;
-  @IsOptional() @IsString() @MaxLength(50) warehouseCode?: string;
-  @IsOptional() @IsString() @MaxLength(50) materialCode?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
-}
+export class AiReportSummaryQuery extends StockReportQueryDto {}
 
 export class AiReportRestockQuery {
   @IsOptional() @IsString() @MaxLength(50) warehouseCode?: string;

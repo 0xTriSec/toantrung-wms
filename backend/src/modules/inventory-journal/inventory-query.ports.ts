@@ -1,6 +1,7 @@
 export const INVENTORY_QUERY_SOURCE = Symbol('INVENTORY_QUERY_SOURCE');
 
 export interface InventoryScope {
+  materialGroup?: string;
   materialCode?: string;
   lotCode?: string;
   warehouseCode?: string;
@@ -14,13 +15,20 @@ export interface InventoryScope {
 export interface InventoryMovement {
   id: string;
   documentDate: string; // YYYY-MM-DD, business date in Asia/Ho_Chi_Minh
-  sequence: string; // unique canonical posting order for equal business dates
+  /** Stable display rank only until Core persists successful posting order.
+   * Not evidence of chronology within a business day; do not treat document
+   * creation/approval/audit timestamps or UUID as the official posting order.
+   */
+  sequence: string;
   documentNumber: string;
   operationType: string;
   direction: 'IN' | 'OUT';
   quantity: string; // positive, exact decimal
   materialCode: string;
   materialName: string;
+  /** Catalog category, separate from warehouse stockType. */
+  materialGroup?: string | null;
+  originalCode?: string;
   unit: string;
   lotCode: string | null;
   lotId?: string | null;
@@ -54,6 +62,9 @@ export interface InventoryMovement {
    * quy tắc hiển thị của Bảng kê phiếu nhập (`resolveApiLineDisplayStatus`).
    */
   sourceConfirmedBy?: string | null;
+  /** Only an unambiguous return detail can prove reusable condition. */
+  recoveryCondition?: string | null;
+  recoveryProjectCode?: string | null;
 }
 
 export interface InventorySnapshot {

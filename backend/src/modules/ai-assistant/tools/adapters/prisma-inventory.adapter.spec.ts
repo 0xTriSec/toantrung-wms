@@ -7,7 +7,7 @@ import {
 /**
  * Test adapter goc kiem tra bug. Tap trung vao:
  *  1. Query warehouse phai lay `id` de khop duoc stocktake theo kho.
- *  2. So luong Decimal cua Prisma phai duoc chuyen ve number an toan.
+ *  2. So luong thuc kiem phai cong bang Decimal, khong chuyen sang Number.
  *  3. Ton so khong doc duoc thi phai bao "thieu so lieu", khong phai "het hang".
  */
 
@@ -23,7 +23,14 @@ function makeAdapter(overrides: {
     { id: 'wh-1', warehouseCode: 'KHOA', warehouseType: 'NORMAL' },
     { id: 'wh-2', warehouseCode: 'KHOC', warehouseType: 'RETURNS' },
   ];
-  const stockTakeDetails = overrides.stockTakeDetails ?? [];
+  // Give older one-detail fixtures stable session IDs; production reads real IDs.
+  const stockTakeDetails = (overrides.stockTakeDetails ?? []).map((detail: any) => ({
+    ...detail,
+    stockTake: { ...detail.stockTake,
+      id: detail.stockTake?.id ?? detail.stockTakeId ??
+        ['fixture', detail.stockTake?.warehouseId, String(detail.stockTake?.stockTakeDate)].join('|'),
+    },
+  }));
   const materials = overrides.materials ?? [];
   const materialThresholds = overrides.materialThresholds ?? [];
 
@@ -149,7 +156,7 @@ describe('GD5 - prisma inventory adapter', () => {
       expect(item.status).not.toBe('HẾT HÀNG');
     });
 
-    it('chuyen so luong Decimal cua Prisma thanh number mot cach an toan', async () => {
+    it('giu so luong thuc kiem cua Prisma duoi dang Decimal/chuôi', async () => {
       const { adapter } = makeAdapter({
         stockTakeDetails: [
           {
@@ -309,5 +316,75 @@ describe('GD5 - prisma inventory adapter', () => {
       expect(result.items[0].groupCode).toBe('F');
       expect(result.items[0].avgOutboundPerMonth).toBe('0.000');
     });
+  });
+});
+
+describe('PR #101 approved count regressions', () => {
+  const detail = (session: string, date: string, quantity: string, extra: Record<string, any> = {}) => ({
+    stockTakeId: session, materialCode: 'MAT-1', actualQuantity: new Prisma.Decimal(quantity),
+    countedAt: new Date(date),
+    stockTake: { id: session, stockTakeDate: new Date(date), warehouseId: 'wh-1', status: 'APPROVED', ...extra },
+  });
+  const read = (adapter: PrismaInventoryAdapter) => adapter.getLowStockAlerts({
+    to: '2026-09-24', actualStockSource: 'APPROVED_COUNT',
+  });
+
+  it('sums all batches of the same approved session without depending on detail order or countedAt', async () => {
+    const first = detail('latest', '2026-09-20T00:00:00Z', '0.1');
+    const second = detail('latest', '2026-09-20T00:00:00Z', '0.2');
+    first.countedAt = new Date('2026-09-21T12:00:00Z');
+    second.countedAt = new Date('2026-09-20T01:00:00Z');
+    for (const rows of [[first, second], [second, first]]) {
+      const { adapter, prisma } = makeAdapter({ stockTakeDetails: rows });
+      const result = await read(adapter);
+      expect(result.items[0]).toMatchObject({ closing: '0.3', actualCountDate: '2026-09-20T00:00:00.000Z' });
+      expect(prisma.stockTakeDetail.findMany.mock.calls[0][0]).toMatchObject({
+        select: { stockTakeId: true, stockTake: { select: { id: true, stockTakeDate: true, approvedAt: true } } },
+        where: { stockTake: { status: 'APPROVED', stockTakeDate: { lte: new Date('2026-09-24T23:59:59.999+07:00') } } },
+      });
+    }
+  });
+
+  it('uses only all lots of the newest session, even when older details were edited later', async () => {
+    const old = detail('old', '2026-09-01T00:00:00Z', '999');
+    old.countedAt = new Date('2026-09-24T12:00:00Z');
+    const { adapter } = makeAdapter({ stockTakeDetails: [
+      detail('latest', '2026-09-20T00:00:00Z', '1.001'), old,
+      detail('latest', '2026-09-20T00:00:00Z', '2.002'),
+      detail('old', '2026-09-01T00:00:00Z', '1000'),
+    ] });
+    expect((await read(adapter)).items[0]).toMatchObject({ closing: '3.003', actualCountDate: '2026-09-20T00:00:00.000Z' });
+  });
+
+  it('excludes sessions after to and falls back to the ledger if none are eligible', async () => {
+    const future = detail('future', '2026-09-25T00:00:00Z', '999');
+    const { adapter } = makeAdapter({ stockTakeDetails: [future] });
+    expect((await read(adapter)).items[0]).toMatchObject({ closing: '80.000', actualCountDate: null });
+    const { adapter: withPast } = makeAdapter({ stockTakeDetails: [future, detail('past', '2026-09-24T00:00:00Z', '4.125')] });
+    expect((await read(withPast)).items[0]).toMatchObject({ closing: '4.125', actualCountDate: '2026-09-24T00:00:00.000Z' });
+  });
+
+  it('retains fractional precision for large multi-lot quantities', async () => {
+    const { adapter } = makeAdapter({ stockTakeDetails: [
+      detail('latest', '2026-09-20T00:00:00Z', '999999999999999.001'),
+      detail('latest', '2026-09-20T00:00:00Z', '0.002'),
+    ] });
+    expect((await read(adapter)).items[0].closing).toBe('999999999999999.003');
+  });
+
+  it('uses approval time to distinguish same-day sessions, without summing the older session', async () => {
+    const { adapter } = makeAdapter({ stockTakeDetails: [
+      detail('earlier', '2026-09-20T00:00:00Z', '999', { approvedAt: new Date('2026-09-21T01:00:00Z') }),
+      detail('later', '2026-09-20T00:00:00Z', '1.1', { approvedAt: new Date('2026-09-21T02:00:00Z') }),
+      detail('later', '2026-09-20T00:00:00Z', '2.2', { approvedAt: new Date('2026-09-21T02:00:00Z') }),
+    ] });
+    expect((await read(adapter)).items[0].closing).toBe('3.3');
+  });
+
+  it('uses ledger fallback when two different sessions have an indistinguishable latest rank', async () => {
+    const { adapter } = makeAdapter({ stockTakeDetails: [
+      detail('first', '2026-09-20T00:00:00Z', '1'), detail('second', '2026-09-20T00:00:00Z', '2'),
+    ] });
+    expect((await read(adapter)).items[0]).toMatchObject({ closing: '80.000', actualCountDate: null });
   });
 });

@@ -216,7 +216,7 @@ describe('GD5 - Nguyên nhân gốc và thứ tự phân nhóm', () => {
     it('kỳ nhiều ngày chia theo DAYS_PER_MONTH', () => {
       // 01/01/2026 -> 24/09/2026 = 267 ngay (bao gồm cả hai đầu).
       const months = monthsObservedForPeriod('2026-01-01', '2026-09-24');
-      expect(months).toBeCloseTo(267 / DAYS_PER_MONTH, 10);
+      expect(months).toBe(Math.round((267 / DAYS_PER_MONTH) * 100) / 100);
     });
 
     it('kỳ ngược (to < from) dùng số tháng mặc định của BA', () => {

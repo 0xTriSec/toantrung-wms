@@ -1,4 +1,7 @@
+import { parseInventoryReadPolicy } from '../inventory-journal/prisma-inventory-query.source';
 import { Injectable, Logger } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/library';
+import { StockReportQueryDto } from '../inventory-journal/inventory-query.dto';
 import { PrismaService } from '../../common/prisma.service';
 import { PrismaInventoryAdapter } from '../ai-assistant/tools/adapters/prisma-inventory.adapter';
 import { resolveObservationWindow } from './observation';
@@ -15,17 +18,6 @@ function toVnDate(d: Date): string {
   }).format(d);
 }
 
-interface CacheEntry {
-  expires: number;
-  data: unknown;
-}
-
-const TTL_MS = 60_000;
-
-function keyOf(prefix: string, obj: Record<string, unknown>): string {
-  return `${prefix}:${JSON.stringify(obj)}`;
-}
-
 /**
  * AiReportService — CODE TÍNH SỐ, AI chỉ tùy chọn.
  * Tái dùng PrismaInventoryAdapter (đường đọc posted-only đã kiểm chứng),
@@ -34,65 +26,40 @@ function keyOf(prefix: string, obj: Record<string, unknown>): string {
 @Injectable()
 export class AiReportService {
   private readonly logger = new Logger(AiReportService.name);
-  private readonly cache = new Map<string, CacheEntry>();
 
   constructor(private readonly prisma: PrismaService) {}
-
-  private getCache<T>(key: string): T | null {
-    const e = this.cache.get(key);
-    if (!e) return null;
-    if (Date.now() > e.expires) {
-      this.cache.delete(key);
-      return null;
-    }
-    return e.data as T;
-  }
-
-  private setCache(key: string, data: unknown): void {
-    this.cache.set(key, { expires: Date.now() + TTL_MS, data });
-    if (this.cache.size > 200) {
-      const first = this.cache.keys().next().value as string | undefined;
-      if (first) this.cache.delete(first);
-    }
-  }
 
   private adapter(): PrismaInventoryAdapter {
     return new PrismaInventoryAdapter(this.prisma);
   }
 
-  async inventorySummary(params: {
-    from?: string;
-    to?: string;
-    warehouseCode?: string;
-    materialCode?: string;
-    page?: number;
-    pageSize?: number;
-  }) {
-    const to = params.to?.trim() || toVnDate(new Date());
-    const from = params.from?.trim() || to;
-    const cacheKey = keyOf('inv', { from, to, ...params });
-    const cached = this.getCache(cacheKey);
-    if (cached) return cached as Record<string, unknown>;
-
+  async inventorySummary(params: Partial<StockReportQueryDto>) {
+    const to = params.to ?? toVnDate(new Date());
+    const from = params.from;
     const adapter = this.adapter();
     const raw = await adapter.getPeriodSummary({
       from,
       to,
-      warehouseCode: params.warehouseCode?.trim().toUpperCase() || undefined,
-      materialCode: params.materialCode?.trim().toUpperCase() || undefined,
+      warehouseCode: params.warehouseCode,
+      materialCode: params.materialCode,
+      lotCode: params.lotCode,
+      projectCode: params.projectCode,
+      materialGroup: params.materialGroup,
+      stockType: params.stockType,
+      groupOriginal: params.groupOriginal,
     });
     const groups = raw.groups ?? [];
-    const highlights = buildPeriodHighlights(groups as never[], { from: raw.from ?? from, to: raw.to ?? to });
-    const narrative = buildPeriodNarrative(groups as never[], { from: raw.from ?? from, to: raw.to ?? to });
+    const highlights = buildPeriodHighlights(groups as never[], { from: raw.from ?? 'beginning', to: raw.to ?? to });
+    const narrative = buildPeriodNarrative(groups as never[], { from: raw.from ?? 'beginning', to: raw.to ?? to });
 
     const page = Math.max(1, Number(params.page ?? 1) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(params.pageSize ?? 20) || 20));
     const total = groups.length;
     const items = groups.slice((page - 1) * pageSize, page * pageSize);
-    const negative = groups.filter((g) => Number.parseFloat(String(g.closing)) < 0).length;
+    const negative = groups.filter((g) => new Decimal(g.closing).isNegative()).length;
 
     const result = {
-      period: { from: raw.from ?? from, to: raw.to ?? to },
+      period: { from: raw.from, to: raw.to },
       asOf: raw.asOf,
       total,
       page,
@@ -104,7 +71,6 @@ export class AiReportService {
       items,
       updatedAt: new Date().toISOString(),
     };
-    this.setCache(cacheKey, result);
     return result;
   }
 
@@ -117,9 +83,6 @@ export class AiReportService {
     q?: string;
   }) {
     const window = resolveObservationWindow();
-    const cacheKey = keyOf('restock', { ...params, window });
-    const cached = this.getCache(cacheKey);
-    if (cached) return cached as Record<string, unknown>;
 
     const adapter = this.adapter();
     let raw: Awaited<ReturnType<PrismaInventoryAdapter['getLowStockAlerts']>>;
@@ -176,44 +139,27 @@ export class AiReportService {
       items: pageItems,
       updatedAt: new Date().toISOString(),
     };
-    this.setCache(cacheKey, result);
     return result;
   }
 
   async reuseSuggestions(params: { warehouseCode?: string; materialCode?: string; q?: string; page?: number; pageSize?: number }) {
-    const cacheKey = keyOf('reuse', params);
-    const cached = this.getCache(cacheKey);
-    if (cached) return cached as Record<string, unknown>;
     const adapter = this.adapter();
     const raw = await adapter.listReusableRecovered({
       warehouseCode: params.warehouseCode?.trim().toUpperCase() || undefined,
       materialCode: params.materialCode?.trim().toUpperCase() || undefined,
-      limit: 100,
     });
     const q = (params.q ?? '').trim().toLowerCase();
-    let items = (raw.items ?? []) as Array<Record<string, string>>;
+    let items = raw.items ?? [];
     if (q) items = items.filter((x) => `${x.warehouseCode ?? ''} ${x.materialCode ?? ''} ${x.materialName ?? ''}`.toLowerCase().includes(q));
-    // Ghép R_ -> mã gốc (quy tắc rõ ràng duy nhất: tiền tố R_).
-    const enriched = items.map((x) => {
-      const code = String(x.materialCode ?? '');
-      const baseCode = code.startsWith('R_') ? code.slice(2) : null;
-      return { ...x, baseCode, canCompensate: null as boolean | null, qcBadge: String(x.condition ?? 'CHUA_QC') === 'CHUA_QC' ? 'Chưa QC' : 'Đã đạt QC' };
+    // Only explicit BA-approved mappings; never infer from prefixes/suffixes.
+    const mapping = parseInventoryReadPolicy(process.env.INVENTORY_QUERY_POLICY)?.originalCodes;
+    const finalItems = items.map((item) => {
+      const baseCode = mapping && Object.prototype.hasOwnProperty.call(mapping, item.materialCode)
+        ? mapping[item.materialCode] : null;
+      const passedQc = ['TOT', 'TAI_SU_DUNG'].includes(item.condition);
+      return { ...item, baseCode, canCompensate: null as boolean | null,
+        qcBadge: passedQc ? 'Đã đạt QC' : 'Chưa QC' };
     });
-    // Đánh dấu "Có thể bù cho mã đang thiếu" khi mã gốc tồn tại trong materials (không đoán bừa).
-    const baseCodes = Array.from(new Set(enriched.map((x) => x.baseCode).filter(Boolean))) as string[];
-    let existing = new Set<string>();
-    if (baseCodes.length) {
-      try {
-        const rows = await (this.prisma as unknown as { material: { findMany: (a: unknown) => Promise<Array<{ code: string }>> } }).material.findMany({
-          where: { code: { in: baseCodes } },
-          select: { code: true },
-        });
-        existing = new Set(rows.map((r) => r.code));
-      } catch {
-        existing = new Set();
-      }
-    }
-    const finalItems = enriched.map((x) => ({ ...x, canCompensate: x.baseCode ? existing.has(x.baseCode) : null }));
     const page = Math.max(1, Number(params.page ?? 1) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(params.pageSize ?? 20) || 20));
     const result = {
@@ -222,10 +168,9 @@ export class AiReportService {
       pageSize,
       asOf: raw.asOf,
       items: finalItems.slice((page - 1) * pageSize, page * pageSize),
-      note: 'DB chưa có cột QC riêng: hiển thị tất cả mã tồn > 0 ở kho thu hồi, badge Chưa QC/Đã đạt QC, cần BA xác nhận quy tắc đủ điều kiện tái sử dụng.',
+      note: 'Only posted recovered lots with an unambiguous reusable return condition and source project are included; unverified or mixed-origin lots require source-owner review.',
       updatedAt: new Date().toISOString(),
     };
-    this.setCache(cacheKey, result);
     return result;
   }
 
@@ -309,7 +254,6 @@ export class AiReportService {
       create: { materialCode: code, manualThreshold, updatedBy: actorId },
       update: { manualThreshold, updatedBy: actorId },
     });
-    this.cache.clear();
     return row;
   }
 }

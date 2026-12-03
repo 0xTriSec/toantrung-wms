@@ -32,6 +32,8 @@ export interface StockCardParams {
 }
 
 export interface StockCardResult {
+  runningBalanceStatus: 'UNAVAILABLE_PENDING_POSTING_ORDER';
+  orderStatus: 'DISPLAY_ONLY';
   materialCode: string;
   opening: string;
   inbound: string;
@@ -46,7 +48,7 @@ export interface StockCardResult {
     operationType: string;
     direction: string;
     quantity: string;
-    balance: string;
+    balance: null;
     warehouseCode: string;
   }>;
 }
@@ -117,6 +119,11 @@ export interface StocktakeDiffResult {
 }
 
 export interface PeriodSummaryParams {
+  groupOriginal?: boolean;
+  lotCode?: string;
+  projectCode?: string;
+  materialGroup?: string;
+  stockType?: 'MATERIAL' | 'TOOL' | 'RECOVERED';
   from?: string;
   to?: string;
   warehouseCode?: string;
@@ -128,6 +135,11 @@ export interface PeriodSummaryResult {
   to: string;
   asOf: string;
   groups: Array<{
+    lotCode?: string | null;
+    lotId?: string | null;
+    stockType?: 'MATERIAL' | 'TOOL' | 'RECOVERED';
+    materialGroup?: string | null;
+    unit?: string;
     materialCode: string;
     materialName: string;
     warehouseCode: string;
@@ -191,6 +203,9 @@ export interface ReusableRecoveredResult {
     quantity: string;
     condition: string;
     note: string;
+    lotId?: string | null;
+    lotCode?: string | null;
+    projectCode?: string | null;
   }>;
 }
 
