@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../../common/require-permissions.decorator';
 import { CurrentUser, type AuthUser } from '../../common/current-user.decorator';
@@ -19,6 +19,7 @@ export class AiReportController {
   constructor(private readonly service: AiReportService) {}
 
   @Get('inventory-summary')
+  @Header('Cache-Control', 'no-store')
   @RequirePermissions('stock:view', 'outbound:view')
   @ApiOperation({ summary: 'Nhập xuất tồn do code tính (0 token), phân trang server' })
   summary(@Query() query: AiReportSummaryQuery) {

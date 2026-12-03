@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Header, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../../common/require-permissions.decorator';
 import { StockReportQueryDto } from '../inventory-journal/inventory-query.dto';
@@ -12,6 +12,7 @@ export class StockReportController {
   constructor(private readonly service: InventoryQueryService) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Nhập xuất tồn theo loại tồn, kho, mã vật tư và lô',
     description:

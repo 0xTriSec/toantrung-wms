@@ -612,13 +612,17 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
           stockType: 'RECOVERED',
         };
         const readFreshPair = async () => {
-          const stock = (await get('stock-reports', freshnessFilters).expect(200)).body;
-          const summary = (await get('ai-report/inventory-summary', freshnessFilters).expect(200)).body;
+          const stock = (await get('stock-reports', freshnessFilters)
+            .expect('Cache-Control', 'no-store').expect(200)).body;
+          const summary = (await get('ai-report/inventory-summary', freshnessFilters)
+            .expect('Cache-Control', 'no-store').expect(200)).body;
           expect(summary.items).toEqual(stock.items);
           expect(summary.total).toBe(stock.total);
           expect(summary.period).toEqual({ from: stock.from, to: stock.to });
           for (const value of [stock.asOf, summary.asOf]) {
+            expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
             expect(Number.isFinite(Date.parse(value))).toBe(true);
+            expect(value).not.toBe(freshnessFilters.to);
           }
           return { stock, summary };
         };
