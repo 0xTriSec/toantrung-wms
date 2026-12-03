@@ -58,3 +58,25 @@ npm.cmd run test:e2e -- --runInBand test/inventory-query.e2e-spec.ts
 ```
 
 Không đưa Excel doanh nghiệp hoặc DB vận hành vào fixture. Khi CI không có Excel BA, 7 test gốc phải ghi skipped; 180/180 là đối chiếu local bảng ngưỡng, không phải ánh xạ mã gốc hoặc bằng chứng sequence.
+
+
+## Fresh snapshot evidence — 2026-12-03
+
+Base HEAD: fe260dd. The new assertions are local, uncommitted changes; these results are not CI evidence for a new SHA or a deployed environment.
+
+Test file: backend/test/inventory-query.e2e-spec.ts.
+Test: connects a %s recovered suggestion to partial outbound confirmation and idempotent replay without touching other stock (TOT and TAI_SU_DUNG).
+
+The test now calls both GET /api/v1/stock-reports and GET /api/v1/ai-report/inventory-summary with identical from/to, warehouseCode, materialCode and stockType filters before posting. It checks identical items, total and period, and valid asOf values. It then creates, approves and confirms an outbound voucher through real HTTP controllers and Inventory Core. Immediately after confirmation returns, it calls both reports again without waiting for cache expiry. No direct SQL ledger insertion substitutes for this posting.
+
+Selected lot before: opening 0, inbound 10.125, outbound 0, closing 10.125.
+Selected lot after: opening 0, inbound 10.125, outbound 3.125, closing 7.
+The two APIs agree, and each endpoint's after.asOf is strictly greater than its before.asOf. The response timestamps need not equal each other: each API starts its own PostgreSQL snapshot. asOf is snapshot transaction time, not the official posting sequence or a push-update timestamp.
+
+Local results (isolated PostgreSQL 16 container on port 55432, random schema, real migrations/JWT/Core):
+- npm.cmd run build: exit 0.
+- npm.cmd test -- --runInBand inventory-query stock-card-safety: 5 suites, 87 passed, 0 failed, 0 skipped.
+- npm.cmd run test:e2e -- --runInBand test/inventory-query.e2e-spec.ts: 1 suite, 21 passed, 0 failed, 0 skipped (46.231 s).
+- 30,000-row HTTP report sample in that run: 1,745 ms; one local sample, not production p95.
+
+Scope: proves fresh backend reads after committed Core posting in local E2E. Does not prove the deployed server runs this code, production realtime, frontend auto-refresh, or per-movement posting order. Repeat before/post/after calls against the deployed test environment before making that claim. No company workbook was uploaded. No push or PR update was performed for this run.

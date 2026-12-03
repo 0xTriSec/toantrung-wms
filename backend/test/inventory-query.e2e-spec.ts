@@ -601,6 +601,33 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
             );
           });
         }
+        // Both HTTP APIs must read fresh snapshots around a real Core posting.
+        // Only master data/return documents above are fixtures; ledger writes
+        // use postReturn and the outbound HTTP confirmation below.
+        const freshnessFilters = {
+          from: '2026-11-01',
+          to: '2026-11-30',
+          warehouseCode: 'REC_A_' + key,
+          materialCode: code,
+          stockType: 'RECOVERED',
+        };
+        const readFreshPair = async () => {
+          const stock = (await get('stock-reports', freshnessFilters).expect(200)).body;
+          const summary = (await get('ai-report/inventory-summary', freshnessFilters).expect(200)).body;
+          expect(summary.items).toEqual(stock.items);
+          expect(summary.total).toBe(stock.total);
+          expect(summary.period).toEqual({ from: stock.from, to: stock.to });
+          for (const value of [stock.asOf, summary.asOf]) {
+            expect(Number.isFinite(Date.parse(value))).toBe(true);
+          }
+          return { stock, summary };
+        };
+        const beforePair = await readFreshPair();
+        const selectedRow = (body: { items: { lotId: string }[] }) =>
+          body.items.find((item) => item.lotId === batchId);
+        expect(selectedRow(beforePair.stock)).toMatchObject({
+          opening: '0', inbound: '10.125', outbound: '0', closing: '10.125',
+        });
         const before = await balances();
         const suggestions = await get('ai-report/reuse-suggestions', {
           materialCode: code,
@@ -671,6 +698,18 @@ describe('Inventory Query with real PostgreSQL ledger and JWT', () => {
           'outbound-vouchers/' + outboundId + '/confirm',
         ).expect(200);
         expect(confirmed.body.status).toBe('CONFIRMED');
+        // Call both report APIs immediately after confirmation commits: no
+        // sleeps, cache expiry, or direct SQL insert stands in for posting.
+        const afterPair = await readFreshPair();
+        expect(selectedRow(afterPair.stock)).toMatchObject({
+          opening: '0', inbound: '10.125', outbound: '3.125', closing: '7',
+        });
+        for (const endpoint of ['stock', 'summary'] as const) {
+          expect(Date.parse(afterPair[endpoint].asOf)).toBeGreaterThan(
+            Date.parse(beforePair[endpoint].asOf),
+          );
+        }
+
         const after = await balances();
         expect(after).toEqual(
           before.map((item) =>
