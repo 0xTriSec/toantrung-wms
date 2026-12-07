@@ -13,6 +13,15 @@ import type { AuthUser } from './current-user.decorator';
 export function fail(code: string, message: string): never {
   throw new ConflictException({ statusCode: 409, code, message });
 }
+
+/**
+ * Lỗi 400 dạng `{ statusCode, code, message }` — dùng chung để mọi nơi trả
+ * lỗi nghiệp vụ có MÃ LỖI ổn định (vd `QUANTITY_MUST_BE_INTEGER`) theo cùng
+ * một định dạng, FE map được sang thông điệp tiếng Việt.
+ */
+export function badRequest(code: string, message: string): BadRequestException {
+  return new BadRequestException({ statusCode: 400, code, message });
+}
 export function missing(code: string): never {
   throw new NotFoundException({
     statusCode: 404,

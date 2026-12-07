@@ -27,6 +27,11 @@ export interface ReceiptMaterialFormValue {
   lineDescription?: string;
   supplierLotCode?: string;
   lotCode?: string;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng của vật tư — 'INTEGER' | 'DECIMAL'.
+   * UI dùng để đặt precision/step cho ô nhập số lượng (0 chữ số lẻ vs 3).
+   */
+  quantityType?: 'INTEGER' | 'DECIMAL';
 }
 
 export interface ReceiptFormValues {

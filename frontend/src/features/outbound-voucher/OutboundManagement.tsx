@@ -349,6 +349,8 @@ export default function OutboundManagement({
             name: item.name,
             unit: item.unit,
             category: item.category,
+            // H1 (BA 2026-12-06): loại số lượng để chặn nhập thập phân sai.
+            quantityType: item.quantityType,
           }))
         );
       } else if (!isForbidden(materialRes.reason)) {

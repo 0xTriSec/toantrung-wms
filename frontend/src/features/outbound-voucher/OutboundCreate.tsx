@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 
+import { isQuantityAllowed, quantityErrorMessage } from "../quantity-type";
 import type { OutboundVoucher } from "./OutboundList";
 
 /**
@@ -25,6 +26,11 @@ export interface OutboundMaterialOption {
   name: string;
   unit: string;
   category: string;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng — 'INTEGER' (mặc định) | 'DECIMAL'.
+   * Dùng để chặn nhập số thập phân cho vật tư nguyên dương ngay ở UI.
+   */
+  quantityType?: 'INTEGER' | 'DECIMAL';
 }
 
 export interface OutboundRecipientOption {
@@ -219,13 +225,16 @@ export default function OutboundCreate({
 
   const lineError = (line: OutboundLineInput): string => {
     if (!line.materialCode) return "Chưa chọn vật tư";
-    if (!materialMap.has(line.materialCode))
-      return "Vật tư không còn trong danh mục";
+    const material = materialMap.get(line.materialCode);
+    if (!material) return "Vật tư không còn trong danh mục";
     const quantity = Number(line.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0)
       return "Số lượng phải lớn hơn 0";
     if (!/^\d{1,15}(\.\d{1,3})?$/.test(line.quantity.trim()))
       return "Số lượng tối đa 3 chữ số thập phân";
+    // H1 (BA 2026-12-06): vật tư nguyên dương không được xuất bằng số thập phân.
+    if (!isQuantityAllowed(quantity, material.quantityType))
+      return quantityErrorMessage(material.quantityType);
     return "";
   };
 

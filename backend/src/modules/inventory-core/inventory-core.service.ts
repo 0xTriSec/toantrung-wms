@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { assertQuantityAllowed } from '../../common/quantity-type';
 import type {
   InventoryBalanceQuery,
   InventoryPostingInput,
@@ -260,7 +261,7 @@ export class InventoryCoreService implements InventoryPostingPort {
   private async resolveMaterial(client: Prisma.TransactionClient, idOrCode: string) {
     const material = await client.material.findFirst({
       where: { OR: [{ id: idOrCode }, { code: idOrCode }], isActive: true },
-      select: { code: true },
+      select: { code: true, quantityType: true },
     });
     if (!material) throw notFound('MATERIAL_NOT_FOUND', 'Không tìm thấy vật tư đang hoạt động');
     return material;
@@ -314,7 +315,12 @@ export class InventoryCoreService implements InventoryPostingPort {
       }
       const material = await this.resolveMaterial(client, line.materialId);
       const batch = await this.resolveBatch(client, line.lotId, material.code);
-      const quantity = this.quantity(line.quantity);
+      // H1 (BA 2026-12-06): số lượng phải khớp loại của vật tư — INTEGER thì
+      // không được có phần thập phân, DECIMAL thì tối đa 3 chữ số lẻ.
+      const quantity = assertQuantityAllowed(line.quantity, material.quantityType, {
+        materialCode: material.code,
+        lineLabel: sourceLineKey,
+      });
       const unitPrice = this.money(line.unitPrice);
       result.push({
         sourceLineKey,

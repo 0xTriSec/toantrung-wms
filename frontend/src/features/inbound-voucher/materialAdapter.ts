@@ -7,6 +7,11 @@ export interface MaterialOption {
   category: string;
   isActive: boolean;
   description?: string | null;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng — 'INTEGER' (mặc định) | 'DECIMAL'.
+   * FE dùng để đặt precision/step cho ô nhập số lượng.
+   */
+  quantityType?: 'INTEGER' | 'DECIMAL';
 }
 
 /**
@@ -25,5 +30,6 @@ export async function fetchMaterialOptions(): Promise<MaterialOption[]> {
     category: material.category,
     isActive: material.isActive,
     description: material.description,
+    quantityType: material.quantityType,
   }));
 }

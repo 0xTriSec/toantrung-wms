@@ -92,6 +92,10 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
           name: 'Fictional stocktake material',
           category: 'TEST',
           unit: 'piece',
+          // H1 (BA 2026-12-06): bộ dữ liệu thử này dùng số lượng có phần
+          // thập phân (10.100 / 12.000 / 2.000) -> vật tư phải là DECIMAL,
+          // nếu không InventoryCore chặn đúng bằng QUANTITY_MUST_BE_INTEGER.
+          quantityType: 'DECIMAL',
         },
       });
       materials.push(material);

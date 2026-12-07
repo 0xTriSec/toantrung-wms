@@ -182,6 +182,11 @@ model Material {
   description String?  @db.VarChar(1000)
   minStockThreshold     Decimal                 @default(0) @map("min_stock_threshold") @db.Decimal(18, 3)
   isActive    Boolean  @default(true) @map("is_active")
+  // H1 (BA 2026-12-06): loại số lượng của vật tư.
+  //   INTEGER = số nguyên dương (mặc định, đúng như hành vi cũ).
+  //   DECIMAL = cho phép tối đa 3 chữ số thập phân (0.001).
+  // Cột additive, NOT NULL DEFAULT 'INTEGER' -> dữ liệu cũ giữ nguyên là INTEGER.
+  quantityType String   @default("INTEGER") @map("quantity_type") @db.VarChar(10)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   batches               Batch[]
