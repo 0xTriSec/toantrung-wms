@@ -164,7 +164,17 @@ export class StocktakeService {
         const documents = await tx.stockTakeNote.findMany({
           where: cancelledFilter,
           include: detailInclude,
-          orderBy: [{ stockTakeDate: 'desc' }, { id: 'asc' }],
+          // BA 2026-12-06 (V2.10): đợt MỚI NHẤT phải lên đầu danh sách.
+          // Trước đây sắp `stockTakeDate desc, id asc` -> các đợt cùng ngày
+          // được xếp theo UUID (ngẫu nhiên) nên đợt vừa tạo có thể rơi xuống
+          // dưới (đúng lỗi anh báo trên ảnh chụp).
+          //
+          // Dùng `createdAt desc` (cột thời gian TẠO thật) thay vì
+          // `stockTakeNumber`: mã chứa timestamp base36 mà collation
+          // `en_US.utf8` của Postgres xếp theo locale nên KHÔNG theo thứ tự
+          // số (vd 'RS' > '3UW' dù 3UW tạo sau) -> sort theo mã sẽ sai.
+          // `id asc` giữ làm tie-break ổn định.
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
           take: pageSize,
         });
@@ -215,8 +225,8 @@ export class StocktakeService {
         const doc = document as unknown as Document;
         if (doc.status !== 'IN_PROGRESS')
           fail(
-            'STOCKTAKE_NOT_EDITABLE',
-            'Đợt kiểm kê không ở trạng thái nhập số liệu',
+            'STOCKTAKE_LOCKED',
+            'Đợt kiểm kê đã khóa (đã gửi duyệt/đã chốt), không sửa được số thực kiểm',
           );
         const byId = new Map(doc.details.map((line) => [line.id, line]));
         // Count once only: recount/amendments require an audit contract not yet supplied.
@@ -274,7 +284,7 @@ export class StocktakeService {
         const current = doc as unknown as Document;
         if (current.status !== 'IN_PROGRESS')
           fail(
-            'STOCKTAKE_NOT_EDITABLE',
+            'STOCKTAKE_LOCKED',
             'Đợt kiểm kê không còn ở bước nhập liệu',
           );
         if (
@@ -300,6 +310,23 @@ export class StocktakeService {
       }),
     );
   }
+  /**
+   * Duyệt chênh lệch — GHI SỔ (BR-010).
+   *
+   * Quyết định BA 2026-12-06: duyệt chênh lệch phải ghi bút toán điều chỉnh
+   * để tồn hệ thống bằng số thực kiểm (thay đổi ghi chú cũ "tồn kho không
+   * tự đổi sau khi duyệt").
+   *
+   * - Dùng DELTA = actualQuantity - systemQuantity (số chụp lúc tạo đợt), KHÔNG
+   *   ghi đè tuyệt đối -> giữ đúng các phát sinh nhập/xuất xảy ra giữa lúc
+   *   đếm và lúc duyệt. Ví dụ: sổ 200, đếm 190, duyệt -> ghi -10 -> tồn 190.
+   * - Idempotent: sourceType='STOCKTAKE_ADJUSTMENT', sourceId = id phiếu kiểm kê,
+   *   sourceLineKey = id dòng chi tiết -> ràng buộc uq_inventory_transactions_source_line
+   *   chặn ghi trùng. Duyệt 2 lần chỉ ghi 1 lần.
+   * - Chỉ ghi dòng có chênh lệch khác 0; dòng khớp không sinh bút toán.
+   * - Delta âm làm tồn < 0 -> 409 INSUFFICIENT_STOCK (từ InventoryCoreService),
+   *   toàn bộ duyệt rollback, không ghi nửa chừng.
+   */
   async approve(actor: AuthUser, id: string) {
     authorize(actor, 'stocktake:approve');
     this.configured();
@@ -314,8 +341,90 @@ export class StocktakeService {
         });
         if (!doc) missing('STOCKTAKE_NOT_FOUND');
         const current = doc as unknown as Document;
-        if (current.status !== 'PENDING_APPROVAL')
+        // BA 2026-12-06 (V2.9 - fix "duyệt phải qua 2 bước"): duyệt thẳng
+        // được đợt đang IN_PROGRESS. Trước đây bắt buộc phải "Gửi duyệt"
+        // (submit) rồi mới "Duyệt chênh lệch" (approve) -> 2 lần bấm, lệch
+        // nghiệp vụ và gây hiểu nhầm cho người dùng. Với đợt IN_PROGRESS ta
+        // tự chuyển sang PENDING_APPROVAL trong CÙNG transaction rồi duyệt,
+        // nên vẫn đầy đủ 2 mốc trạng thái + 2 dòng audit (STOCKTAKE_SUBMIT
+        // và STOCKTAKE_APPROVE) -> không mất vết kiểm toán.
+        if (current.status !== 'PENDING_APPROVAL' && current.status !== 'IN_PROGRESS')
           fail('STOCKTAKE_NOT_PENDING', 'Đợt kiểm kê chưa gửi duyệt');
+
+        // Đợt IN_PROGRESS duyệt thẳng: phải đếm đủ 100% dòng (giữ đúng ràng
+        // buộc của bước "Gửi duyệt") + mọi dòng lệch phải có lý do giải trình.
+        const wasInProgress = current.status === 'IN_PROGRESS';
+        if (wasInProgress) {
+          if (!current.details.length || current.details.some((line) => !line.isCounted))
+            fail('STOCKTAKE_INCOMPLETE', 'Cần kiểm đếm toàn bộ vật tư');
+        }
+
+        // Dòng lệch chưa có nguyên nhân giải trình -> không cho duyệt.
+        const unexplained = current.details.find(
+          (line) =>
+            line.isCounted &&
+            !line.actualQuantity.equals(line.systemQuantity) &&
+            !line.discrepancyReason?.trim(),
+        );
+        if (unexplained)
+          fail(
+            'DISCREPANCY_REASON_REQUIRED',
+            `Dòng ${unexplained.materialCode} chênh lệch chưa có nguyên nhân giải trình`,
+          );
+
+        // Ghi bút toán điều chỉnh TRONG cùng transaction đổi trạng thái.
+        // Tách theo dấu delta: > 0 -> nhập điều chỉnh, < 0 -> xuất điều chỉnh.
+        const inboundLines: Array<{
+          lineKey: string;
+          materialId: string;
+          lotId: string | null;
+          quantity: string;
+        }> = [];
+        const outboundLines: typeof inboundLines = [];
+        for (const line of current.details) {
+          if (!line.isCounted) continue;
+          const delta = line.actualQuantity.minus(line.systemQuantity);
+          if (delta.isZero()) continue;
+          const target = delta.isPositive() ? inboundLines : outboundLines;
+          target.push({
+            lineKey: line.id,
+            materialId: line.materialCode,
+            lotId: line.batchId,
+            quantity: delta.abs().toFixed(3),
+          });
+        }
+
+        const postingBase = {
+          sourceType: 'STOCKTAKE_ADJUSTMENT' as const,
+          sourceId: id,
+          warehouseId: current.warehouseId,
+          // Ngày ghi sổ = ngày duyệt (hôm nay). Dùng ngày nghiệp vụ của đợt
+          // kiểm kê sẽ đẩy bút toán về quá khứ và gây lệch số dư tồn theo
+          // thứ tự thời gian (BR-002: mỗi dòng truy ngược được chứng từ gốc).
+          transactionDate: new Date(),
+          performedById: actor.id,
+        };
+        if (inboundLines.length)
+          await this.inventory.postInbound({ context: tx }, {
+            ...postingBase,
+            lines: inboundLines,
+          });
+        if (outboundLines.length)
+          await this.inventory.postOutbound({ context: tx }, {
+            ...postingBase,
+            lines: outboundLines,
+          });
+
+        if (wasInProgress) {
+          // Ghi mốc "gửi duyệt" để không mất vết kiểm toán khi duyệt thẳng.
+          const submitted = (await tx.stockTakeNote.update({
+            where: { id },
+            data: { status: 'PENDING_APPROVAL' },
+            include: detailInclude,
+          })) as unknown as Document;
+          await this.writeAudit(tx, actor, 'STOCKTAKE_SUBMIT', id, current, submitted, null);
+        }
+
         const updated = (await tx.stockTakeNote.update({
           where: { id },
           data: {
@@ -325,7 +434,10 @@ export class StocktakeService {
           },
           include: detailInclude,
         })) as unknown as Document;
-        await this.writeAudit(tx, actor, 'STOCKTAKE_APPROVE', id, current, updated, null);
+        await this.writeAudit(tx, actor, 'STOCKTAKE_APPROVE', id, current, updated, null, {
+          adjustedInboundLines: inboundLines.length,
+          adjustedOutboundLines: outboundLines.length,
+        });
         return this.response(updated);
       }),
     );
@@ -371,7 +483,7 @@ export class StocktakeService {
           authorize(actor, 'stocktake:manage');
         } else {
           fail(
-            'STOCKTAKE_NOT_EDITABLE',
+            'STOCKTAKE_LOCKED',
             'Đợt kiểm kê không còn ở trạng thái được xóa',
           );
         }

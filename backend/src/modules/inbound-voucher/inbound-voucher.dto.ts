@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsISO8601, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 export class InboundLineDto {
   @ApiProperty({ example: 'material-demo' })
@@ -102,6 +102,24 @@ export class TransitionInboundVoucherDto {
   })
   @IsString() @Matches(/^(DRAFT|ORDERED|DELIVERING)$/)
   status!: 'DRAFT' | 'ORDERED' | 'DELIVERING';
+
+  /**
+   * Lý do chuyển trạng thái (H2 — BA 2026-12-06).
+   *
+   * Vì sao cần: khi kho trả phiếu về nháp vì hàng chưa đủ SL / chất lượng chưa đạt,
+   * kế toán đọc nhật ký cần biết LÝ DO, không chỉ biết "đã chuyển trạng thái".
+   *
+   * Không bắt buộc (để không chặn luồng cũ), nhưng nếu có thì lưu vào
+   * `detail.statusChange.reason` của `audit_logs` để UI mở rộng hiển thị.
+   */
+  @ApiPropertyOptional({
+    description: 'Lý do chuyển trạng thái (VD: hàng chưa đủ số lượng, QC chưa đạt)',
+    maxLength: 500,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 /**
  * Hủy phiếu nhập ở mọi trạng thái (DESIGN DECISION 2026-11-18).

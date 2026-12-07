@@ -12,6 +12,35 @@ import {
   parseInboundOperationGroup,
 } from './inbound-operation-group';
 
+/**
+ * BA 2026-12-06: bút toán điều chỉnh kiểm kê KHÔNG được hiện ở Nhật ký
+ * Nhập – Xuất (`GET /inventory-journals`).
+ *
+ * Lý do: Nhật ký Nhập – Xuất là bảng kê theo DÒNG PHIẾU (mỗi dòng = 1 phiếu
+ * nhập / phiếu xuất / phiếu thu hồi). Phiếu kiểm kê là thẻ công cụ đối
+ * chiếu tồn kho, không phải dòng nhập/xuất; hiện ở đây làm kế toán tưởng
+ * bị nhập/xuất ảo (phiếu KK-KCTY-... với số lượng +/- chênh lệch).
+ *
+ * AN TOÀN — phạm vi lọc:
+ * - Chỉ lọc trong `journal()`. `card()` (thẻ kho) và `report()` (báo cáo tồn)
+ *   dùng chung `load()` nên GIỮ NGUYÊN bút toán kiểm kê: đó là dòng ghi
+ *   sổ THẬT, ảnh hưởng tồn kho và phải phản ánh trong số dư.
+ * - Không đổi schema DB, không đổi API contract (chỉ bỏ dòng khỏi danh
+ *   sách trả về), không ảnh hưởng module kiểm kê / thẻ kho / báo cáo.
+ */
+export const STOCKTAKE_JOURNAL_SOURCE_TYPE = 'STOCKTAKE';
+
+/**
+ * Bút toán điều chỉnh kiểm kê có `sourceType` = 'STOCKTAKE' (adapter ánh xạ
+ * `inventory_transactions.source_type = 'STOCKTAKE_ADJUSTMENT'`).
+ */
+function isStocktakeMovement(m: InventoryMovement): boolean {
+  return (
+    (m.sourceType ?? '').trim().toUpperCase() ===
+    STOCKTAKE_JOURNAL_SOURCE_TYPE
+  );
+}
+
 // Avoid Decimal's default 20-significant-digit rounding on ledger aggregates.
 const Quantity = Decimal.clone({ precision: 65 });
 const decimal = (value = '0') => new Quantity(value);
@@ -98,6 +127,10 @@ export class InventoryQueryService {
     const { movements, ...period } = await this.load(query);
     const normalizedQ = query.q?.trim().toLocaleLowerCase('vi');
     const items = movements.filter((m) => {
+      // BA 2026-12-06: loại bút toán điều chỉnh kiểm kê khỏi Nhật ký
+      // Nhập – Xuất (xem STOCKTAKE_JOURNAL_SOURCE_TYPE). Chỉ ở journal();
+      // thẻ kho + báo cáo vẫn giữ đủ dòng để số dư khớp sổ cái.
+      if (isStocktakeMovement(m)) return false;
       if (query.from && m.documentDate < query.from) return false;
       if (query.operationType) {
         const baGroup = parseInboundOperationGroup(query.operationType);

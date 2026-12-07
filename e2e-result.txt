@@ -1,0 +1,37 @@
+﻿    > 26 |   beforeAll(async () => {
+         |   ^
+      27 |     const url = assertSafeTestDatabaseUrl(
+      28 |       process.env.STOCKTAKE_TEST_DATABASE_URL ||
+      29 |         process.env.MASTER_DATA_TEST_DATABASE_URL,
+
+      at stocktake.e2e-spec.ts:26:3
+      at Object.<anonymous> (stocktake.e2e-spec.ts:14:1)
+
+  ● Stocktake PostgreSQL + AppModule + JWT (real adapters) › rolls back every count and audit value when PostgreSQL 
+fails after the first detail write
+
+    thrown: "Exceeded timeout of 5000 ms for a hook.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+      24 |   // <> 0 làm API Nhật ký trả 503 INVENTORY_OPENING_UNDATED).
+      25 |   const createdKeys: string[] = [];
+    > 26 |   beforeAll(async () => {
+         |   ^
+      27 |     const url = assertSafeTestDatabaseUrl(
+      28 |       process.env.STOCKTAKE_TEST_DATABASE_URL ||
+      29 |         process.env.MASTER_DATA_TEST_DATABASE_URL,
+
+      at stocktake.e2e-spec.ts:26:3
+      at Object.<anonymous> (stocktake.e2e-spec.ts:14:1)
+
+PASS test/stocktake-outbound-regression.e2e-spec.ts (12.658 s)
+PASS test/stocktake-recovery-concurrency.e2e-spec.ts (7.427 s)
+PASS test/inventory-core.e2e-spec.ts (5.231 s)
+PASS test/auth.e2e-spec.ts (6.496 s)
+
+Test Suites: 4 failed, 6 passed, 10 total
+Tests:       39 failed, 104 passed, 143 total
+Snapshots:   0 total
+Time:        150.068 s
+Ran all test suites.

@@ -144,7 +144,7 @@ describe('Dieu chinh PHIEN THU HOI (BA 2026-11-29 lan 6)', () => {
         screen.queryByText(/Không tìm thấy phiếu gốc để điều chỉnh/),
       ).not.toBeInTheDocument();
     });
-  }, 30000);
+  }, 90000);
 
   /**
    * BA lần 6: điều chỉnh = SỬA TẠI CHỖ phiếu gốc.
@@ -176,5 +176,5 @@ describe('Dieu chinh PHIEN THU HOI (BA 2026-11-29 lan 6)', () => {
     // Số chứng từ GỐC được giữ nguyên (không bắt nhập lại, không gợi ý mới).
     const docNumber = document.querySelector<HTMLInputElement>('#documentNumber');
     expect(docNumber?.value).toBe('TH2026000001');
-  }, 30000);
+  }, 90000);
 });

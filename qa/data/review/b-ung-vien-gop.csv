@@ -1,0 +1,23 @@
+﻿ledger_code,ten_vat_tu_bang_ke,dvt,ung_vien_gop,ly_do
+CAUDAO3P50A,Cầu dao tự động 3P 50A,CAI,CAUDAOTĐ3P50A,R6: cung ten + cung DVT voi CAUDAOTĐ3P50A - BA quyet dinh gop
+CAUDAOTĐ3P50A,Cầu dao tự động 3P 50A,CAI,CAUDAO3P50A,R6: cung ten + cung DVT voi CAUDAO3P50A - BA quyet dinh gop
+CONTACTOR3P18A,Khởi động từ 3P 18A,CAI,KĐT3P18A,R6: cung ten + cung DVT voi KĐT3P18A - BA quyet dinh gop
+HOPCARD,Hộp card,BO,HCARD_1,R6: cung ten + cung DVT voi HCARD_1 - BA quyet dinh gop
+KĐT3P18A,Khởi động từ 3P18A,CAI,CONTACTOR3P18A,R6: cung ten + cung DVT voi CONTACTOR3P18A - BA quyet dinh gop
+MCTRA,Meca trà,TAM,MECATRA,R6: cung ten + cung DVT voi MECATRA - BA quyet dinh gop
+MECATRA,Meca trà,TAM,MCTRA,R6: cung ten + cung DVT voi MCTRA - BA quyet dinh gop
+N_A35,Bộ xử lý Colorlight A35,BO,N_CLA35_1,R6: cung ten + cung DVT voi N_CLA35_1 - BA quyet dinh gop
+N_A60_1,Bộ xử lý A60 colorlight,BO,N_A60_2,R6: cung ten + cung DVT voi N_A60_2 - BA quyet dinh gop
+N_A60_2,Bộ xử lý A60 colorlight,BO,N_A60_1,R6: cung ten + cung DVT voi N_A60_1 - BA quyet dinh gop
+N_ACG7508_1,Card hình ảnh ACG 7508 cololight,CAI,N_ACG7508_2,R6: cung ten + cung DVT voi N_ACG7508_2 - BA quyet dinh gop
+N_ACG7508_2,Card hình ảnh ACG 7508 cololight,CAI,N_ACG7508_1,R6: cung ten + cung DVT voi N_ACG7508_1 - BA quyet dinh gop
+N_ACG7516_1,Card hình ảnh ACG 7516 cololight,CAI,N_ACG7516_2,R6: cung ten + cung DVT voi N_ACG7516_2 - BA quyet dinh gop
+N_ACG7516_2,Card hình ảnh ACG 7516 cololight,CAI,N_ACG7516_1,R6: cung ten + cung DVT voi N_ACG7516_1 - BA quyet dinh gop
+N_HD-C08L,Card HD-C08L,CAI,N_HDC08L,R6: cung ten + cung DVT voi N_HDC08L - BA quyet dinh gop
+N_HDC08L,Card HDC08L,CAI,N_HD-C08L,R6: cung ten + cung DVT voi N_HD-C08L - BA quyet dinh gop
+N_P2HIGKGD_1,Module P2 in GKGD_1,CAI,N_P2IGKGD_1,R6: cung ten + cung DVT voi N_P2IGKGD_1 - BA quyet dinh gop
+N_P2IGKGD_1,Module P2 in GKGD_1,CAI,N_P2HIGKGD_1,R6: cung ten + cung DVT voi N_P2HIGKGD_1 - BA quyet dinh gop
+N_P4OGKGD_1,Module P4OGKGD,CAI,N_P4OGKGD_2,R6: cung ten + cung DVT voi N_P4OGKGD_2 - BA quyet dinh gop
+N_P4OGKGD_2,Module P4OGKGD,CAI,N_P4OGKGD_1,R6: cung ten + cung DVT voi N_P4OGKGD_1 - BA quyet dinh gop
+SAT30X60X1.2,Sắt hộp 30x60x1.2,CAY,SAT3X6X1.2,R6: cung ten + cung DVT voi SAT3X6X1.2 - BA quyet dinh gop
+SAT3X6X1.2,Sắt hộp 30x60x1.2,CAY,SAT30X60X1.2,R6: cung ten + cung DVT voi SAT30X60X1.2 - BA quyet dinh gop

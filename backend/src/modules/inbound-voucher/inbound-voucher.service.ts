@@ -150,10 +150,19 @@ export class InboundVoucherService {
           target,
         );
         await this.repo().audit(tx, {
-          action: 'UPDATE',
+          action: 'STATUS_CHANGE',
           actor: { userId: actor.id },
           before,
           after,
+          // H2 (BA 2026-12-06, câu 17): tách hành động chuyển trạng thái
+          // khỏi hành động sửa nội dung — trước đây cả hai đều ghi
+          // `INBOUND_UPDATE` nên kế toán không phân biệt được trong nhật ký.
+          statusChange: {
+            fromStatus: current,
+            toStatus: target,
+            reason: dto.reason ?? '',
+            changedFields: ['status'],
+          },
         });
         return after;
       }),

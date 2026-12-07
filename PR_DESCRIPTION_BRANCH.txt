@@ -1,0 +1,167 @@
+feat(recovery): add in-place recovery voucher adjustment and align related screens
+
+## Tom tat
+
+Nhanh phuc hoi vat tu thu hoi tu cong trinh: ghi nhan, xem, dieu chinh tai cho
+va huy phieu thu hoi — dong bo 3 man hinh (Bang ke phieu nhap, Nhat ky nhat-xuat,
+Nhat ky hoat dong). Cac man hinh khac duoc sua theo phan quyen BA chot va
+sua loi ky thuat phat sinh.
+
+Base: develop
+Commit: 14 | File: 95 | +11.939 / -451
+
+## Noi dung thay doi
+
+### 1. Phieu thu hoi vat tu (moi) — BE
+
+Module `recovery` moi voi 4 endpoint, quyen `recovery:manage`:
+
+| Endpoint | Muc dich |
+|---|---|
+| `POST /recovery/returns` | Tao phieu thu hoi vat tu tu cong trinh |
+| `PATCH /recovery/returns/:id` | Dieu chinh TAI CHO phieu da ghi (giu nguyen so chung tu) |
+| `GET /recovery/returns/material-suggestions` | Goi y vat tu theo cong trinh + so luong con thu hoi duoc |
+| `GET /recovery/returns/project-materials` | Vat tu da ghi nhan tren cong trinh |
+
+Diem ky thuat quan trong:
+- Phieu thu hoi **khong co `supplierId`** (bat buoc co `projectId`) — vi goc phat sinh la cong trinh, khong phai nha cung cap.
+- `UpdateRecoveryReturnDto` **cam tinh co `returnNumber`** -> so chung tu la danh tinh kinh doanh cua chung tu da ghi, doi so se lam lech bang ke voi so cai.
+- Dieu chinh chay trong **1 Prisma transaction**: dao bút toán `RETURN` tren `inventories` → xoa `inventory_transactions` + `material_return_details` → ghi lai header + dong → ghi bút toan moi. Thanh cong het hoac rollback het, tong khong bao gio lech.
+- Ghi `audit_logs` action `RECOVERY_RETURN_UPDATE` kem snapshot `before`/`after` **co so luong tung dong**.
+- `material_returns` khong co `created_at` → list tra them `createdAt`, resolve tu `audit_logs` (field additive).
+
+### 2. Phieu thu hoi (moi) — FE
+
+- Loai Nhập **bo 2 muc** "Thu hoi vat tu" / "Nhat vat tu du trai lai".
+- Chon kho nhan `THUHOI` → nut **"THU HOI SP CONG TRINH"** (thay "Gui nha cung cap"), **1 click = ghi nhan xong** qua `POST /recovery/returns`.
+- Dong vat tu **auto-fill** tu cong trinh da chon (kem so luong con thu hoi duoc) — khong phai nhap tay.
+- Bang ke phieu nhap **hien phieu thu hoi** ke nhieu phieu nhap thuong, badge "Thu hoi", co bo loc rieng "Trang thai thu hoi".
+- Mo phieu thu hoi → hien **layout 02-VT** dung chung, tieu de phieu thu hoi + ma cong trinh lam doi tac (lay chi tiet tu `GET /recovery/returns/:id` vi id thuoc `material_returns`).
+- "Dieu chinh" → mo form sua **tai cho** bang route state rieng `recoveryAdjustment` (KHONG trộn voi `adjustmentSource` — 1 khai niem la lap phieu moi, 1 khai niem la sua phieu cu). Giu nguyen so chung tu, khong sinh phieu thu 2.
+- Nhan "Thu hoi" **dong bo** tren ca 3 man hinh.
+
+### 3. Huy phieu thu hoi tai cho (moi)
+
+Endpoint moi `PATCH /recovery/returns/:id/cancel` (additive). Trong 1 transaction:
+dao bút toán `RETURN` → xoa `inventory_transactions` → **GIU `material_return_details`** (dong vat tu la lich su doi chieu) → `status=CANCELLED` giu nguyen `returnNumber` → ghi `RECOVERY_RETURN_CANCEL`.
+
+Hanh vi phai **GIONG HET** huy phieu nhap kho: khong xoa header, khong sinh phieu do, **phieu van hien trong bang ke** voi nhan "Da huy". Huy lan 2 → `400 RECOVERY_RETURN_CANCELLED`. Khong dao duoc ton → `409 INVENTORY_UPDATE_FAILED`.
+
+### 4. Nhat ky hoat dong — hien dieu chinh thu hoi
+
+- Nhan dien `RECOVERY_RETURN_UPDATE` → hien "Dieu chinh · Phieu thu hoi" + so phieu tham chieu.
+- **So sanh theo SO LUONG TUNG DONG** (trang thai phieu khong doi khi dieu chinh → so trang thai ra "Thu hoi" o ca 2 ben → vo nghia), vi du "CABINET: 15" vs "CABINET: 18".
+- Them bo loc "Dieu chieu phieu thu hoi" + "Huy phieu thu hoi".
+
+### 5. Danh muc cong trinh — goi y vat tu + drawer lon
+
+- Endpoint moi `GET /project-sites/:id/materials` (read-only, additive): vat tu da ghi nhan + so luong xuat/nhap/thu hoi + so luong con thu hoi duoc + so phieu xuat/nhap. Suy luận tu `inventory_transactions` hien co — **khong luu du lieu moi**, so luong luon khop so cai.
+- Drawer chi tiet **to hon, de doc**; danh sach vat tu da nhap theo cong trinh.
+- **So phieu xuat trong drawer la link** → mo dung phieu 02-VT dong bo voi trang xuat + nhat ky.
+
+### 6. Trang chi tiet vat tu — tach o chi so ton
+
+`/inventory/materials` tach 6 o rieng: Ton dau · Tong nhap · Tong xuat · Ton cuoi · Thuc kiem · Doi chieu. Chi so recalc tu dong so thay doi cua nhat ky (luon khop so cai). Trang co stylesheet rieng theo chuan Liquid Glass.
+
+### 7. Loc nghiep vu nhat ky — 5 nhom BA (chuyen server-side)
+
+Dropdown "Loai nghiep vu" -> `PURCHASE` / `FINISHED` / `WARRANTY` / `RETURN` / `OTHER`. FE gui `operationType=BA:<NHOM>`; BE `inbound-operation-group.ts` suy nhom tu field **co san** roi loc **TRUOC phan trang** -> tong/phan trang khop. Prefix `BA:` la additive: ma tho cu (`PURCHASE`, `IN`, `RETURN`) van di nhanh so sanh cu, client cu khong doi hanh vi.
+
+Uu tien suy nhom: RETURN → bao hanh/thay the → thanh pham → NCC → OTHER.
+
+### 8. Ma SPCT cho phieu thu hoi / phieu xuat
+
+`materials.spct_code` rong cho vat tu thu hoi → fallback sang `inventory_transactions.project_id` -> phieu thu hoi biet thu hoi ve cong trinh nao, phieu xuat biet xuat cho cong trinh nao. **Ten field API giu nguyen** nen client cu van chay.
+
+### 9. Loc ma vat tu / ma lo / kho / cong trinh — khong phan biet hoa thuong
+
+`a100` khong ra du lieu, `A100` moi ra. Ap `UPPER()` o **cả** SQL adapter va defensive service filter de 2 lop thong nhat.
+
+### 10. Sap xep phieu thu hoi trong nhat ky
+
+`material_returns` khong co `created_at` → sap xep rơi xuong ngay giao dich, tiebreaker la UUID **ngau nhien** → phieu tao sau lai nam tren phieu cu. Gio resolve `created_at` bang lateral join `audit_logs` (gioi han 1 dong/phiieu de khong nhan ban ghi). Thu tu: ngay giao dich → thoi gian ghi → thoi gian tao phieu → id (tiebreaker).
+
+### 11. Phan quyen SALES (BA chot)
+
+SALES them 3 quyen chi doc: `catalog:view`, `journal:view`, `stock:view` (tong 4 quyen doc). Seed matrix + migration idempotent chi INSERT `role_permissions` (`WHERE NOT EXISTS`) → chay lai nhieu lan an toan, **khong dung vai tro/API khac**.
+
+`/dashboard` truoc do goi `/stocktakes` (can `stocktake:manage`) → 403 banner do. Truyen `user.permissions` vao `getDashboardData()`, bo qua nguon kiem ke khi thieu quyen; caller khong truyen permissions giu nguyen hanh vi cu.
+
+### 12. Bo buoc dem so luong khi nhap kho
+
+Nut "Kiem nhan" → **"Xac nhan"**: bam 1 lan goi thang `POST /inbound-vouchers/:id/confirm` (chi `{version}`), ghi ton ngay, khong mo man hinh dem so luong. Endpoint confirm **von da** chap nhan `DRAFT` va `DELIVERING` → **khong doi API/schema/quyen**. Nhan trang thai "Cho kiem nhan" giu nguyen tren 3 man hinh; route receiving con ton tai nhung khong con luong mac dinh.
+
+### 13. Lich su yeu cau cap lai mat khau + sua loi ETag
+
+**Vay co ghi log o dau?** Truoc day: bang chi tai `status=PENDING` + API khong tra `rejectReason` → yeu cau bi tu choi **bien mat khoi bang**, ly do tu choi **khong tra duoc o dau**. `auth_events` co `PASSWORD_RESET_REJECTED` nhung tab "Lich su dang nhap" chi doc `LOGIN_SUCCESS`/`LOGIN_FAILED`, con `/audit-log` doc bang `audit_logs` → hai nguon tach biet.
+
+Sua: giu `password_reset_requests` la nguon su that, hien tai **chinh bang yeu cau cap lai mat khau**:
+- API mac dinh tra **TOAN BO** lich su; validate `status` ∈ {ALL, PENDING, APPROVED, REJECTED}; tra them `decidedAt`, `decidedBy`, `decidedByName`, `rejectReason` (additive).
+- FE: bo loc trang thai (mac dinh "Tat ca"), cot **Nguoi xu ly** / **Thoi gian xu ly** / **Ly do tu choi**, badge mau, PENDING xep tren, yeu cau da xu ly chi hien "Da xu ly".
+- **KHONG** ghi them vao `/audit-log` → khong trung log, khong anh huong lich su chung tu khac.
+- Them quan he `decidedBy` → `accounts` (FK `ON DELETE SET NULL`) + migration additive chi tao FK.
+
+**Sua loi chung toan he thong:** Express sinh `ETag` cho moi response. Khi shape response doi, browser gui `If-None-Match` → nhan `304 Not Modified` → client doc `res.data` **rong ma khong bao loi** → bang rong du API tra 200 du lieu. Tat ETag cho API; tai nguyen tinh (JS/CSS) van cache `immutable` o nginx.
+
+### 14. Sua 3 loi FE phat sinh
+
+- 2 dropdown loc trong bang ke phieu nhap **cung ghi vao 1 field** → chon dropdown nao ghi de dropdown kia → tach field rieng `recoveryStatus`.
+- Phi eu thu hoi da huy hien sai trang thai → mapper gan `status: 'cancelled'`.
+- Ngay chung tu phieu thu hoi hien ISO thay vi `DD/MM/YYYY` → dung chung `formatDocumentDate()`.
+
+### 15. Log loi server co context
+
+Global exception filter nuot loi → client chi nhan thong bao chung, log khong ghi gi → khoang cach production. Filter giay `exception` kem method + path cho moi loi 5xx. **Response body giu nguyen** → khong doi client contract. Loi log bi nuot co chu dich de khong che loi goc.
+
+## Tuong thich
+
+- Khong doi contract API cu (chi **them** field, **them** endpoint, **them** gia tri param co prefix rieng `BA:`).
+- Khong doi ma trinh quyen vai tro nao; SALES chi them 3 quyen doc.
+- Migration: `20261130010000_sales_read_permissions` (chi INSERT role_permissions) + `20261130162319_add_reset_request_decided_by_fk` (chi ADD CONSTRAINT) — khong doi schema bang nghiiep vu.
+- Khong doi so chung tu, so cai, ton kho cua phieu da ghi.
+- Khong ghi them vao `audit_logs` cho luong quen mat khau.
+
+## Kiem chung
+
+| Hang muc | Ket qua |
+|---|---|
+| BE build / lint / tsc | xanh |
+| BE unit | **57 suite / 550 test** xanh |
+| BE PostgreSQL E2E | **7 suite / 128 test** xanh — DB `toantrung_wms_test` reset sach, migration ap dung sanh |
+| FE tsc / build | xanh |
+| FE Vitest | **69 file / 446 test** xanh |
+
+Kiem chung thay tren DB `toantrung_wms_e2e_test` + trinh duyet:
+- Huy `TH12346` → ton kho THUHOI `CABINET` 37 → 28, ledger `sourceId` ve 0 dong, header giu `TH12346` + `CANCELLED`, `audit_logs` +1 dong `RECOVERY_RETURN_CANCEL`, `/audit-log` hien badge "Huy" + "Thu hoi → Da huy".
+- `GET /users/password-reset-requests` → 200, 8 items kem `rejectReason`/`decidedBy`; `?status=REJECTED` → 5; `?status=FOO` → 400 `VALIDATION_ERROR`. Sau khi tat ETag: response **200 / 2720 bytes** thay vi **304 / rong**.
+- Tab "Yeu cau cap lai mat khau" tren trinh duyet: hien ly do "admin test log", badge "Da tu choi", nguoi xu ly `ketoantonghop01`, filter "Tat ca trang thai", yeu cau da xu ly hien "Da xu ly".
+- `/inventory/journal`: loc nghiep vu 5 nhom ra dung (Nhap mua 43 dong / 3 trang, Nhap thu hoi 5 dong / 1 trang, Nhap bao hanh 0 dong / 1 trang — tong + phan trang khop).
+- `/inbound-voucher`: dong `DELIVERING` hien nut "Xac nhan", khong con "Kiem nhan".
+- `kinhdoanh01` vao `/dashboard` het banner 403.
+
+## Tai lieu
+
+`docs/02-design/api-spec/recovery-api.md`, `docs/02-design/api-spec/auth-api.md`, `docs/02-design/authorization-matrix.md`, `docs/02-design/erd/auth-schema.md`, `docs/02-design/backend/inventory-core-design.md`, `docs/01-business/confirmed-business-rules.md`, `docs/03-implementation/phase2-e2e-connection.md`, `docs/05-onboarding/setup-guide.md`.
+
+## Lien ket Issue
+
+Closes #
+
+## Loai thay doi
+
+- [x] feat
+- [x] fix
+- [x] docs
+- [ ] refactor
+- [x] test
+- [ ] chore
+
+## Danh sach kiem tra
+
+- [x] Da tu kiem tra tren may
+- [x] Da co test hoac QA da kiem tra
+- [x] Da cap nhat tai lieu lien quan
+- [x] Khong chua bi mat hoac du lieu that
+- [x] Chi sua trong pham vi module duoc giao
+- [x] Da chay PostgreSQL E2E tren DB test rieng
+- [x] Khong commit file nhay cam (.env, secret, build artefact)

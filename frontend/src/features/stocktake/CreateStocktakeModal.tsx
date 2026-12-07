@@ -262,7 +262,7 @@ export default function CreateStocktakeModal({ open, onCancel, onCreated, connec
         type="info"
         showIcon
         message="Hệ thống chốt tồn lúc tạo đợt để đối chiếu"
-        description="Hệ thống sẽ chụp lại tồn kho của các vật tư này tại thời điểm tạo đợt để đối chiếu với số thực kiểm. Kiểm kê không làm thay đổi tồn kho."
+        description="Hệ thống sẽ chụp lại tồn kho của các vật tư này tại thời điểm tạo đợt để đối chiếu với số thực kiểm. Tạo đợt không làm thay đổi tồn kho; khi duyệt chênh lệch, hệ thống mới ghi bút toán điều chỉnh để tồn hệ thống bằng số thực kiểm."
         style={{ marginBottom: 12 }}
       />
 

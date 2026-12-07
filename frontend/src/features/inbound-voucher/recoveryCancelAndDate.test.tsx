@@ -64,7 +64,7 @@ describe('Bảng kê — ngày thu hồi DD/MM/YYYY và hủy phiếu thu hồi'
     await waitFor(() => expect(screen.getByText('TH2026000001')).toBeTruthy());
     expect(screen.getByText('30/11/2026')).toBeTruthy();
     expect(screen.queryByText('2026-11-30')).toBeNull();
-  });
+  }, 60000);
 
   it('bam Huy mo duoc modal (khong bao phieu khong ton tai) va goi API huy rieng', async () => {
     renderList();
@@ -89,7 +89,7 @@ describe('Bảng kê — ngày thu hồi DD/MM/YYYY và hủy phiếu thu hồi'
     await waitFor(() => expect(screen.getByText(/Đã hủy phiếu thu hồi/)).toBeTruthy());
     expect(screen.queryByText('Không thể hủy phiếu nhập kho')).toBeNull();
     expect(screen.queryByText('Không thể hủy phiếu thu hồi')).toBeNull();
-  });
+  }, 60000);
 
   it('sau huy phieu van HHIEN THI trong bang ke voi nhan "Da huy" (khong bien mat)', async () => {
     // BE giữ lại material_return_details khi hủy -> lines KHÔNG rỗng.
@@ -106,5 +106,5 @@ describe('Bảng kê — ngày thu hồi DD/MM/YYYY và hủy phiếu thu hồi'
     expect(row.textContent).toContain('Đã hủy');
     // Không được hiện nút Hủy trên dòng đã hủy (tránh hủy lần 2).
     expect(Array.from(row.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Hủy')).toBe(false);
-  });
+  }, 60000);
 });

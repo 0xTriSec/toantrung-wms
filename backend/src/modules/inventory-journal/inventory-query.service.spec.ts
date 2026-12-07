@@ -212,4 +212,117 @@ describe('Inventory Query', () => {
     (source.read as jest.Mock).mockRejectedValue(new Error('unavailable'));
     await expect(service.report(query())).rejects.toThrow('unavailable');
   });
+
+  /**
+   * HỒI QUY BA 2026-12-06: bút toán điều chỉnh kiểm kê KHÔNG được hiện ở
+   * Nhật ký Nhập – Xuất (`GET /inventory-journals`).
+   *
+   * Bối cảnh: phiếu kiểm kê (KK-KCTY-...) là thẻ đối chiếu tồn kho, không
+   * phải dòng nhập/xuất. Hiện ở nhật ký khiến kế toán tưởng nhập/xuất ảo.
+   *
+   * Ràng buộc quan trọng: thẻ kho (`card`) và báo cáo tồn (`report`) PHẢI
+   * GIỮ bút toán kiểm kê — đó là dòng ghi sổ thật, ảnh hưởng tồn kho. Nếu
+   * lọc nhầm ở tầng `load()` thì số dư sẽ lệch -> không được.
+   */
+  describe('BA 2026-12-06: phiếu kiểm kê không hiện ở Nhật ký Nhập – Xuất', () => {
+    const stocktakeRow = movement({
+      id: 'kk-1',
+      sequence: '5',
+      documentDate: '2026-11-03',
+      documentNumber: 'KK-KCTY-20261206-10S6',
+      operationType: 'IN',
+      direction: 'IN',
+      quantity: '5',
+      sourceType: 'STOCKTAKE',
+      sourceId: 'st-1',
+      description: 'Chênh lệch kiểm kê',
+    });
+
+    beforeEach(() => {
+      (source.read as jest.Mock).mockResolvedValue({
+        asOf: '2026-11-04T00:00:00Z',
+        movements: [
+          movement({
+            id: 'phieu-nhap',
+            sequence: '4',
+            documentDate: '2026-11-03',
+            documentNumber: 'PN001',
+            operationType: 'PURCHASE',
+            direction: 'IN',
+            quantity: '100',
+            sourceType: 'RECEIPT',
+          }),
+          stocktakeRow,
+        ],
+      });
+    });
+
+    it('loại bỏ dòng kiểm kê khỏi journal, kể cả khi tìm kiếm theo số phiếu kiểm kê', async () => {
+      const dto = Object.assign(new JournalQueryDto(), {
+        from: '2026-11-01',
+        to: '2026-11-04',
+      });
+      const result = await service.journal(dto);
+      expect(result.total).toBe(1);
+      expect(result.items.map((m) => m.documentNumber)).toEqual(['PN001']);
+      expect(result.items.map((m) => m.id)).not.toContain('kk-1');
+      // Số phiếu kiểm kê cũng không tìm ra được trong nhật ký.
+      const searched = await service.journal(
+        Object.assign(new JournalQueryDto(), { q: 'KK-KCTY' }),
+      );
+      expect(searched.total).toBe(0);
+    });
+
+    it('tổng + phân trang khớp sau khi loại dòng kiểm kê', async () => {
+      const result = await service.journal(
+        Object.assign(new JournalQueryDto(), {
+          from: '2026-11-01',
+          to: '2026-11-04',
+          page: 1,
+          pageSize: 20,
+        }),
+      );
+      expect(result.total).toBe(1);
+      expect(result.items).toHaveLength(1);
+    });
+
+    it('KHÔNG lọc dòng kiểm kê ở thẻ kho và báo cáo tồn (số dư phải khớp sổ cái)', async () => {
+      const card = await service.card(
+        'VT001',
+        Object.assign(new JournalQueryDto(), {
+          from: '2026-11-01',
+          to: '2026-11-04',
+        }),
+      );
+      // 100 nhập + 5 điều chỉnh kiểm kê = 105.
+      expect(card.closing).toBe('105');
+      expect(card.inbound).toBe('105');
+      expect(card.total).toBe(2);
+
+      const report = await service.report(
+        Object.assign(new JournalQueryDto(), {
+          from: '2026-11-01',
+          to: '2026-11-04',
+        }),
+      );
+      expect(report.items[0].closing).toBe('105');
+    });
+
+    it('không lọc nhầm dòng ledger thường (sourceType khác) ra khỏi journal', async () => {
+      (source.read as jest.Mock).mockResolvedValue({
+        asOf: 'snapshot',
+        movements: [
+          movement({ id: 'a', sourceType: 'RECEIPT' }),
+          movement({ id: 'b', sourceType: 'ISSUE' }),
+          movement({ id: 'c', sourceType: 'RETURN' }),
+          movement({ id: 'd', sourceType: 'LEDGER' }),
+          movement({ id: 'e', sourceType: undefined }),
+        ],
+      });
+      const result = await service.journal(
+        Object.assign(new JournalQueryDto(), { to: '2026-11-04' }),
+      );
+      expect(result.total).toBe(5);
+    });
+  });
 });

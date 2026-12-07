@@ -1,0 +1,249 @@
+﻿node.exe : FAIL test/auth-acceptance.e2e-spec.ts (6.217 s)
+At line:1 char:1
++ & "E:\Ungdung2\NODE/node.exe" "E:\Ungdung2\NODE/node_modules/npm/bin/ ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (FAIL test/auth-...ec.ts (6.217 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › login: LOCKED/DISABLED, sai/pass sai cùng phản hồi, thiếu trường, 
+PASSWORD_CHANGE_REQUIRED chặn API khác
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › refresh: hết hạn, tài khoản bị khóa, dùng lại thu hồi cả họ, ân hạn 
+2 tab đồng thời
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › ma trận 5 vai trò x 22 quyền: có quyền thì qua, không có quyền thì 
+403
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › giới hạn tốc độ: vượt ngưỡng 429, hai IP không ảnh hưởng nhau
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › quên mật khẩu: duyệt/từ chối, duyệt 2 lần 409, mật khẩu tạm hết hạn, 
+bắt buộc đổi mật khẩu
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › quản lý người dùng: NCC thiếu/trùng partnerId, GA cuối cùng, tự 
+khóa, disable/enable, không có DELETE
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+  ● Auth Acceptance Giai doan 3 (DB test rieng) › đổi vai trò và khóa có hiệu lực ngay ở request kế tiếp (không cần 
+đăng nhập lại)
+
+    Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+postgresql://user:xyb-4kalCEQLhk7JAa1!@localhost:5432/toantrung_wms_qa_test
+
+      39 |     // Chặn chạy nhầm DB dev/prod: bắt buộc DATABASE_URL trỏ tới DB test.
+      40 |     if (!dbUrl.includes('toantrung_wms_test')) {
+    > 41 |       throw new Error(`Từ chối chạy: DATABASE_URL phải là DB test riêng (toantrung_wms_test), hiện là: 
+${dbUrl || '(rỗng)'}`);
+         |             ^
+      42 |     }
+      43 |     const moduleFixture: TestingModule = await Test.createTestingModule({
+      44 |       imports: [AppModule],
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:41:13)
+
+
+  ● Test suite failed to run
+
+    TypeError: Cannot read properties of undefined (reading 'close')
+
+      73 |     await prisma.account.deleteMany({ where: { username: { startsWith: 'g3throttle' } } });
+      74 |     await prisma.$disconnect();
+    > 75 |     await app.close();
+         |               ^
+      76 |   });
+      77 |
+      78 |   async function createTempAccount(adminToken: string, overrides: any = {}) {
+
+      at Object.<anonymous> (auth-acceptance.e2e-spec.ts:75:15)
+
+PASS test/stocktake-sync.e2e-spec.ts (10.411 s)
+[Nest] 26444  - 13:07:31 07/12/2026   ERROR [HttpException] POST 
+/api/v1/outbound-vouchers/13b9d27a-8be7-48c6-8429-a968c12dbd35/confirm — PrismaClientUnknownRequestError: 
+Invalid `tx.goodsIssueNote.update()` invocation in
+E:\toantrung-wms\backend\src\modules\outbound-voucher\outbound-voucher.service.ts:458:35
+
+  455   },
+  456 );
+  457 const afterConfirm = this.response(
+→ 458   await tx.goodsIssueNote.update(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "TV4 
+forced failure", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+    at $n.handleRequestError (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:7505)
+    at $n.handleAndLogRequestError (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:6623)
+    at $n.request (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:6307)
+    at l (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:9633)
+    at E:\toantrung-wms\backend\src\modules\outbound-voucher\outbound-voucher.service.ts:458:11
+    at Proxy._transactionWithCallback 
+(E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:8000)
+    at write (E:\toantrung-wms\backend\src\common\validation.ts:70:12)
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+PASS test/outbound-voucher.e2e-spec.ts (8.053 s)
+PASS test/master-data.e2e-spec.ts (7.395 s)
+[Nest] 26444  - 13:07:51 07/12/2026   ERROR [HttpException] GET 
+/api/v1/stock-reports?from=2026-11-01&to=2026-11-30&warehouseCode=K1&materialCode=VT001&lotCode=LOT1 — 
+ServiceUnavailableException: Nguồn kho có loại nghiệp vụ, loại kho hoặc số lượng chưa phù hợp contract
+    at unavailable (E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:62:3)
+    at E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:239:23
+    at Array.map (<anonymous>)
+    at prisma.$transaction.isolationLevel 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:218:14)
+    at Proxy._transactionWithCallback 
+(E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:8000)
+    at PrismaInventoryQuerySource.read 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:122:14)
+    at InventoryQueryService.load 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:80:22)
+    at InventoryQueryService.report 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:202:38)
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[Nest] 26444  - 13:07:51 07/12/2026   ERROR [HttpException] GET 
+/api/v1/stock-reports?from=2026-11-01&to=2026-11-30&warehouseCode=K1&materialCode=VT001&lotCode=LOT1 — 
+ServiceUnavailableException: Số dư khởi tạo chưa được chuyển thành bút toán có ngày trong nguồn chung
+    at unavailable (E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:62:3)
+    at prisma.$transaction.isolationLevel 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:136:19)
+    at Proxy._transactionWithCallback 
+(E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:8000)
+    at PrismaInventoryQuerySource.read 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:122:14)
+    at InventoryQueryService.load 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:80:22)
+    at InventoryQueryService.report 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:202:38)
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+[Nest] 26444  - 13:07:57 07/12/2026   ERROR [HttpException] GET 
+/api/v1/stock-reports?to=2026-11-30&materialCode=VT002&warehouseCode=K1 — ServiceUnavailableException: Phạm vi truy 
+vấn quá lớn, cần thu hẹp vật tư hoặc kho
+    at unavailable (E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:62:3)
+    at prisma.$transaction.isolationLevel 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:213:19)
+    at Proxy._transactionWithCallback 
+(E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:8000)
+    at PrismaInventoryQuerySource.read 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\prisma-inventory-query.source.ts:122:14)
+    at InventoryQueryService.load 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:80:22)
+    at InventoryQueryService.report 
+(E:\toantrung-wms\backend\src\modules\inventory-journal\inventory-query.service.ts:202:38)
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+PASS test/inventory-query.e2e-spec.ts (18.145 s)
+PASS test/stocktake-outbound-regression.e2e-spec.ts (5.597 s)
+[Nest] 26444  - 13:08:11 07/12/2026   ERROR [HttpException] PATCH 
+/api/v1/stocktakes/8610cad0-4f18-48d4-b78e-0cf357fb0b56/counts — PrismaClientUnknownRequestError: 
+Invalid `tx.stockTakeDetail.update()` invocation in
+E:\toantrung-wms\backend\src\modules\stocktake\stocktake.service.ts:243:36
+
+  240     );
+  241 }
+  242 for (const line of dto.lines) {
+→ 243   await tx.stockTakeDetail.update(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: 
+"STOCKTAKE_TEST_FAILURE", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+    at $n.handleRequestError (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:7505)
+    at $n.handleAndLogRequestError (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:6623)
+    at $n.request (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:121:6307)
+    at l (E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:9633)
+    at E:\toantrung-wms\backend\src\modules\stocktake\stocktake.service.ts:243:11
+    at Proxy._transactionWithCallback 
+(E:\toantrung-wms\backend\node_modules\@prisma\client\runtime\library.js:130:8000)
+    at write (E:\toantrung-wms\backend\src\common\validation.ts:70:12)
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-execution-context.js:46:28
+    at E:\toantrung-wms\backend\node_modules\@nestjs\core\router\router-proxy.js:9:17
+PASS test/stocktake.e2e-spec.ts (7.801 s)
+PASS test/stocktake-recovery-concurrency.e2e-spec.ts (5.816 s)
+PASS test/auth.e2e-spec.ts (6.592 s)
+PASS test/inventory-core.e2e-spec.ts (5.094 s)
+
+Test Suites: 1 failed, 9 passed, 10 total
+Tests:       7 failed, 136 passed, 143 total
+Snapshots:   0 total
+Time:        81.454 s, estimated 152 s
+Ran all test suites.

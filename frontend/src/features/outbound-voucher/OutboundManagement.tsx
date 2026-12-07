@@ -16,11 +16,13 @@ import {
   confirmOutboundVoucher,
   createOutboundVoucher,
   describeApiError,
+  describeApiIssue,
   fetchOutboundRecipients,
-  fetchOutboundVouchers,
   fetchProjectSites,
+  fetchOutboundVouchers,
   rejectOutboundVoucher,
   updateOutboundVoucher,
+  type OutboundMessage,
   type OutboundVoucherApi,
 } from "./outboundVoucherApi";
 import {
@@ -179,6 +181,35 @@ export default function OutboundManagement({
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  // Phân loại thông báo để lỗi chặn nghiệp vụ (tồn kho không đủ...) hiển thị
+  // TO + ĐỎ + ĐẬM, còn thông báo thành công giữ dải xanh nhạt như cũ.
+  const [messageKind, setMessageKind] = useState<OutboundMessage["kind"]>("info");
+  const [messageTitle, setMessageTitle] = useState("");
+  const [messageHint, setMessageHint] = useState("");
+
+  /** Hiển thị thông báo thường (xanh) — không phải lỗi. */
+  const showInfo = useCallback((text: string) => {
+    setMessage(text);
+    setMessageKind("info");
+    setMessageTitle("");
+    setMessageHint("");
+  }, []);
+
+  /** Hiển thị lỗi chặn nghiệp vụ — to, đỏ, đậm, có tiêu đề + gợi ý. */
+  const showIssue = useCallback((issue: OutboundMessage) => {
+    setMessage(issue.text);
+    setMessageKind(issue.kind);
+    setMessageTitle(issue.title ?? "");
+    setMessageHint(issue.hint ?? "");
+  }, []);
+
+  /** Bắt lỗi từ API và hiển thị đúng mức độ (lỗi 409 -> banner đỏ lớn). */
+  const showApiError = useCallback(
+    (error: unknown) => {
+      showIssue(describeApiIssue(error));
+    },
+    [showIssue]
+  );
 
   const canCreate = permissions.includes("outbound:create");
   const canApprove = permissions.includes("outbound:approve");
@@ -419,6 +450,20 @@ export default function OutboundManagement({
     void loadVouchers();
   }, [loadVouchers]);
 
+  // Hộp thoại thông báo LỖI tự đóng sau 20s để không vướng khi kế toán đang
+  // xử lý tiếp công việc (có nút ✕ và nút "Đã hiểu" để đóng ngay).
+  // Thông báo thành công/thường KHÔNG tự ẩn (giữ nguyên hành vi cũ).
+  useEffect(() => {
+    if (!message || messageKind !== "error") return;
+    const timer = window.setTimeout(() => {
+      setMessage("");
+      setMessageKind("info");
+      setMessageTitle("");
+      setMessageHint("");
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [message, messageKind]);
+
   // Giai đoạn 2 (P0.1): realtime cross-role — Kế toán tổng hợp tạo phiếu ở
   // /outbound thì tài khoản Giám đốc mở cùng trang thấy ngay, không cần F5.
   // Cơ chế: BroadcastChannel (cross-tab) + CustomEvent (cùng tab) + poll 15s
@@ -451,23 +496,37 @@ export default function OutboundManagement({
 
   const handleCreate = () => {
     if (!canCreate) {
-      setMessage("Bạn không có quyền tạo phiếu xuất.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG ĐỦ QUYỀN",
+        text: "Bạn không có quyền tạo phiếu xuất.",
+        hint: "Liên hệ Quản trị viên nếu cần được cấp quyền outbound:create.",
+      });
       return;
     }
     setEditingVoucher(null);
     setMessage("");
+    setMessageKind("info");
+    setMessageTitle("");
+    setMessageHint("");
     setMode("CREATE");
   };
 
   const handleEdit = (voucher: OutboundVoucher) => {
     if (!canCreate || voucher.status !== "DRAFT") {
-      setMessage(
-        "Bạn không có quyền sửa hoặc phiếu không ở trạng thái nháp."
-      );
+      showIssue({
+        kind: "error",
+        title: "KHÔNG THỂ SỬA PHIẾU",
+        text: "Bạn không có quyền sửa hoặc phiếu không ở trạng thái nháp.",
+        hint: "Chỉ phiếu ở trạng thái Nháp và do tài khoản có quyền outbound:create mới sửa được.",
+      });
       return;
     }
     setEditingVoucher(voucher);
     setMessage("");
+    setMessageKind("info");
+    setMessageTitle("");
+    setMessageHint("");
     setMode("EDIT");
   };
 
@@ -507,7 +566,7 @@ export default function OutboundManagement({
     await loadVouchers();
     // Báo realtime cho tab/role khác (Giám đốc) thấy phiếu mới ngay.
     notifyInventoryChanged("outbound-changed");
-    setMessage(
+    showInfo(
       mode === "EDIT"
         ? "Đã cập nhật phiếu nháp."
         : "Đã tạo phiếu nháp. Chờ duyệt để ghi sổ tồn kho."
@@ -539,7 +598,12 @@ export default function OutboundManagement({
     voucher: OutboundVoucher
   ): Promise<void> => {
     if (!canApprove) {
-      setMessage("Bạn không có quyền duyệt phiếu xuất.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG ĐỦ QUYỀN",
+        text: "Bạn không có quyền duyệt phiếu xuất.",
+        hint: "Liên hệ Quản trị viên nếu cần được cấp quyền outbound:approve.",
+      });
       return;
     }
     // FULL QUYỀN KTT/GĐ (2026-11-18): được duyệt cả phiếu do chính mình tạo.
@@ -551,9 +615,9 @@ export default function OutboundManagement({
       patchVoucherStatus(voucher.id, "APPROVED");
       await loadVouchers();
       notifyInventoryChanged('outbound-changed');
-      setMessage(`Đã duyệt phiếu ${voucher.code || "xuất"}.`);
+      showInfo(`Đã duyệt phiếu ${voucher.code || "xuất"}.`);
     } catch (error) {
-      setMessage(describeApiError(error));
+      showApiError(error);
     } finally {
       setBusyId(null);
     }
@@ -563,7 +627,12 @@ export default function OutboundManagement({
     voucher: OutboundVoucher
   ): Promise<void> => {
     if (!canConfirm) {
-      setMessage("Bạn không có quyền xác nhận xuất kho.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG ĐỦ QUYỀN",
+        text: "Bạn không có quyền xác nhận xuất kho.",
+        hint: "Liên hệ Quản trị viên nếu cần được cấp quyền outbound:confirm.",
+      });
       return;
     }
     setBusyId(voucher.id);
@@ -573,11 +642,12 @@ export default function OutboundManagement({
       patchVoucherStatus(voucher.id, "CONFIRMED");
       await loadVouchers();
       notifyInventoryChanged('outbound-changed');
-      setMessage(
+      showInfo(
         `Đã hoàn thành phiếu ${voucher.code || "xuất"} và ghi sổ tồn kho.`
       );
     } catch (error) {
-      setMessage(describeApiError(error));
+      // BE trả 409 INSUFFICIENT_STOCK khi tồn kho không đủ -> banner ĐỎ, TO.
+      showApiError(error);
     } finally {
       setBusyId(null);
     }
@@ -585,13 +655,22 @@ export default function OutboundManagement({
 
   const handleOpenCancel = (voucher: OutboundVoucher) => {
     if (!canCreate) {
-      setMessage("Bạn không có quyền hủy phiếu xuất.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG ĐỦ QUYỀN",
+        text: "Bạn không có quyền hủy phiếu xuất.",
+        hint: "Liên hệ Quản trị viên nếu cần được cấp quyền outbound:create.",
+      });
       return;
     }
     if (!["DRAFT", "APPROVED"].includes(voucher.status)) {
-      setMessage(
-        "Phiếu đã ghi sổ tồn kho, không thể hủy trực tiếp. Hãy lập phiếu điều chỉnh."
-      );
+      showIssue({
+        kind: "error",
+        title: "KHÔNG THỂ HỦY PHIẾU",
+        text:
+          "Phiếu đã ghi sổ tồn kho, không thể hủy trực tiếp. Hãy lập phiếu điều chỉnh.",
+        hint: "Hãy lập phiếu điều chỉnh để hoàn tất việc ghi sổ tồn kho.",
+      });
       return;
     }
     setCancelTarget(voucher);
@@ -633,9 +712,10 @@ export default function OutboundManagement({
       setCancelReason("");
       await loadVouchers();
       notifyInventoryChanged('outbound-changed');
-      setMessage(`Đã hủy phiếu ${cancelTarget.code || "xuất"}.`);
+      showInfo(`Đã hủy phiếu ${cancelTarget.code || "xuất"}.`);
     } catch (error) {
-      setCancelError(describeApiError(error));
+      // 409 INSUFFICIENT_STOCK khi hủy phiếu đã ghi sổ -> hiện rõ trong dialog.
+      setCancelError(describeApiIssue(error).text);
     } finally {
       setCancelling(false);
     }
@@ -644,11 +724,21 @@ export default function OutboundManagement({
   /** Mở hộp thoại TỪ CHỐI — chỉ Giám đốc (quyền outbound:reject). */
   const handleOpenReject = (voucher: OutboundVoucher) => {
     if (!canReject) {
-      setMessage("Bạn không có quyền từ chối phiếu xuất.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG ĐỦ QUYỀN",
+        text: "Bạn không có quyền từ chối phiếu xuất.",
+        hint: "Liên hệ Quản trị viên nếu cần được cấp quyền outbound:reject.",
+      });
       return;
     }
     if (voucher.status !== "DRAFT") {
-      setMessage("Chỉ từ chối được phiếu đang ở trạng thái nháp.");
+      showIssue({
+        kind: "error",
+        title: "KHÔNG THỂ TỪ CHỐI",
+        text: "Chỉ từ chối được phiếu đang ở trạng thái nháp.",
+        hint: "Phiếu đã qua bước duyệt không thể từ chối trực tiếp.",
+      });
       return;
     }
     setRejectTarget(voucher);
@@ -690,11 +780,11 @@ export default function OutboundManagement({
       setRejectReason("");
       await loadVouchers();
       notifyInventoryChanged("outbound-changed");
-      setMessage(
+      showInfo(
         `Đã từ chối phiếu ${rejectTarget.code || "xuất"}. Kế toán tổng hợp và Kế toán kho đã nhận thông báo.`
       );
     } catch (error) {
-      setRejectError(describeApiError(error));
+      setRejectError(describeApiIssue(error).text);
     } finally {
       setRejecting(false);
     }
@@ -703,6 +793,9 @@ export default function OutboundManagement({
   const handleBack = () => {
     setEditingVoucher(null);
     setMessage("");
+    setMessageKind("info");
+    setMessageTitle("");
+    setMessageHint("");
     setMode("LIST");
   };
 
@@ -714,8 +807,225 @@ export default function OutboundManagement({
         background: COLORS.background,
       }}
     >
-      {/* THÔNG BÁO THAO TÁC */}
-      {message && mode === "LIST" && (
+      {/*
+       * THÔNG BÁO LỖI — hộp thoại giữa màn hình (modal)
+       *
+       * Yêu cầu BA: thông báo phải TO + ĐỎ để kế toán không bỏ sót, nhưng
+       * vẫn giữ thẩm mỹ (không tràn ngang như banner, không lệch layout).
+       * -> Dùng overlay làm mờ nền + thẻ trắng bo góc ở GIỮA màn hình.
+       * -> Icon và nút đóng vẽ bằng SVG (không dùng ký tự Unicode) để không
+       *    bị lỗi font trên mọi máy.
+       * -> Tự đóng sau 20s, có thanh tiến trình đếm ngược cho kế toán biết.
+       * -> Nút ✕ để đóng ngay.
+       * Thông báo thành công / thường giữ nguyên dải xanh nhạt như trước.
+       */}
+      {message && mode === "LIST" && messageKind === "error" && (
+        <div
+          role="presentation"
+          onClick={() => {
+            setMessage("");
+            setMessageKind("info");
+            setMessageTitle("");
+            setMessageHint("");
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1400,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+            background: "rgba(15, 23, 42, 0.45)",
+            backdropFilter: "blur(2px)",
+            WebkitBackdropFilter: "blur(2px)",
+            animation: "wmsFadeIn 160ms ease-out",
+          }}
+        >
+          <div
+            role="alert"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "relative",
+              width: 520,
+              maxWidth: "100%",
+              overflow: "hidden",
+              background: "#ffffff",
+              borderRadius: 16,
+              border: "1px solid #fecaca",
+              boxShadow:
+                "0 24px 56px rgba(15, 23, 42, 0.28), 0 4px 12px rgba(185, 28, 28, 0.16)",
+              fontFamily:
+                'Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+              animation: "wmsPopIn 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          >
+            {/* Thanh tiến trình đếm ngược 20s */}
+            <div
+              aria-hidden="true"
+              style={{
+                height: 4,
+                background: "#fecaca",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  height: "100%",
+                  width: "100%",
+                  background: "linear-gradient(90deg, #ef4444 0%, #b91c1c 100%)",
+                  transformOrigin: "left center",
+                  animation: "wmsCountdown 20s linear forwards",
+                }}
+              />
+            </div>
+
+            <div style={{ display: "flex", gap: 16, padding: "22px 24px 20px" }}>
+              {/* Icon cảnh báo — SVG, không phụ thuộc font */}
+              <div
+                aria-hidden="true"
+                style={{
+                  flexShrink: 0,
+                  width: 46,
+                  height: 46,
+                  borderRadius: "50%",
+                  background: "#fef2f2",
+                  border: "1px solid #fecaca",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <svg
+                  width="26"
+                  height="26"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#dc2626"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                </svg>
+              </div>
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {messageTitle && (
+                  <div
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 800,
+                      color: "#b91c1c",
+                      letterSpacing: 0.2,
+                      lineHeight: 1.35,
+                      marginBottom: 6,
+                    }}
+                  >
+                    {messageTitle}
+                  </div>
+                )}
+                <div
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 600,
+                    color: "#1f2937",
+                    lineHeight: 1.6,
+                  }}
+                >
+                  {message}
+                </div>
+                {messageHint && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      fontSize: 13,
+                      fontWeight: 400,
+                      color: "#6b7280",
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {messageHint}
+                  </div>
+                )}
+              </div>
+
+              {/* Nút đóng — SVG, không phụ thuộc font */}
+              <button
+                type="button"
+                aria-label="Đóng thông báo"
+                onClick={() => {
+                  setMessage("");
+                  setMessageKind("info");
+                  setMessageTitle("");
+                  setMessageHint("");
+                }}
+                style={{
+                  flexShrink: 0,
+                  width: 30,
+                  height: 30,
+                  borderRadius: 8,
+                  border: "1px solid #e5e7eb",
+                  background: "#f9fafb",
+                  color: "#6b7280",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                padding: "0 24px 20px",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage("");
+                  setMessageKind("info");
+                  setMessageTitle("");
+                  setMessageHint("");
+                }}
+                style={{
+                  padding: "9px 20px",
+                  borderRadius: 9,
+                  border: "1px solid #b91c1c",
+                  background: "#b91c1c",
+                  color: "#ffffff",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                }}
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {message && mode === "LIST" && messageKind !== "error" && (
         <div
           role="status"
           style={{

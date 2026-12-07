@@ -5,7 +5,14 @@ export type InventorySourceType =
   | 'OUTBOUND_VOUCHER'
   | 'GOODS_RECEIPT'
   | 'GOODS_ISSUE'
-  | 'MATERIAL_RETURN';
+  | 'MATERIAL_RETURN'
+  /**
+   * Bút toán điều chỉnh sinh ra khi DUYỆT đợt kiểm kê (BR-010).
+   * Hướng nhập/xuất do dấu của delta quyết định: delta > 0 -> ghi `IN`,
+   * delta < 0 -> ghi `OUT`. Dùng chung `postInbound`/`postOutbound` nên
+   * `transaction_type` vẫn là IN/OUT -> `INVENTORY_QUERY_POLICY` map sẵn.
+   */
+  | 'STOCKTAKE_ADJUSTMENT';
 
 /** A transaction supplied by the voucher repository; Inventory Core never commits it. */
 export interface InventoryTransactionContext {

@@ -36,7 +36,13 @@ export interface AsiaSnapshot {
   items: AsiaItem[];
 }
 
-export interface CountItem extends AsiaItem {
+export interface CountItem extends Omit<AsiaItem, 'asia'> {
+  /**
+   * Số tồn theo file Asia. `null` = CHƯA có dữ liệu Asia để đối chiếu
+   * (chưa tải file) — không được coi là 0, vì 0 sẽ sinh lệch giả
+   * (đếm 190 - 0 = +190) khiến kế toán hiểu nhầm.
+   */
+  asia: number | null;
   web: number;
   counted: number | null;
   note: string;
@@ -54,7 +60,8 @@ export interface DifferenceItem {
   lot: string;
   unit: string;
   warehouse: string;
-  asia: number;
+  /** `null` = chưa có file Asia để đối chiếu (không coi là 0). */
+  asia: number | null;
   web: number;
   counted: number;
   reason: string;

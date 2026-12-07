@@ -44,6 +44,8 @@ type TxRow = {
   receipt: { receiptNumber: string | null } | null;
   issue: { issueNumber: string | null } | null;
   materialReturn: { returnNumber: string | null } | null;
+  /** BA 2026-12-06: bút toán điều chỉnh kiểm kê truy vết qua source_type + source_id. */
+  stockTake: { stockTakeNumber: string | null } | null;
 };
 
 function toVnDate(d: Date): string {
@@ -158,32 +160,62 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     materialCode?: string; warehouseId?: string | null; projectId?: string | null;
     from?: string; to?: string;
   }, take = 5000): Promise<TxRow[]> {
-    const where: any = {};
-    if (filters.materialCode) where.materialCode = filters.materialCode;
-    if (filters.warehouseId) where.warehouseId = filters.warehouseId;
-    if (filters.projectId) where.projectId = filters.projectId;
-    if (filters.from || filters.to) {
-      where.transactionDate = {};
-      if (filters.from) where.transactionDate.gte = new Date(`${filters.from}T00:00:00+07:00`);
-      if (filters.to) where.transactionDate.lte = new Date(`${filters.to}T23:59:59.999+07:00`);
-    }
-    return (this.prisma as any).inventoryTransaction.findMany({
-      where,
-      orderBy: [{ transactionDate: 'asc' }, { id: 'asc' }],
-      take,
-      include: {
-        material: { select: { name: true, unit: true } },
-        warehouse: { select: { warehouseCode: true } },
-        project: { select: { code: true } },
-        receipt: { select: { receiptNumber: true } },
-        issue: { select: { issueNumber: true } },
-        materialReturn: { select: { returnNumber: true } },
-      },
-    });
-  }
+    // BA 2026-12-06: bút toán điều chỉnh kiểm kê KHÔNG có FK tới
+    // stock_take_notes (quyết định BA: không thêm cột). Vì vậy không thể
+    // `include` quan hệ — phải nối bằng raw SQL theo source_type + source_id.
+    const rows = await (this.prisma as any).$queryRaw`
+      SELECT t.id,
+        t.transaction_type AS "transactionType",
+        t.quantity,
+        t.transaction_date AS "transactionDate",
+        t.material_code AS "materialCode",
+        t.warehouse_id AS "warehouseId",
+        t.project_id AS "projectId",
+        m.name AS "materialName",
+        m.unit,
+        w.warehouse_code AS "warehouseCode",
+        p.code AS "projectCode",
+        r.receipt_number AS "receiptNumber",
+        g.issue_number AS "issueNumber",
+        mr.return_number AS "returnNumber",
+        stn.stock_take_number AS "stockTakeNumber"
+      FROM inventory_transactions t
+      JOIN materials m ON m.code = t.material_code
+      JOIN warehouses w ON w.id = t.warehouse_id
+      LEFT JOIN project_sites p ON p.id = t.project_id
+      LEFT JOIN goods_receipt_notes r ON r.id = t.receipt_id
+      LEFT JOIN goods_issue_notes g ON g.id = t.issue_id
+      LEFT JOIN material_returns mr ON mr.id = t.return_id
+      LEFT JOIN stock_take_notes stn
+        ON t.source_type = 'STOCKTAKE_ADJUSTMENT' AND stn.id = t.source_id
+      WHERE (${filters.materialCode ?? null}::text IS NULL OR t.material_code = ${filters.materialCode ?? null})
+        AND (${filters.warehouseId ?? null}::text IS NULL OR t.warehouse_id = ${filters.warehouseId ?? null})
+        AND (${filters.projectId ?? null}::text IS NULL OR t.project_id = ${filters.projectId ?? null})
+        AND (${filters.from ?? null}::text IS NULL OR t.transaction_date >= ${filters.from ? new Date(`${filters.from}T00:00:00+07:00`) : null})
+        AND (${filters.to ?? null}::text IS NULL OR t.transaction_date <= ${filters.to ? new Date(`${filters.to}T23:59:59.999+07:00`) : null})
+      ORDER BY t.transaction_date ASC, t.id ASC
+      LIMIT ${take}
+    `;
+    return rows.map((row: any) => ({
+      id: row.id,
+      transactionType: row.transactionType,
+      quantity: new Prisma.Decimal(row.quantity),
+      transactionDate: row.transactionDate,
+      materialCode: row.materialCode,
+      warehouseId: row.warehouseId,
+      projectId: row.projectId,
+      material: { name: row.materialName, unit: row.unit },
+      warehouse: { warehouseCode: row.warehouseCode },
+      project: { code: row.projectCode },
+      receipt: { receiptNumber: row.receiptNumber },
+      issue: { issueNumber: row.issueNumber },
+      materialReturn: { returnNumber: row.returnNumber },
+      stockTake: { stockTakeNumber: row.stockTakeNumber },
+    })) as TxRow[];  }
 
   private docNumber(r: TxRow): string {
-    return r.receipt?.receiptNumber ?? r.issue?.issueNumber ?? r.materialReturn?.returnNumber ?? r.id;
+    return r.receipt?.receiptNumber ?? r.issue?.issueNumber ?? r.materialReturn?.returnNumber
+      ?? r.stockTake?.stockTakeNumber ?? r.id;
   }
 
   private isOut(t: string): boolean {

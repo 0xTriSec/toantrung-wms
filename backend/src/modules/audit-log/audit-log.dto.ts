@@ -22,6 +22,23 @@ export class ListAuditLogsDto {
   @MaxLength(50)
   action?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Nhóm hành động (H2 — BA 2026-12-06). Khi có, sẽ khớp theo DANH SÁCH đầy đủ ' +
+      'của nhóm, ví dụ `inbound` khớp cả `INBOUND_UPDATE` (bản ghi cũ) lẫn ' +
+      '`INBOUND_STATUS_CHANGE` (mới) — bộ lọc coi cả hai như một nhóm nghiệp vụ.',
+    enum: [
+      'inbound',
+      'outbound',
+      'recovery',
+      'stocktake',
+    ],
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  actionGroup?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

@@ -4,6 +4,12 @@ import { PrismaService } from '../../common/prisma.service';
 import { authorize } from '../../common/validation';
 import type { AuthUser } from '../../common/current-user.decorator';
 import type { ListAuditLogsDto } from './audit-log.dto';
+import {
+  ALL_INBOUND_AUDIT_ACTIONS,
+  ALL_OUTBOUND_AUDIT_ACTIONS,
+  ALL_RECOVERY_AUDIT_ACTIONS,
+  ALL_STOCKTAKE_AUDIT_ACTIONS,
+} from '../../common/audit-actions';
 
 @Injectable()
 export class AuditLogService {
@@ -16,6 +22,31 @@ export class AuditLogService {
     // Tìm theo số chứng từ (receiptNumber nằm trong detail JSON) + mã hành động/đối tượng.
     // Dùng SQL thô với detail::text ILIKE để Kế toán tổng hợp gõ "KTT-VERIFY-..." vẫn ra đúng dòng.
     const conds: Prisma.Sql[] = [];
+    //
+    // H2 (BA 2026-12-06, câu 17): bộ lọc theo NHÓM hành động.
+    //
+    // Vì sao: `INBOUND_UPDATE` (sửa nội dung, bản ghi cũ) và
+    // `INBOUND_STATUS_CHANGE` (chuyển trạng thái, mới) là HAI việc khác nhau,
+    // nhưng kế toán nghĩ "lệnh nhập" là một nhóm. Lọc theo nhóm khớp ĐỦ danh
+    // sách hành động của nhóm (kể cả bản ghi cũ) — bản ghi cũ GIỮ NGUYÊN.
+    const actionGroup = query.actionGroup?.trim().toLowerCase();
+    if (actionGroup) {
+      const groupActions: Record<string, readonly string[]> = {
+        inbound: ALL_INBOUND_AUDIT_ACTIONS,
+        outbound: ALL_OUTBOUND_AUDIT_ACTIONS,
+        recovery: ALL_RECOVERY_AUDIT_ACTIONS,
+        stocktake: ALL_STOCKTAKE_AUDIT_ACTIONS,
+      };
+      const actions = groupActions[actionGroup];
+      if (actions?.length) {
+        conds.push(
+          Prisma.sql`action IN (${Prisma.join(
+            actions.map((item) => Prisma.sql`${item}`),
+            ', '
+          )})`,
+        );
+      }
+    }
     if (query.action?.trim()) {
       // FE gửi "cancel"/"edit"...; BE lưu "INBOUND_CANCEL"... nên lọc contains
       // để Kế toán tổng hợp lọc đúng hành động Sửa/Hủy/Xác nhận/Tạo.

@@ -167,7 +167,7 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- v.id.slice(0,8).toUpperCase()). Sửa: ưu tiên số chứng từ, thiếu thì
             -- dùng đúng 8 ký tự đầu id phiếu viết hoa cho KHỚP 1-1 với bảng kê;
             -- cuối cùng mới dùng t.id để luôn truy vết được về phiếu gốc.
-            COALESCE(NULLIF(r.receipt_number, ''), UPPER(LEFT(r.id, 8)), NULLIF(g.issue_number, ''), UPPER(LEFT(g.id, 8)), NULLIF(mr.return_number, ''), UPPER(LEFT(mr.id, 8)), t.id) AS "documentNumber",
+            COALESCE(NULLIF(r.receipt_number, ''), UPPER(LEFT(r.id, 8)), NULLIF(g.issue_number, ''), UPPER(LEFT(g.id, 8)), NULLIF(mr.return_number, ''), UPPER(LEFT(mr.id, 8)), NULLIF(stn.stock_take_number, ''), UPPER(LEFT(t.id, 8)), t.id) AS "documentNumber",
             t.transaction_type AS "operationType", t.quantity::text AS quantity,
             t.material_code AS "materialCode", m.name AS "materialName", m.unit,
             b.batch_code AS "lotCode", t.batch_id AS "lotId", w.warehouse_code AS "warehouseCode",
@@ -177,11 +177,12 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
             -- project_sites.code (t.project_id), không phải mã SPCT tĩnh của
             -- catalog materials.spct_code (thường rỗng). Giữ nguyên field
             -- spctCode nên KHÔNG đổi API contract; chỉ đổi nguồn dữ liệu.
-            COALESCE(NULLIF(m.spct_code, ''), p.code) AS "spctCode", mr.note AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
+            COALESCE(NULLIF(m.spct_code, ''), p.code) AS "spctCode", COALESCE(mr.note, stn.note) AS description, 'POSTED'::text AS status, CASE WHEN t.receipt_id IS NOT NULL THEN r.status WHEN t.issue_id IS NOT NULL THEN g.status WHEN t.return_id IS NOT NULL THEN mr.status WHEN t.source_type = 'STOCKTAKE_ADJUSTMENT' THEN stn.status ELSE NULL END AS "sourceStatus", r.confirmed_by_id AS "sourceConfirmedBy",
             t.performed_by_id AS "performedById",
             CASE WHEN t.receipt_id IS NOT NULL THEN 'RECEIPT' WHEN t.issue_id IS NOT NULL THEN 'ISSUE'
-              WHEN t.return_id IS NOT NULL THEN 'RETURN' ELSE 'LEDGER' END AS "sourceType",
-            COALESCE(t.receipt_id, t.issue_id, t.return_id, t.id) AS "sourceId"
+              WHEN t.return_id IS NOT NULL THEN 'RETURN'
+              WHEN t.source_type = 'STOCKTAKE_ADJUSTMENT' THEN 'STOCKTAKE' ELSE 'LEDGER' END AS "sourceType",
+            COALESCE(t.receipt_id, t.issue_id, t.return_id, CASE WHEN t.source_type = 'STOCKTAKE_ADJUSTMENT' THEN t.source_id END, t.id) AS "sourceId"
           FROM inventory_transactions t
           JOIN materials m ON m.code = t.material_code
           JOIN warehouses w ON w.id = t.warehouse_id
@@ -190,6 +191,11 @@ export class PrismaInventoryQuerySource implements InventoryQuerySource {
           LEFT JOIN goods_receipt_notes r ON r.id = t.receipt_id
           LEFT JOIN goods_issue_notes g ON g.id = t.issue_id
           LEFT JOIN material_returns mr ON mr.id = t.return_id
+          -- BA 2026-12-06: bút toán điều chỉnh kiểm kê không có FK (quyết định
+          -- BA: không thêm cột). Truy vết phiếu gốc qua source_type +
+          -- source_id -> stock_take_notes.id. LEFT JOIN để dòng sổ khác không
+          -- bị mất (vẫn hiện như LEDGER).
+          LEFT JOIN stock_take_notes stn ON t.source_type = 'STOCKTAKE_ADJUSTMENT' AND stn.id = t.source_id
           -- Thời điểm TẠO phiếu thu hồi (mốc thứ tự hiển thị đúng).
           -- Bảng material_returns không có cột created_at -> lấy từ bảng
           -- audit_logs mà module recovery ghi kèm (action RECOVERY_RETURN_CREATE).

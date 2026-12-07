@@ -25,7 +25,7 @@ Phạm vi: toàn bộ 20/21 quyền của GENERAL_ACCOUNTANT (thiếu duy nhất
 | Phiếu xuất | PENDING→APPROVED/CANCELLED | DRAFT→APPROVED→CONFIRMED + CANCELLED | 2 bước duyệt+xác nhận; không tự duyệt (doc.createdBy≠actor) |
 | Vật tư | ACTIVE↔INACTIVE | isActive true/false, nhãn "Đang sử dụng/Ngừng sử dụng" | Khớp |
 | Công trình | IN_PROGRESS/DONE/PAUSED | ProjectManagement (cần kiểm K2) | Chưa kiểm tay |
-| Kiểm kê | snapshot không tự đổi tồn | Stocktake.tsx ghi rõ "không tự điều chỉnh tồn" | Khớp rule |
+| Kiểm kê | snapshot lúc tạo; duyệt chênh lệch ghi bút toán điều chỉnh (delta = thực kiểm − tồn lúc chụp) | Stocktake.tsx ghi rõ "duyệt sẽ ghi bút toán điều chỉnh vào sổ kho" | Khớp quyết định BA 2026-12-06 |
 
 ## 3. Quy tắc duyệt/hủy/sửa/ghi lịch sử (KTT)
 

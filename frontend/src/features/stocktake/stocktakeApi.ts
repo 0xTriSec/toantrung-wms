@@ -97,8 +97,23 @@ export function stocktakeErrorMessage(err: unknown): { status?: number; code?: s
   const resp = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
   const status = resp?.status;
   const code = resp?.data?.code;
+  // BA 2026-12-06: mã lỗi mới của module kiểm kê.
+  const known: Record<string, string> = {
+    STOCKTAKE_LOCKED:
+      "Đợt kiểm kê đã khóa (đã gửi duyệt hoặc đã chốt), không sửa được số thực kiểm.",
+    STOCKTAKE_NOT_PENDING: "Đợt kiểm kê chưa gửi duyệt nên chưa thể duyệt.",
+    STOCKTAKE_ALREADY_APPROVED:
+      "Đợt đã duyệt, không thể hủy. Hãy lập đợt kiểm kê mới để điều chỉnh.",
+    DISCREPANCY_REASON_REQUIRED: "Cần nhập lý do cho từng dòng chênh lệch.",
+    STOCKTAKE_INCOMPLETE: "Cần kiểm đếm toàn bộ vật tư trước khi gửi duyệt.",
+    ALREADY_COUNTED:
+      "Dòng đã kiểm đếm; cần quy trình kiểm lại có lưu vết.",
+    INSUFFICIENT_STOCK:
+      "Tồn hiện tại không đủ để ghi bút toán điều chỉnh (đã xuất sau lúc kiểm kê).",
+  };
   const message =
     resp?.data?.message ||
+    (code && known[code]) ||
     (status === 503
       ? 'Chức năng kiểm kê chưa sẵn sàng, vui lòng thử lại sau.'
       : status === 403

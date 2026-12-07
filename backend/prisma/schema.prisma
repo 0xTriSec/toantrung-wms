@@ -434,6 +434,12 @@ model StockTakeNote {
   status          String            @default("IN_PROGRESS") @db.VarChar(30)
   approvedAt      DateTime?         @map("approved_at") @db.Timestamp
   note            String?           @db.Text
+  // BA 2026-12-06 (V2.10): thời điểm TẠO đợt kiểm kê -> dùng để sắp xếp
+  // danh sách "đợt mới nhất lên đầu". Không dùng `stockTakeNumber` vì mã
+  // chứa timestamp base36 mà collation `en_US.utf8` của Postgres xếp theo
+  // locale (không theo thứ tự số) -> sai thứ tự tạo. Cột nullable + default
+  // now() nên migration additive, không breaking.
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamp
 
   warehouse       Warehouse         @relation(fields: [warehouseId], references: [id])
   stockTaker      Account           @relation("StockTakeTaker", fields: [stockTakerId], references: [id])
