@@ -58,6 +58,10 @@ export function hasFractionalPart(value: Prisma.Decimal): boolean {
  * @param raw          số lượng dạng chuỗi (đúng như DTO nhận).
  * @param quantityType loại số lượng của vật tư (`INTEGER` | `DECIMAL`).
  * @param context      thông tin để báo lỗi dễ hiểu (mã vật tư, tên dòng).
+ * @param enforce      bật/tắt việc CHẶN số thập phân ở vật tư `INTEGER`.
+ *   Mặc định lấy từ cờ `ENFORCE_QUANTITY_TYPE` (mặc định TẮT). Khi TẮT, vẫn
+ *   kiểm tra định dạng + số lượng > 0 (hành vi như trước H1) nhưng KHÔNG chặn
+ *   phần thập phân — để deploy an toàn trước khi seed cờ `DECIMAL`.
  * @returns số lượng dạng `Prisma.Decimal` đã kiểm tra.
  * @throws BadRequestException 400 với mã `INVALID_QUANTITY` / `QUANTITY_MUST_BE_INTEGER`.
  */
@@ -65,6 +69,7 @@ export function assertQuantityAllowed(
   raw: string,
   quantityType: unknown,
   context?: { materialCode?: string | null; lineLabel?: string | null },
+  enforce: boolean = isQuantityTypeEnforced(),
 ): Prisma.Decimal {
   const type = normalizeQuantityType(quantityType);
 
@@ -80,7 +85,7 @@ export function assertQuantityAllowed(
     throw badRequest('INVALID_QUANTITY', 'Số lượng phải lớn hơn 0');
   }
 
-  if (type === 'INTEGER' && hasFractionalPart(value)) {
+  if (enforce && type === 'INTEGER' && hasFractionalPart(value)) {
     const where = [
       context?.materialCode ? `vật tư ${context.materialCode}` : null,
       context?.lineLabel ? `dòng ${context.lineLabel}` : null,
@@ -98,7 +103,32 @@ export function assertQuantityAllowed(
 }
 
 /**
- * Kiểm tra theo BẢNG nhiều dòng: gom hết dòng sai rồi báo 1 lần (nếu nhiều
+ * Cờ cấu hình `ENFORCE_QUANTITY_TYPE` — BẬT/TẮT việc kiểm tra loại số lượng.
+ *
+ * MẶC ĐỊNH = TẮT (`false`).
+ *
+ * VÌ SAO CẦN CỜ (BA 2026-12-06, yêu cầu trước khi merge H1):
+ *   Cột `materials.quantity_type` mới có, dữ liệu cũ đều là `INTEGER`. Nếu bật
+ *   kiểm tra NGAY thì mọi dữ liệu lịch sử có số lẻ (và cả bộ dữ liệu thử
+ *   trong e2e) sẽ bị chặn -> hỏng chức năng đang chạy ổn.
+ *
+ *   THỨ TỰ TRIỂN KHAI (bắt buộc theo thứ tự này):
+ *     1. Deploy code CÓ cờ, cờ TẮT (mặc định) -> hành vi y như cũ.
+ *     2. Chạy `prisma/seed-quantity-type.ts --apply` -> set `DECIMAL` cho đúng
+ *        các mã BA đã duyệt (20 mã thập phân).
+ *     3. BA duyệt xlsx + chốt `NHÔMTHANH`.
+ *     4. BẬT cờ (`ENFORCE_QUANTITY_TYPE=true`) -> bắt đầu chặn số thập phân ở
+ *        vật tư `INTEGER`.
+ *
+ *   Khi cờ TẮT: `assertQuantityAllowed` chỉ kiểm tra định dạng/số lượng > 0
+ *   (như hành vi trước H1), KHÔNG chặn số thập phân ở vật tư `INTEGER`.
+ */
+export function isQuantityTypeEnforced(): boolean {
+  const raw = String(process.env.ENFORCE_QUANTITY_TYPE ?? '').trim().toUpperCase();
+  return raw === 'TRUE' || raw === '1' || raw === 'YES' || raw === 'ON';
+}
+
+/** Kiểm tra theo BẢNG nhiều dòng: gom hết dòng sai rồi báo 1 lần (nếu nhiều
  * dòng sai) — tránh bắt kế toán sửa lại từng dòng.
  */
 export function assertQuantitiesAllowed(

@@ -12,7 +12,12 @@ import {
   buildSourceId,
   buildSourceLineKey,
 } from './excel-reader';
-import { MappingTable, MappingStatus, resolveMaterial } from './mapping';
+import {
+  MappingTable,
+  MappingStatus,
+  checkFractionalQuantity,
+  resolveMaterial,
+} from './mapping';
 
 /** Ngay ton dau theo quyet dinh A3. */
 export const OPENING_BALANCE_DATE = '2026-01-01';
@@ -112,6 +117,17 @@ export interface BuildPlanInput {
   stocktake: StocktakeRow[];
   mapping: MappingTable;
   catalogCodes: Set<string>;
+  /**
+   * H1 (BA 2026-12-07): `quantity_type` theo ma vat tu trong danh muc he thong.
+   *
+   * - Map RONG (khong doc duoc DB) -> KHONG loai dong nao -> hanh vi giong
+   *   truoc H1 (an toan cho lich su du lieu).
+   * - Map CO du lieu -> ma KHONG co trong map coi nhu `INTEGER` (mac dinh an toan).
+   *
+   * Dung de loai DONG co so luong thap phan o vat tu INTEGER, thay vi de tang
+   * ghi so nem loi lam rollback ca voucher.
+   */
+  quantityTypeByCode?: Map<string, string>;
   cutoff: string;
   /** Kho duoc dung de ghi ton dau (mac dinh KCTY). */
   openingWarehouseCode: string;
@@ -134,6 +150,7 @@ function planVouchers(
   catalogCodes: Set<string>,
   cutoff: string,
   plan: ImportPlan,
+  quantityTypeByCode: Map<string, string>,
 ): void {
   for (const voucher of vouchers) {
     // Dong duoc ghi theo cap (phieu, kho).
@@ -180,6 +197,32 @@ function planVouchers(
 
       if (resolved.status === 'LOW_CONFIDENCE_MATCH') {
         plan.lowConfidenceLines += 1;
+      }
+
+      // H1 (BA 2026-12-07): so luong co phan le tren vat tu `INTEGER` -> loai
+      // DONG do (khong rollback ca voucher). Cac dong hop le khac trong cung
+      // phieu van duoc ghi so binh thuong.
+      // Map RONG -> khong loai gi (khong doc duoc DB -> giu nguyen hanh vi cu).
+      const fractionalNote = quantityTypeByCode.size
+        ? checkFractionalQuantity(
+            line.quantity,
+            quantityTypeByCode.get(resolved.targetCode),
+          )
+        : null;
+      if (fractionalNote) {
+        plan.stats.rejectedLines += 1;
+        plan.rejected.push({
+          sourceLineKey: buildSourceLineKey(voucher.sheet, line.excelRow),
+          sourceId,
+          docDate: voucher.docDate,
+          warehouseCode: line.warehouseCode,
+          materialCode: resolved.targetCode,
+          materialName: line.materialName,
+          quantity: line.quantity,
+          status: 'FRACTIONAL_QUANTITY_ON_INTEGER_MATERIAL',
+          note: fractionalNote,
+        });
+        continue;
       }
 
       const planned = byWarehouse.get(warehouseKey) ?? [];
@@ -253,6 +296,8 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
     },
   };
 
+  const quantityTypeByCode = input.quantityTypeByCode ?? new Map<string, string>();
+
   if (input.includeOpeningBalance) {
     const opening = planOpeningBalance(
       input.stocktake,
@@ -260,6 +305,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
       input.mapping,
       input.catalogCodes,
       plan.openingRejected,
+      quantityTypeByCode,
     );
     if (opening) {
       plan.vouchers.push(opening);
@@ -276,6 +322,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
     input.catalogCodes,
     input.cutoff,
     plan,
+    quantityTypeByCode,
   );
 
   planVouchers(
@@ -286,6 +333,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
     input.catalogCodes,
     input.cutoff,
     plan,
+    quantityTypeByCode,
   );
 
   return plan;
@@ -312,10 +360,12 @@ export function planOpeningBalance(
   mapping?: MappingTable,
   catalogCodes?: Set<string>,
   rejected?: RejectedLine[],
+  quantityTypeByCode?: Map<string, string>,
 ): PlannedVoucher | null {
   const lines: PlannedLine[] = [];
   const effectiveMapping = mapping ?? { bySourceCode: new Map(), rows: new Map(), filled: 0, empty: 0 };
   const effectiveCatalogCodes = catalogCodes ?? new Set<string>();
+  const effectiveQuantityTypes = quantityTypeByCode ?? new Map<string, string>();
 
   for (const row of stocktake) {
     if (row.warehouseCode !== warehouseCode) continue;
@@ -341,6 +391,29 @@ export function planOpeningBalance(
         quantity: row.opening,
         status: resolved.status,
         note: resolved.note,
+      });
+      continue;
+    }
+
+    // H1 (BA 2026-12-07): ton dau co phan le tren vat tu `INTEGER` -> loai DONG do.
+    // Map RONG -> khong loai gi (khong doc duoc DB -> giu nguyen hanh vi cu).
+    const fractionalNote = effectiveQuantityTypes.size
+      ? checkFractionalQuantity(
+          row.opening,
+          effectiveQuantityTypes.get(resolved.targetCode),
+        )
+      : null;
+    if (fractionalNote) {
+      rejected?.push({
+        sourceLineKey: buildSourceLineKey('OPENING', row.excelRow),
+        sourceId,
+        docDate: OPENING_BALANCE_DATE,
+        warehouseCode: row.warehouseCode,
+        materialCode: resolved.targetCode,
+        materialName: row.materialName,
+        quantity: row.opening,
+        status: 'FRACTIONAL_QUANTITY_ON_INTEGER_MATERIAL',
+        note: fractionalNote,
       });
       continue;
     }

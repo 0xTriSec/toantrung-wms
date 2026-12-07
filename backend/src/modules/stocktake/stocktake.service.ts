@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
 import type { AuthUser } from '../../common/current-user.decorator';
+import { assertQuantityTypeAllowed } from '../../common/quantity-type.guard';
 import { InventoryCoreService } from '../inventory-core';
 import { StocktakeQueryDto } from './stocktake-query.dto';
 import {
@@ -239,6 +240,19 @@ export class StocktakeService {
               'Vật tư đã kiểm đếm; cần quy trình sửa có lưu vết',
             );
         }
+        // H1 (BA 2026-12-07): báo lỗi SỚM khi ghi số thực kiểm — vật tư
+        // `INTEGER` không được kiểm đếm bằng số thập phân.
+        await assertQuantityTypeAllowed(
+          tx,
+          dto.lines.map((line, index) => {
+            const before = byId.get(line.detailId);
+            return {
+              materialCode: before?.materialCode ?? '',
+              quantity: line.actualQuantity,
+              lineLabel: `dòng ${index + 1}`,
+            };
+          }),
+        );
         for (const line of dto.lines) {
           await tx.stockTakeDetail.update({
             where: { id: line.detailId },

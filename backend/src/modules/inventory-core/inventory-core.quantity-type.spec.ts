@@ -6,9 +6,20 @@ import { InventoryCoreService } from './inventory-core.service';
  * H1 (BA 2026-12-06): vật tư có quantity_type = INTEGER không được giao dịch
  * bằng số thập phân. Kiểm tra ở tầng InventoryCore để mọi luồng ghi tồn
  * (phiếu nhập, phiếu xuất, trả hàng, kiểm kê) đều bị chặn nhất quán.
+ *
+ * BA 2026-12-07: kiểm tra này do cờ `ENFORCE_QUANTITY_TYPE` điều khiển
+ * (mặc định TẮT). Test bOTH trạng thái:
+ *   - BẬT -> chặn số thập phân ở vật tư INTEGER (400 QUANTITY_MUST_BE_INTEGER).
+ *   - TẮT -> hành vi như trước H1 (cho qua số thập phân).
  */
 describe('InventoryCoreService — quantity type (H1)', () => {
   const service = new InventoryCoreService();
+  const originalEnv = process.env.ENFORCE_QUANTITY_TYPE;
+
+  afterEach(() => {
+    if (originalEnv === undefined) delete process.env.ENFORCE_QUANTITY_TYPE;
+    else process.env.ENFORCE_QUANTITY_TYPE = originalEnv;
+  });
 
   const prismaOps: any = {
     $executeRaw: jest.fn().mockResolvedValue(1),
@@ -56,7 +67,8 @@ describe('InventoryCoreService — quantity type (H1)', () => {
     performedById: 'user-1',
   });
 
-  it('rejects a fractional quantity for an INTEGER material with QUANTITY_MUST_BE_INTEGER', async () => {
+  it('[cờ BẬT] rejects a fractional quantity for an INTEGER material with QUANTITY_MUST_BE_INTEGER', async () => {
+    process.env.ENFORCE_QUANTITY_TYPE = 'true';
     await expect(
       service.postInbound(tx, {
         ...header('INBOUND_VOUCHER', 'V1'),
@@ -70,7 +82,8 @@ describe('InventoryCoreService — quantity type (H1)', () => {
     });
   });
 
-  it('rejects a fractional quantity for an INTEGER material on outbound too', async () => {
+  it('[cờ BẬT] rejects a fractional quantity for an INTEGER material on outbound too', async () => {
+    process.env.ENFORCE_QUANTITY_TYPE = 'true';
     await expect(
       service.postOutbound(tx, {
         ...header('OUTBOUND_VOUCHER', 'P1'),
@@ -84,7 +97,8 @@ describe('InventoryCoreService — quantity type (H1)', () => {
     });
   });
 
-  it('rejects a fractional quantity on the return path', async () => {
+  it('[cờ BẬT] rejects a fractional quantity on the return path', async () => {
+    process.env.ENFORCE_QUANTITY_TYPE = 'true';
     await expect(
       service.postReturn(tx, {
         ...header('MATERIAL_RETURN', 'R1'),
@@ -95,6 +109,28 @@ describe('InventoryCoreService — quantity type (H1)', () => {
         statusCode: 400,
         code: 'QUANTITY_MUST_BE_INTEGER',
       }),
+    });
+  });
+
+  it('[cờ TẮT] allows a fractional quantity for an INTEGER material (hành vi như trước H1)', async () => {
+    process.env.ENFORCE_QUANTITY_TYPE = 'false';
+    await expect(
+      service.postInbound(tx, {
+        ...header('INBOUND_VOUCHER', 'V5'),
+        lines: [line('5.5')],
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('[cờ TẮT] vẫn chặn số lượng <= 0 (định dạng, không đổi theo cờ)', async () => {
+    process.env.ENFORCE_QUANTITY_TYPE = 'false';
+    await expect(
+      service.postInbound(tx, {
+        ...header('INBOUND_VOUCHER', 'V6'),
+        lines: [line('0')],
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'INVALID_QUANTITY' }),
     });
   });
 

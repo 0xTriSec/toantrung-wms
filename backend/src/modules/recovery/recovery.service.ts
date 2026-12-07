@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
 import type { AuthUser } from '../../common/current-user.decorator';
+import { assertQuantityTypeAllowed } from '../../common/quantity-type.guard';
 import { InventoryCoreService } from '../inventory-core';
 import {
   CreateRecoveryReturnDto,
@@ -362,6 +363,15 @@ export class RecoveryService {
               message: 'Vật tư không hợp lệ',
             });
           }
+          // H1 (BA 2026-12-07): báo lỗi SỚM khi tạo/sửa phiếu thu hồi — vật tư
+          // `INTEGER` không được thu hồi bằng số thập phân.
+          await assertQuantityTypeAllowed(tx, [
+            {
+              materialCode: material.code,
+              quantity: line.quantity,
+              lineLabel: `dòng ${index + 1}`,
+            },
+          ]);
 
           const lotCode = line.lotCode?.trim();
           let batchId: string | null = null;
@@ -570,6 +580,15 @@ export class RecoveryService {
               message: 'Vật tư không hợp lệ',
             });
           }
+          // H1 (BA 2026-12-07): báo lỗi SỚM khi tạo/sửa phiếu thu hồi — vật tư
+          // `INTEGER` không được thu hồi bằng số thập phân.
+          await assertQuantityTypeAllowed(tx, [
+            {
+              materialCode: material.code,
+              quantity: line.quantity,
+              lineLabel: `dòng ${index + 1}`,
+            },
+          ]);
 
           const lotCode = line.lotCode?.trim();
           let batchId: string | null = null;

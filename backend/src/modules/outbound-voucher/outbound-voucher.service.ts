@@ -15,6 +15,7 @@ import {
 } from '../../common/catalog.util';
 import { CatalogQueryDto } from '../../common/catalog.dto';
 import type { AuthUser } from '../../common/current-user.decorator';
+import { assertMaterialCodeQuantityAllowed } from '../../common/quantity-type.guard';
 import { InventoryCoreService } from '../inventory-core';
 import {
   CancelOutboundVoucherDto,
@@ -52,7 +53,7 @@ export class OutboundVoucherService {
    * tới chuông của KTT/KHO mà không có dấu hiệu lỗi rõ ràng. Module luôn
    * import `InternalNotificationModule` nên DI luôn resolve được.
    */
-  constructor(
+    constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryCoreService,
     private readonly notifier: InternalNotificationService,
@@ -87,6 +88,9 @@ export class OutboundVoucherService {
             line.materialCode,
             line.batchId,
           );
+        // H1 (BA 2026-12-07): báo lỗi SỚM khi lưu phiếu nháp xuất — vật tư
+        // `INTEGER` không được xuất bằng số thập phân.
+        await assertMaterialCodeQuantityAllowed(tx, dto.lines);
         await adapters.catalog.validateRecipient(tx, dto.recipientId);
         const document = await tx.goodsIssueNote.create({
           data: {
@@ -192,6 +196,8 @@ export class OutboundVoucherService {
             line.materialCode,
             line.batchId,
           );
+        // H1 (BA 2026-12-07): báo lỗi SỚM khi sửa phiếu nháp xuất.
+        await assertMaterialCodeQuantityAllowed(tx, dto.lines);
         await adapters.catalog.validateRecipient(tx, dto.recipientId);
         const updated = await tx.goodsIssueNote.updateMany({
           where: { id, status: 'DRAFT', version: dto.version },
