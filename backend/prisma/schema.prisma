@@ -281,6 +281,7 @@ model Warehouse {
   stockTakeNotes        StockTakeNote[]
   inventories           Inventory[]
   inventoryTransactions InventoryTransaction[]
+  warehouseThresholds   WarehouseThreshold[]
 
   @@map("warehouses")
 }
@@ -594,6 +595,11 @@ model AiSettingAudit {
 
 // GĐ4: ngưỡng cảnh báo nhập kho theo BA (file Nguong_canh_bao_nhap_kho.xlsx).
 // Chỉ thêm bảng mới, không sửa bảng kho hiện có.
+//
+// H3 (BA 2026-12-06, câu 40): bảng này trước đây KHOÁ THEO MÃ VẬT TƯ, nên
+// không biểu đạt được "ngưỡng khác nhau giữa kho cty và kho thu hồi".
+// Ta thêm bảng mới `warehouse_thresholds` KHOÁ THEO (KHO, MÃ VẬT TƯ) —
+// additive, KHÔNG đụng bảng cũ -> dữ liệu đang có vẫn chạy như cũ.
 model MaterialThreshold {
   materialCode    String   @id @map("material_code") @db.VarChar(50)
   groupCode       String?  @map("group_code") @db.VarChar(5)
@@ -603,6 +609,26 @@ model MaterialThreshold {
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("material_thresholds")
+}
+
+// H3 (BA 2026-12-06): ngưỡng cảnh báo THEO KHO.
+// Khoá (warehouseId, materialCode) -> mỗi kho một ngưỡng riêng cho cùng một mã.
+// `groupCode` A–H và `safetyMonths` theo đúng công thức BA; `manualThreshold`
+// là ngưỡng kế toán kho ghi đè (cột "Ngưỡng nhập tay" của file BA).
+model WarehouseThreshold {
+  warehouseId     String   @map("warehouse_id") @db.VarChar(50)
+  materialCode    String   @map("material_code") @db.VarChar(50)
+  groupCode       String?  @map("group_code") @db.VarChar(5)
+  safetyMonths    Decimal? @map("safety_months") @db.Decimal(18, 3)
+  manualThreshold Decimal? @map("manual_threshold") @db.Decimal(18, 3)
+  updatedBy       String?  @map("updated_by")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@id([warehouseId, materialCode])
+  @@index([materialCode])
+  @@map("warehouse_thresholds")
 }
 
 // GĐ4: nhật ký hoạt động thật thay mock AuditLog.tsx (inbound/outbound/ai).

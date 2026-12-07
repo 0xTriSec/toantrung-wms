@@ -18,6 +18,7 @@ function makeAdapter(overrides: {
   stockTakeDetails?: Row[];
   materials?: Row[];
   materialThresholds?: Row[];
+  warehouseThresholds?: Row[];
 } = {}) {
   const warehouses = overrides.warehouses ?? [
     { id: 'wh-1', warehouseCode: 'KHOA', warehouseType: 'NORMAL' },
@@ -26,6 +27,7 @@ function makeAdapter(overrides: {
   const stockTakeDetails = overrides.stockTakeDetails ?? [];
   const materials = overrides.materials ?? [];
   const materialThresholds = overrides.materialThresholds ?? [];
+  const warehouseThresholds = overrides.warehouseThresholds ?? [];
 
   const prisma: any = {
     inventoryTransaction: {
@@ -33,6 +35,10 @@ function makeAdapter(overrides: {
     },
     materialThreshold: {
       findMany: jest.fn().mockResolvedValue(materialThresholds),
+    },
+    // H3: ngưỡng riêng theo kho (model `warehouseThreshold`).
+    warehouseThreshold: {
+      findMany: jest.fn().mockResolvedValue(warehouseThresholds),
     },
     material: {
       findMany: jest.fn().mockResolvedValue(materials),
@@ -308,6 +314,50 @@ describe('GD5 - prisma inventory adapter', () => {
 
       expect(result.items[0].groupCode).toBe('F');
       expect(result.items[0].avgOutboundPerMonth).toBe('0.000');
+    });
+
+    // H3 (câu 40): ngưỡng RIÊNG theo kho phải ưu tiên ngưỡng chung theo mã.
+    it('uu tien nguong rieng theo kho truoc nguong chung theo ma', async () => {
+      const { adapter } = makeAdapter({
+        materialThresholds: [
+          { materialCode: 'MAT-1', groupCode: 'C', safetyMonths: 6 },
+        ],
+        warehouseThresholds: [
+          {
+            warehouse: { warehouseCode: 'KHOA' },
+            materialCode: 'MAT-1',
+            groupCode: 'E',
+            safetyMonths: 3,
+          },
+        ],
+      });
+
+      const result = await adapter.getLowStockAlerts({ to: '2026-09-24' });
+
+      expect(result.items[0].thresholdSource).toBe('WAREHOUSE');
+      expect(result.items[0].configuredGroupCode).toBe('E');
+    });
+
+    it('dung nguong chung theo ma khi kho chua co nguong rieng', async () => {
+      const { adapter } = makeAdapter({
+        materialThresholds: [
+          { materialCode: 'MAT-1', groupCode: 'C', safetyMonths: 6 },
+        ],
+      });
+
+      const result = await adapter.getLowStockAlerts({ to: '2026-09-24' });
+
+      expect(result.items[0].thresholdSource).toBe('MATERIAL');
+      expect(result.items[0].configuredGroupCode).toBe('C');
+    });
+
+    it('dung cong thuc A-H khi khong co nguong nao', async () => {
+      const { adapter } = makeAdapter();
+
+      const result = await adapter.getLowStockAlerts({ to: '2026-09-24' });
+
+      expect(result.items[0].thresholdSource).toBe('COMPUTED');
+      expect(result.items[0].configuredGroupCode).toBeNull();
     });
   });
 });

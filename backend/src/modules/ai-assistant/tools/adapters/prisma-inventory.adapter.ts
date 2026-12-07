@@ -24,7 +24,6 @@ import type {
 } from '../data-ports';
 import {
   DEFAULT_MONTHS_OBSERVED,
-  computeThresholdRow,
   isRecoveredWarehouse,
   monthsObservedForPeriod,
   type StockSourceMode,
@@ -34,6 +33,24 @@ import {
   isReusableCondition,
   normalizeRecoveryCondition,
 } from '../../../../common/recovery-condition';
+import {
+  computeWarehouseThresholdRow,
+  resolveThreshold,
+  toWarehouseThresholdRow,
+  type WarehouseThresholdRow,
+} from '../../../../common/warehouse-threshold';
+
+/** Chuyển giá trị DB (Decimal | number | null) về số hữu hạn hoặc null. */
+function toFiniteNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n =
+    value instanceof Prisma.Decimal
+      ? value.toNumber()
+      : typeof value === 'number'
+        ? value
+        : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 type TxRow = {
   id: string;
@@ -437,9 +454,19 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
     }
     const codes = [...new Set(summary.groups.map((g) => g.materialCode))];
     const actualStockSource = params.actualStockSource ?? defaultActualStockSource();
-    const [thresholds, materials, warehouses, approvedCounts] = await Promise.all([
+    const [thresholds, warehouseThresholds, materials, warehouses, approvedCounts] = await Promise.all([
       codes.length
         ? (this.prisma as any).materialThreshold.findMany({ where: { materialCode: { in: codes } } }).catch(() => [])
+        : [],
+      // H3 (câu 40): ngưỡng RIÊNG theo kho (khoá theo warehouseId + materialCode).
+      // Không có bảng/cột này ở DB cũ -> `.catch(() => [])` để không vỡ.
+      codes.length
+        ? (this.prisma as any).warehouseThreshold
+            .findMany({
+              where: { materialCode: { in: codes } },
+              include: { warehouse: { select: { warehouseCode: true } } },
+            })
+            .catch(() => [])
         : [],
       codes.length
         ? (this.prisma as any).material.findMany({ where: { code: { in: codes } }, select: { code: true, unit: true, category: true } }).catch(() => [])
@@ -461,6 +488,18 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         : [],
     ]);
     const thMap = new Map((thresholds as any[]).map((t: any) => [t.materialCode ?? t.material_code, t]));
+    // H3 (câu 40): ngưỡng riêng theo kho — đã chuẩn hoá về dạng phẳng.
+    const whRows: WarehouseThresholdRow[] = (
+      warehouseThresholds as any[]
+    ).map((t: any) =>
+      toWarehouseThresholdRow({
+        warehouse: t.warehouse ?? null,
+        materialCode: t.materialCode ?? t.material_code ?? '',
+        groupCode: t.groupCode ?? t.group_code,
+        safetyMonths: t.safetyMonths ?? t.safety_months,
+        manualThreshold: t.manualThreshold ?? t.manual_threshold,
+      }),
+    );
     const unitMap = new Map((materials as any[]).map((m: any) => [m.code, m.unit ?? '']));
     const groupMap = new Map((materials as any[]).map((m: any) => [m.code, m.category ?? '']));
     const typeMap = new Map((warehouses as any[]).map((w: any) => [w.warehouseCode ?? w.warehouse_code, w.warehouseType ?? w.warehouse_type ?? '']));
@@ -508,19 +547,36 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       const count = countMap.get(`${g.warehouseCode}|${g.materialCode}`);
       const useCount = actualStockSource === 'APPROVED_COUNT' && count !== undefined;
       const actualStock = useCount ? count!.qty : closing;
-      const th = thMap.get(g.materialCode) as any;
-      const manualRaw = th?.manualThreshold ?? th?.manual_threshold;
-      const manual = manualRaw === null || manualRaw === undefined ? null : Number(manualRaw);
-      const computed = computeThresholdRow({
+      // H3 (câu 40): ngưỡng RIÊNG theo kho được ưu tiên, sau đó mới tới
+      // ngưỡng chung theo mã (`material_thresholds` của GĐ4), cuối cùng mới
+      // tới công thức BA A–H.
+      const materialThreshold = thMap.get(g.materialCode) as any;
+      const resolved = resolveThreshold(
+        whRows,
+        g.warehouseCode,
+        g.materialCode,
+        materialThreshold
+          ? {
+              groupCode: materialThreshold.groupCode ?? materialThreshold.group_code,
+              safetyMonths: toFiniteNumber(
+                materialThreshold.safetyMonths ?? materialThreshold.safety_months,
+              ),
+              manualThreshold: toFiniteNumber(
+                materialThreshold.manualThreshold ?? materialThreshold.manual_threshold,
+              ),
+            }
+          : null,
+      );
+      const computed = computeWarehouseThresholdRow({
         warehouseCode: g.warehouseCode,
         warehouseType: typeMap.get(g.warehouseCode) ?? null,
         materialGroup: groupMap.get(g.materialCode) ?? null,
         materialCode: g.materialCode,
         monthsObserved,
-        manualThreshold: manual,
         closingStock: actualStock,
         outbound,
         hasStockData: useCount || hasClosing,
+        threshold: resolved,
       });
       return {
         materialCode: g.materialCode,
@@ -538,6 +594,10 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
         shortage: String(computed.shortage ?? ''),
         status: computed.status,
         actualCountDate: useCount ? count!.date : null,
+        // H3: cho FE biết ngưỡng lấy từ đâu (theo kho / theo mã / công thức).
+        thresholdSource: computed.thresholdSource,
+        configuredGroupCode: computed.configuredGroupCode,
+        configuredSafetyMonths: computed.configuredSafetyMonths,
       };
     });
     return { from: summary.from, to, asOf: to, monthsObserved: String(Number(monthsObserved.toFixed(2))), items };
