@@ -13,7 +13,7 @@ import { StocktakeService } from './stocktake.service';
  *     số thực kiểm (BR-010). Thay thế ghi chú cũ "tồn kho không tự đổi sau
  *     khi duyệt".
  *  2. Dùng DELTA = actualQuantity - systemQuantity (số chụp lúc đếm), KHÔNG
- *     ghi đè tuyệt đ�ối -> giữ đúng phát sinh nhập/xuất giữa lúc đếm và lúc
+ *     ghi đè tuyệt đối -> giữ đúng phát sinh nhập/xuất giữa lúc đếm và lúc
  *     duyệt.
  *  3. Idempotent: sourceType='STOCKTAKE_ADJUSTMENT', sourceId = id phiếu kiểm
  *     kê, sourceLineKey = id dòng chi tiết.
