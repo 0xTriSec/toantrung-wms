@@ -10,6 +10,15 @@ export interface ExcelReportRow {
   inbound: number;
   outbound: number;
   closing: number;
+  /**
+   * BA 2026-12-07: chuỗi số CHÍNH XÁC (3 chữ số lẻ) do BE tính. Excel
+   * ghi số thập phân dạng TEXT để không bị làm tròn 2 chữ số lẻ (numFmt
+   * `#,##0.##`) và không mất phần thập phân như `Number` -> number.
+   */
+  openingText?: string;
+  inboundText?: string;
+  outboundText?: string;
+  closingText?: string;
 }
 
 export interface ExcelReportOptions {
@@ -159,10 +168,11 @@ export async function exportStockReportExcel({
       code: safeText(item.code),
       name: safeText(item.name),
       unit: safeText(item.unit),
-      opening: item.opening,
-      inbound: item.inbound,
-      outbound: item.outbound,
-      closing: item.closing,
+      // Ghi số dạng chuỗi để giữ đúng 3 chữ số lẻ của BE.
+      opening: item.openingText ?? String(item.opening),
+      inbound: item.inboundText ?? String(item.inbound),
+      outbound: item.outboundText ?? String(item.outbound),
+      closing: item.closingText ?? String(item.closing),
     });
 
     row.height = 23;
@@ -177,8 +187,10 @@ export async function exportStockReportExcel({
       });
     }
 
+    // Cột số: format vi-VN, 3 chữ số lẻ, số âm in đỏ trong ngoặc.
     for (let column = 6; column <= 9; column++) {
-      row.getCell(column).numFmt = "#,##0.##;[Red](#,##0.##)";
+      row.getCell(column).numFmt = "#,##0.###;[Red](#,##0.###)";
+      row.getCell(column).alignment = { horizontal: "right" };
     }
 
     totals.opening += item.opening;

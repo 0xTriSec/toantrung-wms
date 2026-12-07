@@ -451,3 +451,127 @@
   font-size: 13.5px !important;
   color: #33475b !important;
 }
+
+/* ===== Part B + C (BA 2026-12-07) =====
+   Bảng báo cáo: header dính, cột đầu dính, số tabular, badge tồn âm,
+   dòng nhóm nổi, thanh cảnh báo số âm. */
+
+/* Vùng cuộn: giới hạn chiều cao để header dính có tác dụng thật. */
+.rpt-table-scroll {
+  max-height: min(62vh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Header dính đầu bảng khi cuộn dọc. */
+.rpt-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+/* Cột đầu (nhóm / mã vật tư) dính khi cuộn ngang. */
+.rpt-table th.rpt-sticky-col,
+.rpt-table td.rpt-cell-code {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #fff;
+}
+
+.rpt-table th.rpt-sticky-col {
+  z-index: 4;
+  background: linear-gradient(180deg, #f7fafd 0%, #eef4f9 100%);
+}
+
+/* Ô mã trong dòng nhóm -> nền khác để không lẫn với dòng mã con. */
+.rpt-table tbody tr.rpt-row-group td {
+  background: linear-gradient(180deg, #e9f7fd 0%, #ddf0fb 100%) !important;
+  font-weight: 700;
+  border-bottom: 1px solid #cfe3f2 !important;
+}
+
+.rpt-table tbody tr.rpt-row-group td.rpt-cell-code {
+  background: linear-gradient(180deg, #e9f7fd 0%, #ddf0fb 100%) !important;
+}
+
+.rpt-table tbody tr.rpt-row-child td {
+  background: rgb(255 255 255 / 96%);
+}
+
+/* Ô tồn cuối: căn phải + số tabular (chữ số thẳng hàng). */
+.rpt-table td.rpt-cell-closing {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+
+.rpt-table td.rpt-cell-negative {
+  background: rgb(255 241 242 / 70%) !important;
+}
+
+/* Badge tồn cuối âm — nổi bật, nhưng không "đập" quá mắt. */
+.rpt-neg-badge {
+  display: inline-block;
+  min-width: 78px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid rgb(220 38 38 / 38%);
+  background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 85%);
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Nút bật/tắt nhóm — dễ bấm, có dấu mũi. */
+.rpt-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #123f67 !important;
+}
+
+.rpt-group-toggle:hover {
+  color: #0b4f8a !important;
+}
+
+.rpt-caret {
+  display: inline-block;
+  width: 13px;
+  font-size: 11px;
+  color: #2f8fd0;
+}
+
+/* Nút phụ (Mở/Thu gọn tất cả) — nhẹ hơn nút chính. */
+.rpt-btn-ghost {
+  border: 1px solid rgb(158 194 230 / 65%) !important;
+  background: rgb(255 255 255 / 70%) !important;
+  color: #24567f !important;
+  font-weight: 600 !important;
+  min-height: 34px !important;
+  padding: 0 14px !important;
+  font-size: 12.5px !important;
+}
+
+/* Thanh cảnh báo số tồn cuối âm — đặt ngay dưới tiêu đề bảng. */
+.rpt-warn-strip {
+  color: #b91c1c;
+  background: linear-gradient(90deg, #fff1f2 0%, rgb(255 244 245 / 70%) 100%);
+  border-bottom: 1px solid rgb(220 38 38 / 22%);
+}
+
+/* Cụm công cụ (nút + ô tìm) trên đầu bảng. */
+.rpt-table-tools {
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .rpt-table-scroll {
+    max-height: none;
+  }
+}
