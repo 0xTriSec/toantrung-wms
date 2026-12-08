@@ -34,11 +34,48 @@ import {
   assertSafeTestDatabaseUrl,
   cleanupTestFixtures,
 } from '../src/common/test-database-guard';
+import type { InventoryReadPolicy } from '../src/modules/inventory-journal/prisma-inventory-query.source';
 
 /** Kho công ty (NORMAL) — nơi diễn ra kịch bản kiểm kê. */
 const WAREHOUSE_CODE = 'KCTY';
 /** Kho thu hồi (RETURNS) — nơi ghi tồn khi thu hồi vật tư. */
 const RETURNS_CODE = 'THUHOI';
+
+/**
+ * Contract nguồn kho cho module inventory-journal.
+ *
+ * BẮT BUỘC: file này gọi `/stock-cards` (thẻ kho) và `/stock-reports`, mà 2
+ * endpoint đó đọc nguồn kho qua `PrismaInventoryQuerySource`. Nếu
+ * `INVENTORY_QUERY_POLICY` không có trong `process.env` lúc AppModule được
+ * khởi tạo, source ném 503 `INVENTORY_SOURCE_UNAVAILABLE` và mọi assertion
+ * về thẻ kho/báo cáo tồn đều đỏ.
+ *
+ * Vì sao CI đỏ còn local xanh: local có sẵn biến này trong `backend/.env`,
+ * còn workflow CI không set. Test phải tự set (giống
+ * `inventory-query.e2e-spec.ts`) để không phụ thuộc môi trường máy.
+ *
+ * Giá trị map đúng với `.env.example` + kho dùng trong test: kho công ty
+ * `NORMAL` -> `MATERIAL`, kho thu hồi `RETURNS` -> `RECOVERED`.
+ */
+const inventoryReadPolicy: InventoryReadPolicy = {
+  directions: {
+    OPENING: 'IN',
+    RECEIPT: 'IN',
+    IN: 'IN',
+    RETURN: 'IN',
+    ISSUE: 'OUT',
+    OUT: 'OUT',
+    REVERSE_IN: 'OUT',
+  },
+  stockTypes: {
+    NORMAL: 'MATERIAL',
+    TOOLS: 'TOOL',
+    RETURNS: 'RECOVERED',
+  },
+  timestampStorage: 'UTC',
+  postedLedgerOnly: true,
+  openingEntriesInLedger: true,
+};
 
 describe('AUDIT — Đồng bộ dữ liệu sau khi duyệt kiểm kê (real DB + real API)', () => {
   let app: INestApplication;
@@ -51,6 +88,8 @@ describe('AUDIT — Đồng bộ dữ liệu sau khi duyệt kiểm kê (real DB
   let supplierId: string;
   let recipientId: string;
   let projectId: string;
+  /** Giá trị INVENTORY_QUERY_POLICY trước khi test ghi đè (để khôi phục). */
+  let previousPolicy: string | undefined;
 
   /** Mã vật tư test -> dọn trong afterAll. */
   const createdKeys: string[] = [];
@@ -72,6 +111,11 @@ describe('AUDIT — Đồng bộ dữ liệu sau khi duyệt kiểm kê (real DB
     if (process.env.NODE_ENV !== 'test')
       throw new Error('NODE_ENV=test is required for integration tests');
     process.env.DATABASE_URL = url;
+
+    // Phải set TRƯỚC khi AppModule được khởi tạo: AppModule đọc
+    // INVENTORY_QUERY_POLICY lúc import để dựng PrismaInventoryQuerySource.
+    previousPolicy = process.env.INVENTORY_QUERY_POLICY;
+    process.env.INVENTORY_QUERY_POLICY = JSON.stringify(inventoryReadPolicy);
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -168,6 +212,9 @@ describe('AUDIT — Đồng bộ dữ liệu sau khi duyệt kiểm kê (real DB
       }
     }
     if (app) await app.close();
+    // Khôi phục biến môi trường gốc (không để lọt sang suite khác).
+    if (previousPolicy === undefined) delete process.env.INVENTORY_QUERY_POLICY;
+    else process.env.INVENTORY_QUERY_POLICY = previousPolicy;
   });
 
   beforeEach(async () => {
