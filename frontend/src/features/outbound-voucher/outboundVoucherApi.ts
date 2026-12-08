@@ -248,3 +248,75 @@ export function describeApiError(error: unknown): string {
   }
   return 'Không thể thực hiện thao tác với phiếu xuất.';
 }
+
+/**
+ * Mức độ hiển thị của một thông báo thao tác.
+ *
+ * - `error`   : lỗi chặn nghiệp vụ (tồn kho không đủ, không đủ quyền...) — UI
+ *               hiển thị TO, ĐỎ, ĐẬM để kế toán không bỏ sót.
+ * - `success` : thao tác thành công — dải xanh nhạt như hiện tại.
+ * - `info`    : thông báo thường (không có quyền, phiếu đã đổi...).
+ */
+export type OutboundMessageKind = 'error' | 'success' | 'info';
+
+export interface OutboundMessage {
+  kind: OutboundMessageKind;
+  text: string;
+  /** Tiêu đề lớn cho lỗi chặn nghiệp vụ (vd: "Tồn kho không đủ"). */
+  title?: string;
+  /** Gợi ý xử lý cho kế toán (chỉ hiện với lỗi). */
+  hint?: string;
+}
+
+/** Mã lỗi BE = tồn kho không đủ cho vật tư (409 INSUFFICIENT_STOCK). */
+const INSUFFICIENT_STOCK_CODE = 'INSUFFICIENT_STOCK';
+
+/**
+ * Chuyển lỗi API thành thông báo có phân loại + tiêu đề lớn.
+ *
+ * Không đổi API, không đổi contract lỗi của BE: chỉ diễn giải lại nội dung
+ * để kế toán dễ nhìn thấy lỗi "Tồn kho không đủ cho vật tư".
+ */
+export function describeApiIssue(error: unknown): OutboundMessage {
+  const text = describeApiError(error);
+
+  if (typeof error === 'object' && error !== null) {
+    const candidate = error as {
+      response?: { status?: number; data?: { message?: unknown; code?: string } };
+    };
+    const status = candidate.response?.status;
+    const code = candidate.response?.data?.code;
+
+    if (code === INSUFFICIENT_STOCK_CODE || status === 409) {
+      return {
+        kind: 'error',
+        title: 'TỒN KHO KHÔNG ĐỦ',
+        text: text || 'Tồn kho không đủ cho vật tư.',
+        hint:
+          'Số lượng trong phiếu vượt quá tồn kho hiện có. ' +
+          'Vui lòng kiểm tra lại tồn kho và điều chỉnh số lượng trước khi xác nhận xuất.',
+      };
+    }
+
+    if (status === 403) {
+      return {
+        kind: 'error',
+        title: 'KHÔNG ĐỦ QUYỀN',
+        text,
+        hint: 'Liên hệ Quản trị viên nếu cần được cấp quyền thao tác này.',
+      };
+    }
+
+    if (status === 429) {
+      return {
+        kind: 'error',
+        title: 'QUÁ NHIỀU LẦN THỬ',
+        text,
+        hint: 'Vui lòng đợi khoảng 1 phút rồi thử lại.',
+      };
+    }
+  }
+
+  return { kind: 'error', text };
+}
+

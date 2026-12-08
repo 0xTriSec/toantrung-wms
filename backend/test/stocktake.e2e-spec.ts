@@ -92,6 +92,10 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
           name: 'Fictional stocktake material',
           category: 'TEST',
           unit: 'piece',
+          // H1 (BA 2026-12-06): bộ dữ liệu thử này dùng số lượng có phần
+          // thập phân (10.100 / 12.000 / 2.000) -> vật tư phải là DECIMAL,
+          // nếu không InventoryCore chặn đúng bằng QUANTITY_MUST_BE_INTEGER.
+          quantityType: 'DECIMAL',
         },
       });
       materials.push(material);
@@ -214,7 +218,7 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
       ).closingStock!.toFixed(3),
     ).toBe('17.000');
   });
-  it('enforces submit/approve permissions and never adjusts inventory', async () => {
+  it('enforces submit/approve permissions; approve with zero discrepancy writes no adjustment', async () => {
     const doc = await create();
     const before = await balances();
     const submit = () =>
@@ -239,10 +243,178 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
       (await db.stockTakeNote.findUniqueOrThrow({ where: { id: doc.id } }))
         .status,
     ).toBe('APPROVED');
-    await counts(doc.id, [
+    // Đợt đã duyệt -> khóa, không ghi lại được số thực kiểm.
+    const locked = await counts(doc.id, [
       { detailId: doc.lines[0].id, actualQuantity: '1' },
     ]).expect(409);
+    expect(locked.body.code).toBe('STOCKTAKE_LOCKED');
+    // Không có chênh lệch (đếm đúng bằng sổ) -> KHÔNG sinh bút toán.
     expect(await balances()).toEqual(before);
+  });
+
+  it('BA 2026-12-06: approve ghi bút toán điều chỉnh theo DELTA (200 -> 190)', async () => {
+    const doc = await create();
+    const before = await balances();
+    const movementsBefore = await db.inventoryTransaction.count();
+    const line = doc.lines[0];
+    // Đếm 190 trong khi sổ lúc tạo đợt = 10.100 -> delta dương.
+    await counts(
+      doc.id,
+      doc.lines.map((l: any) => ({
+        detailId: l.id,
+        actualQuantity: l.id === line.id ? '12.250' : '10.100',
+        discrepancyReason: 'Fictional adjustment reason',
+      })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(200);
+
+    // Tồn của dòng lệch phải cập nhật theo delta (10.100 -> 12.250).
+    const adjusted = await db.inventory.findFirstOrThrow({
+      where: {
+        warehouseId: fixture.warehouse.id,
+        materialCode: line.materialCode,
+      },
+      select: { closingStock: true },
+    });
+    expect(adjusted.closingStock!.toFixed(3)).toBe('12.250');
+
+    // Chỉ 1 dòng sổ mới, hướng nhập điều chỉnh, nguồn = phiếu kiểm kê.
+    const movements = await db.inventoryTransaction.findMany({
+      where: { sourceType: 'STOCKTAKE_ADJUSTMENT', sourceId: doc.id },
+    });
+    expect(movements.length).toBe(1);
+    expect(movements[0].sourceLineKey).toBe(line.id);
+    expect(movements[0].transactionType).toBe('IN');
+    expect(movements[0].quantity.toFixed(3)).toBe('2.150');
+    expect(movements[0].materialCode).toBe(line.materialCode);
+    expect(await db.inventoryTransaction.count()).toBe(movementsBefore + 1);
+    expect(await balances()).not.toEqual(before);
+  });
+
+  it('BA 2026-12-06: duyệt 2 lần chỉ ghi bút toán 1 lần (idempotent)', async () => {
+    const doc = await create();
+    const line = doc.lines[0];
+    await counts(
+      doc.id,
+      doc.lines.map((l: any) => ({
+        detailId: l.id,
+        actualQuantity: l.id === line.id ? '12.250' : '10.100',
+        discrepancyReason: 'Fictional idempotency reason',
+      })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(200);
+    const first = await db.inventoryTransaction.count();
+
+    // Duyệt lần 2 -> 409 (đợt đã APPROVED), KHÔNG ghi thêm dòng sổ.
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(409);
+    expect(await db.inventoryTransaction.count()).toBe(first);
+  });
+
+  it('BA 2026-12-06: 2 request duyệt song song chỉ ghi 1 lần', async () => {
+    const doc = await create();
+    const line = doc.lines[0];
+    await counts(
+      doc.id,
+      doc.lines.map((l: any) => ({
+        detailId: l.id,
+        actualQuantity: l.id === line.id ? '12.250' : '10.100',
+        discrepancyReason: 'Fictional concurrent approve reason',
+      })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    const results = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/v1/stocktakes/' + doc.id + '/approve')
+        .auth(generalToken, { type: 'bearer' }),
+      request(app.getHttpServer())
+        .post('/api/v1/stocktakes/' + doc.id + '/approve')
+        .auth(generalToken, { type: 'bearer' }),
+    ]);
+    expect(results.filter((r) => r.status === 200).length).toBe(1);
+    expect(results.filter((r) => r.status === 409).length).toBe(1);
+    const movements = await db.inventoryTransaction.findMany({
+      where: { sourceType: 'STOCKTAKE_ADJUSTMENT', sourceId: doc.id },
+    });
+    expect(movements.length).toBe(1);
+  });
+
+  it('BA 2026-12-06: delta âm làm tồn âm -> 409 INSUFFICIENT_STOCK, rollback, không đổi trạng thái', async () => {
+    const doc = await create();
+    const line = doc.lines[0];
+    // Sổ lúc tạo đợt = 10.100. Đếm 0 -> delta -10.100.
+    // Nhưng trước khi duyệt, tồn bị XUẤT hết -> delta âm làm tồn âm.
+    await counts(
+      doc.id,
+      doc.lines.map((l: any) => ({
+        detailId: l.id,
+        actualQuantity: l.id === line.id ? '0' : '10.100',
+        discrepancyReason: 'Fictional negative stock reason',
+      })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    // Xuất hết tồn hiện tại (điều chỉnh giả để tồn = 0).
+    await db.inventory.updateMany({
+      where: {
+        warehouseId: fixture.warehouse.id,
+        materialCode: line.materialCode,
+      },
+      data: { closingStock: '0' },
+    });
+    const movementsBefore = await db.inventoryTransaction.count();
+
+    const rejected = await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(409);
+    expect(rejected.body.code).toBe('INSUFFICIENT_STOCK');
+    expect(
+      (await db.stockTakeNote.findUniqueOrThrow({ where: { id: doc.id } }))
+        .status,
+    ).toBe('PENDING_APPROVAL');
+    expect(await db.inventoryTransaction.count()).toBe(movementsBefore);
+  });
+
+  it('BA 2026-12-06: SALES bị 403 khi duyệt; KTT có quyền được duyệt', async () => {
+    const doc = await create();
+    await counts(
+      doc.id,
+      doc.lines.map((l: any) => ({ detailId: l.id, actualQuantity: '10.100' })),
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/submit')
+      .auth(warehouseToken, { type: 'bearer' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(salesToken, { type: 'bearer' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/v1/stocktakes/' + doc.id + '/approve')
+      .auth(generalToken, { type: 'bearer' })
+      .expect(200);
   });
   it('rejects malformed quantities/foreign details and JWT without permission', async () => {
     const doc = await create();
@@ -368,9 +540,14 @@ describe('Stocktake PostgreSQL + AppModule + JWT (real adapters)', () => {
       .post('/api/v1/stocktakes/' + explained.id + '/approve')
       .auth(generalToken, { type: 'bearer' })
       .expect(200);
-    expect(await balances()).toEqual(before);
+    // BA 2026-12-06: duyệt GHI BÚT TOÁN ĐIỀU CHỈNH -> tồn thay đổi theo
+    // delta (đếm 12.000 so với sổ 10.100 -> +1.900 mỗi dòng).
+    const after = await balances();
+    expect(
+      after.every((b) => b.closingStock!.toFixed(3) === '12.000'),
+    ).toBe(true);
+    expect(await balances()).not.toEqual(before);
   });
-
   it('serializes concurrent counts so only one request records a detail', async () => {
     const doc = await create();
     const detailId = doc.lines[0].id;

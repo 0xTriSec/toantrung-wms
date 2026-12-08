@@ -1,0 +1,30 @@
+| 1 | `01001/2026/HÐCCTB` | MHL Q5 out 01001/2026/HÐCCTB | R4 |
+| 2 | `BGSC 17.02.2026` | Thay modul MHL Outdoor BGSC 17.02.2026 | R4 |
+| 3 | `BG 61.08.2026` | Dây HDMI Phát sinh_GTVT giảng đường A | R4 |
+| 4 | `01701/2026/HÐCCTB` | MHL P10 Full Pecc2 01701/2026/HÐCCTB | R4 |
+| 5 | `03103/2026/HÐCCTB` | Bảng điện tử P5 03103/2026/HÐCCTB | R4 |
+| 6 | `00101/2026/HÐCCTB` | Bảng An Toàn Lao Động - Hùng Phát Gò Công | R4 |
+| 7 | `BG 15.02.2026` | Dời màn hình trường Việt Mỹ BG 15.02.2026 | R4 |
+| 8 | `19912/2025/HÐCCTB` | Linh kiện Đh Bách Khoa phát sinh 19912/2025/HÐCCTB | R4 |
+| 9 | `04904/2026/HÐCCTB` | MHL Q2.5 Indoor_Spice Box GIGA Mall Đà Nẵng | R4 |
+| 10 | `BGSC 13.02.2026` | Dời MHL Q2.5P in BGSC 13.02.2026 | R4 |
+| 11 | `BG 58.07.2026` | Tháo 02 MHL P3.0_P10 SVF Holding | R4 |
+| 12 | `BGSC 89.09.2026` | Sửa MHL Outdoor lỏng dây | R4 |
+| 13 | `1507/2026/HĐKT-ĐHAG-` | ĐẠI HỌC AN GIANG - P1.86 GKGD | R4 |
+| 14 | `BG 28.03.2026` | Dịch vụ cài đặt âm thanh thông báo BG 28.03.2026 | R4 |
+| 15 | `BG 58.08.2026` | Lắp bảng cũ_CAOFINE Hai Bà Trưng | R4 |
+| 16 | `08506/2026/HÐCCTB` | THIÊN ƯNG -  FOOTLOCKER HẠ LONG (HN) | R4 |
+| 17 | `BG 53.06.2026` | LẮP ĐẶT MH LED - TRƯỜNG SPKT | R4 |
+| 18 | `07106/2026/HÐCCTB` | MHL ĐH HOA SEN - THÀNH THÁI | R4 |
+| 19 | `06805/2026/HÐCCTB` | MHL PHÒNG HỌP BX MIỀN ĐÔNG | R4 |
+| 20 | `BG 04.01.2025` | Bảng Led bóng đá BG 04.01.2025 | R4 |
+| 21 | `01501/2026/HÐCCTB` | MHL Q3.0HI UBND xã La Dạ 01501/2026/HÐCCTB | R4 |
+| 22 | `BGSC 11.01.2026` | Thay dây nguồn PNJ Bà Triệu BGSC 11.01.2026 | R4 |
+| 23 | `BGSC 49.05.2026` | Thay nguồn MHL Indoor | R4 |
+| 24 | `06705/2026/HÐCCTB` | MHL P2.5 Converse_Aeon Bình Dương | R4 |
+| 25 | `01902/2026/HÐCCTB` | Màn hình led Q2HI CA Phường Tân Sơn Hòa | R4 |
+| 26 | `BG 45.05.2026` | Đồng hồ Điện tử treo tường | R4 |
+| 27 | `BGSC 30.03.2026` | Sửa MHL P3 indoor Go Bến Tre BGSC 30.03.2026 | R4 |
+| 28 | `07005/2026/HÐCCTB` | MHL P2.5 IN - CAFE MỘC | R4 |
+| 29 | `BG 26.03.2026` | Bảng đồng hồ nhiệt độ Lộc Nương BG 26.03.2026 | R4 |
+| 30 | `00601/2026/HÐCCTB` | MHL Q3 out Amuse Spa 00601/2026/HÐCCTB | R4 |

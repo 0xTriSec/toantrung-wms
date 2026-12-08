@@ -1,5 +1,13 @@
 import { auditLogMockData } from "./auditLogdata";
 import { api } from "../../services/api";
+import {
+  ALL_INBOUND_AUDIT_ACTIONS,
+  ALL_OUTBOUND_AUDIT_ACTIONS,
+  ALL_RECOVERY_AUDIT_ACTIONS,
+  ALL_STOCKTAKE_AUDIT_ACTIONS,
+  INBOUND_STATUS_CHANGE_REASON,
+  type AuditActionGroup,
+} from "./auditActions";
 
 import type {
   AuditLogData,
@@ -38,6 +46,14 @@ export interface FetchAuditLogsParams {
   q?: string;
   action?: string;
   entity?: string;
+  /**
+   * Nhóm hành động (H2 — BA 2026-12-06).
+   *
+   * Vì sao: sau khi tách `INBOUND_STATUS_CHANGE` khỏi `INBOUND_UPDATE`,
+   * kế toán lọc "lệnh nhập" vẫn phải thấy CẢ bản ghi cũ lẫn bản ghi mới.
+   * API lọc theo danh sách đầy đủ của nhóm nên không sót dòng nào.
+   */
+  actionGroup?: AuditActionGroup;
 }
 
 export interface AuditLogApiItem {
@@ -87,6 +103,15 @@ function mapRawActionToEntryAction(raw: string): AuditLogEntry["action"] {
   // vì "OUTBOUND_REJECT" không chứa "CANCEL", nhưng "REJECT" phải được ưu tiên
   // để không bị gộp nhầm vào "cancel".
   if (upper.includes("REJECT")) return "reject";
+  /**
+   * H2 (BA 2026-12-06): hành động CHUYỂN TRẠNG THÁI phiếu nhập.
+   *
+   * Vì sao map về "edit": badge "Sửa" hiện đúng nghĩa "thay đổi trạng thái phiếu",
+   * còn "Xác nhận" / "Hủy" đã có mã riêng (`INBOUND_CONFIRM` / `INBOUND_CANCEL`).
+   * Kiểm tra TRƯỚC "CANCEL"/"CONFIRM" vì `INBOUND_STATUS_CHANGE` không chứa
+   * hai từ đó, nhưng để an toàn khi BA bổ sung hành động mới.
+   */
+  if (upper.includes("STATUS_CHANGE")) return "edit";
   if (upper.includes("CANCEL")) return "cancel";
   // Duyệt (APPROVE) và xác nhận ghi sổ (CONFIRM) đều là bước xác nhận;
   // gộp về "confirm" để badge hiển thị "Xác nhận" thay vì "Điều chỉnh" gây hiểu nhầm.
@@ -257,6 +282,32 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
     ? describeRecoveryLineDiff(detail)
     : null;
   // G5: hiển thị giá trị cũ/mới bằng tiếng Việt nghiệp vụ.
+  /**
+   * H2 (BA 2026-12-06): hành động CHUYỂN TRẠNG THÁI phiếu nhập.
+   *
+   * BE ghi `detail.statusChange = { fromStatus, toStatus, reason, changedFields }`.
+   * Hiển thị "Nháp -> NCC đã nhận đơn" bằng NHÃN NGHIỆP VỤ (không hiện mã thô).
+   */
+  const statusChange = (detail["statusChange"] ?? null) as
+    | {
+        fromStatus?: string | null;
+        toStatus?: string | null;
+        reason?: string | null;
+        changedFields?: string[] | null;
+      }
+    | null;
+  const fromStatusLabel = statusChange?.fromStatus
+    ? (INBOUND_STATUS_CHANGE_REASON[statusChange.fromStatus] ??
+      statusChange.fromStatus)
+    : "";
+  const toStatusLabel = statusChange?.toStatus
+    ? (INBOUND_STATUS_CHANGE_REASON[statusChange.toStatus] ??
+      statusChange.toStatus)
+    : "";
+  const statusChangeSummary =
+    fromStatusLabel && toStatusLabel
+      ? `Trạng thái: ${fromStatusLabel} -> ${toStatusLabel}`
+      : "";
   const oldValue = recoveryLineDiff
     ? recoveryLineDiff.before
     : beforeStatus
@@ -266,9 +317,11 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
         : "—";
   const newValue = recoveryLineDiff
     ? recoveryLineDiff.after
-    : afterStatus
-      ? `Trạng thái: ${viStatus(afterStatus)}`
-      : cancelReason || rejectReason || note || "—";
+    : statusChangeSummary
+      ? statusChangeSummary
+      : afterStatus
+        ? `Trạng thái: ${viStatus(afterStatus)}`
+        : cancelReason || rejectReason || note || "—";
   // PHIẾU THU HỒI (BA 2026-11-29 lần 2): BE ghi action `RECOVERY_RETURN_CREATE`.
   const isRecoveryReturn = entity === "recovery-return";
   /**
@@ -288,6 +341,7 @@ export function mapAuditItemToEntry(item: AuditLogApiItem): AuditLogEntry {
   const isRecoveryCancel =
     isRecoveryReturn && upperRaw.includes("RECOVERY_RETURN_CANCEL");
   const reason =
+    statusChange?.reason?.trim() ||
     (isRecoveryUpdate
       ? "Điều chỉnh phiếu thu hồi — sửa số lượng/tình trạng vật tư tại chỗ, giữ nguyên số chứng từ"
       : "") ||
@@ -372,6 +426,7 @@ export async function fetchAuditLogs(
       ...(params.q?.trim() ? { q: params.q.trim() } : {}),
       ...(params.action ? { action: params.action } : {}),
       ...(params.entity ? { entity: params.entity } : {}),
+      ...(params.actionGroup ? { actionGroup: params.actionGroup } : {}),
     },
   });
   const data = res.data as AuditLogApiResponse;

@@ -42,7 +42,7 @@ Module lạ trong code nhưng không có trong AppRoutes/Sidebar: delivery-reque
 - K6 Đồng bộ chéo: sau mỗi ghi K3/K4 kiểm Nhật ký, DS nhập, DS xuất, Tồn (3 nhóm), Thẻ kho, Báo cáo, Dashboard, Gợi ý, chi tiết VT; Ctrl+F5; logout/login; phiên B; localStorage/sessionStorage không chứa nghiệp vụ; ghi cơ chế refresh (30s polling journal).
 - K7 Lịch sử: chuỗi tạo→sửa1→sửa2→hủy (nháp) cho 1 nhập + 1 xuất; version+1; nhãn state; lý do hủy; ai/khi nào; audit-log + audit_logs DB.
 - K8 Tồn: 3 nhóm; đầu/nhập/xuất/cuối; tay 5 mã (gồm QA-UAT- + 3 mã BA); lọc kho/ngày; chi tiết; thẻ kho; xuất Excel mở file đối chiếu.
-- K9 Kiểm kê: tạo đợt (snapshot), nhập đếm, lệch bắt giải trình, gửi/duyệt; không tự đổi tồn; đếm lại bị chặn; 2 phiên; file Asia .xlsx; ai đếm/ai duyệt.
+- K9 Kiểm kê: tạo đợt (snapshot), nhập đếm, lệch bắt giải trình, gửi/duyệt; duyệt ghi bút toán điều chỉnh (tồn hệ thống = số thực kiểm); đếm lại bị chặn (STOCKTAKE_LOCKED); 2 phiên; file Asia .xlsx; ai đếm/ai duyệt.
 - K10 Gợi ý nhập: hạ tồn dưới ngưỡng bằng phiếu xuất CONFIRMED → nhãn Dưới ngưỡng/Sắp chạm/HẾT HÀNG; Tạo lệnh nhập prefill; xác nhận xong gợi ý cập nhật.
 - K11 Thu hồi: gợi ý tái sử dụng cho công trình mới; chọn/bỏ qua; không xuất âm; nếu rule chưa chốt ghi CHỜ BA.
 - K12 Người dùng: tạo QA-UAT- user, gán role, login thử, đổi role, khóa/mở, reset MK approve/reject, mustChangePassword, không tự khóa, không khóa GA cuối, lịch sử.

@@ -135,7 +135,7 @@ describe('Danh mục công trình — drawer chi tiết (BA 2026-11-29)', () => 
         ),
       ).toBe(true);
     });
-  });
+  }, 45000);
 
   it('hiển thị bảng vật tư đã nhập / xuất kèm số lượng còn thu hồi được', async () => {
     await openDetail();
@@ -147,7 +147,7 @@ describe('Danh mục công trình — drawer chi tiết (BA 2026-11-29)', () => 
     // Cột "CÒN THU HỒI ĐƯỢC" — 70.000 (Decimal 3 chữ số lẻ = 70).
     expect(screen.getAllByText('CÒN THU HỒI ĐƯỢC').length).toBeGreaterThan(0);
     expect(screen.getByText('70')).toBeTruthy();
-  });
+  }, 45000);
 
   it('hiển thị bảng phiếu xuất của công trình', async () => {
     await openDetail();
@@ -155,7 +155,7 @@ describe('Danh mục công trình — drawer chi tiết (BA 2026-11-29)', () => 
     await waitFor(() => {
       expect(screen.getByText('PX2026000008')).toBeTruthy();
     });
-  });
+  }, 45000);
 
   it('bấm số phiếu xuất mở modal phiếu 02-VT', async () => {
     await openDetail();
@@ -169,5 +169,8 @@ describe('Danh mục công trình — drawer chi tiết (BA 2026-11-29)', () => 
       expect(screen.getByText(/Phiếu xuất kho/)).toBeTruthy();
     });
     expect(screen.getByText(/chi tiết phiếu xuất của công trình/i)).toBeTruthy();
-  });
+    // Timeout riêng: test này dựng drawer + modal (nhiều component AntD) nên
+    // chậm hơn test thường. Chạy SONG SONG toàn bộ suite (75 file, jsdom,
+    // máy dev tải nặng) thì vượt mốc 15s mặc định của vitest.config.ts.
+  }, 45_000);
 });

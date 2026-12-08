@@ -8,11 +8,13 @@ import {
   Card,
   Empty,
   Space,
+  Tabs,
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import ActivityHistoryTab from '../audit-log/ActivityHistoryTab';
 import { useAuth } from '../auth/AuthContext';
 import { getReceiptById } from './receiptStorage';
 import { fetchInboundVoucher } from './inboundVoucherApi';
@@ -162,6 +164,12 @@ export default function InboundVoucherDetailPage() {
         </Text>
       </div>
 
+      <Tabs
+        defaultActiveKey="voucher"
+        items={[{
+          key: "voucher",
+          label: "Nội dung phiếu",
+          children: (
       <Card bodyStyle={{ padding: 24 }} style={{ maxWidth: 900, margin: '0 auto', boxShadow: '0 2px 12px rgb(15 60 107 / 8%)' }}>
         <VoucherPrint02VT
           kind="inbound"
@@ -183,6 +191,19 @@ export default function InboundVoucherDetailPage() {
           }))}
         />
       </Card>
+          ),
+        },
+        {
+          key: "activity",
+          label: "Lịch sử hoạt động",
+          children: (
+            <div style={{ maxWidth: 900, margin: '0 auto' }}>
+              <ActivityHistoryTab entityId={id ?? ''} actionGroup="inbound" />
+            </div>
+          ),
+        },
+      ]}
+      />
     </div>
   );
 }

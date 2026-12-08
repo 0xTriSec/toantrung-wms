@@ -984,6 +984,14 @@
   font-weight: 600;
 }
 
+/* BA 2026-12-06: ô hiển thị "chưa có dữ liệu" (chưa tải file Asia) — dùng
+   chữ xám nhạt để phân biệt rõ với số 0 (0 là số thật). */
+.st-muted {
+  color: #98a4b3;
+  font-style: italic;
+  font-weight: 400;
+}
+
 .st-count-warning {
   min-height: 38px;
   padding: 10px 14px;

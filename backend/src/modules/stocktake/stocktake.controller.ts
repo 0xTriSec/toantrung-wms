@@ -46,7 +46,7 @@ import { StocktakeService } from './stocktake.service';
 @ApiResponse({
   status: 409,
   description:
-    'DOCUMENT_EXISTS / ALREADY_COUNTED / STOCKTAKE_NOT_EDITABLE / TRANSACTION_CONFLICT',
+    'DOCUMENT_EXISTS / ALREADY_COUNTED / STOCKTAKE_LOCKED / TRANSACTION_CONFLICT / INSUFFICIENT_STOCK',
 })
 @RequirePermissions('stocktake:manage')
 @Controller('stocktakes')
@@ -77,7 +77,8 @@ export class StocktakeController {
   }
   @Patch(':id/counts')
   @ApiOperation({
-    summary: 'Ghi nhận lần kiểm đếm đầu tiên; không cập nhật tồn kho',
+    summary:
+      'Ghi nhận lần kiểm đếm đầu tiên; chỉ được khi đợt còn ở trạng thái nhập (IN_PROGRESS)',
   })
   @ApiOkResponse({ type: StocktakeResponseDto })
   recordCounts(
@@ -91,7 +92,8 @@ export class StocktakeController {
   @HttpCode(200)
   @RequirePermissions('stocktake:manage')
   @ApiOperation({
-    summary: 'Gửi kết quả kiểm kê để xem xét, không điều chỉnh tồn',
+    summary:
+      'Gửi kết quả kiểm kê để xem xét; khóa số thực kiểm, chưa điều chỉnh tồn',
   })
   submit(
     @CurrentUser() actor: AuthUser,
@@ -102,7 +104,10 @@ export class StocktakeController {
   @Post(':id/approve')
   @HttpCode(200)
   @RequirePermissions('stocktake:approve')
-  @ApiOperation({ summary: 'Duyệt kết quả kiểm kê, không tự điều chỉnh tồn' })
+  @ApiOperation({
+    summary:
+      'Duyệt chênh lệch và ghi bút toán điều chỉnh vào sổ kho (delta = thực kiểm - tồn lúc đếm)',
+  })
   approve(
     @CurrentUser() actor: AuthUser,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

@@ -20,6 +20,10 @@ RUN chown -R node:node /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+# tsconfig.json bat buoc cho `npm run prisma:seed` (ts-node): khong co no, ts-node khong
+# tim thay cau hinh TypeScript nen Node 20 xu ly file .ts nhu ESM va bao loi
+# "Unknown file extension .ts" -> seed that bai, deploy bi block o buoc 7/8.
+COPY --from=build --chown=node:node /app/tsconfig.json ./tsconfig.json
 COPY --from=build --chown=node:node /app/prisma ./prisma
 USER node
 EXPOSE 3000

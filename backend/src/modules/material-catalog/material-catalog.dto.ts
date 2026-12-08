@@ -79,6 +79,14 @@ export class MaterialResponseDto extends CatalogResponseDto {
   @ApiProperty() category!: string;
   @ApiProperty() unit!: string;
   @ApiProperty({ type: String, nullable: true }) spctCode!: string | null;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng của vật tư.
+   *   INTEGER = nhập/xuất bằng số nguyên dương (mặc định).
+   *   DECIMAL = cho phép tối đa 3 chữ số thập phân.
+   * FE dùng trường này để đặt `precision`/`step` cho ô nhập số lượng.
+   */
+  @ApiProperty({ enum: ['INTEGER', 'DECIMAL'], example: 'INTEGER' })
+  quantityType!: 'INTEGER' | 'DECIMAL';
 }
 
 export class MaterialPageDto extends CatalogPageDto {

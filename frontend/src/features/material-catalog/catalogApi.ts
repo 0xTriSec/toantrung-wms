@@ -29,6 +29,11 @@ export interface MaterialApi {
   category: string;
   unit: string;
   spctCode: string | null;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng — 'INTEGER' (mặc định) | 'DECIMAL'.
+   * FE dùng để đặt precision/step cho ô nhập số lượng.
+   */
+  quantityType?: 'INTEGER' | 'DECIMAL';
 }
 
 export interface SupplierApi {

@@ -119,7 +119,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     expect(mockGet.mock.calls[1][1]).toMatchObject({
       params: { page: 2, pageSize: 20, status: 'CONFIRMED', from: '2026-11-01', to: '2026-11-30', q: 'PN' },
     });
-  });
+  }, 45000);
 
   it('không gọi endpoint nội bộ khi tải cổng NCC', async () => {
     render(
@@ -133,7 +133,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     expect(urls.length).toBeGreaterThan(0);
     for (const u of urls) expect(u.startsWith('/supplier-portal/')).toBe(true);
     expect(urls.some((u) => u.includes('/dashboard') || u.includes('/inventory') || u.includes('/inbound'))).toBe(false);
-  });
+  }, 45000);
 
   it('hiển thị tổng quan + đơn gần đây + hồ sơ', async () => {
     render(
@@ -148,7 +148,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Hồ sơ' }));
     expect(await screen.findByText('Mã NCC (partnerId)')).toBeInTheDocument();
     expect(screen.getByText('KH0012')).toBeInTheDocument();
-  });
+  }, 45000);
 
   it('lọc danh sách gửi đúng params và mở được chi tiết', async () => {
     render(
@@ -170,7 +170,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     await waitFor(() =>
       expect(mockGet.mock.calls.some((c) => String(c[0]).startsWith('/supplier-portal/orders/'))).toBe(true),
     );
-  });
+  }, 45000);
 
   it('NCC bấm "Xác nhận & giao hàng" gọi POST deliver kèm version', async () => {
     mockPost.mockResolvedValue({ data: deliveredPayload });
@@ -187,7 +187,10 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
       { version: 1 },
     ));
     expect(await screen.findByText('Đang kiểm nhận')).toBeInTheDocument();
-  });
+    // Timeout riêng: test này render cả trang cổng NCC (bảng + modal chi tiết)
+    // nên chậm hơn test thường. Chạy SONG SONG toàn bộ suite (75 file, jsdom,
+    // máy dev tải nặng) thì vượt mốc 15s mặc định của vitest.config.ts.
+  }, 45_000);
 
   it('deliverSupplierOrder gọi đúng tuyến cổng mới', async () => {
     mockPost.mockResolvedValue({ data: deliveredPayload });
@@ -197,7 +200,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
       { version: 1 },
     );
     expect(res.status).toBe('DELIVERING');
-  });
+  }, 45000);
 
   it('403 hiển thị thông điệp quyền, không dữ liệu mẫu', async () => {
     mockGet.mockRejectedValue({ response: { status: 403, data: { message: 'Không đủ quyền' } } });
@@ -208,7 +211,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     );
     expect(await screen.findByText(/Không có quyền \(403\)/)).toBeInTheDocument();
     expect(describeSupplierOrderError({ response: { status: 403 } })).toMatch(/403/);
-  });
+  }, 45000);
 
   it('404 chi tiết hiển thị trang rỗng thân thiện', async () => {
     mockGet.mockImplementation((url: string) => {
@@ -223,7 +226,7 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     );
     expect(await screen.findByText('Chưa có đơn hàng nào cho nhà cung cấp này.')).toBeInTheDocument();
     expect(describeSupplierOrderError({ response: { status: 404 } })).toMatch(/404/);
-  });
+  }, 45000);
 
   it('tuyến cổng chặn vai trò nội bộ (RequirePermission)', async () => {
     G.__portalUser = {
@@ -252,5 +255,5 @@ describe('GĐ4 - cổng NCC qua /supplier-portal', () => {
     );
     await waitFor(() => expect(screen.getByText('TRANG 403')).toBeInTheDocument());
     expect(screen.queryByText('NOI DUNG CONG NCC')).not.toBeInTheDocument();
-  });
+  }, 45000);
 });

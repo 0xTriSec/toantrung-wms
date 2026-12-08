@@ -26,6 +26,12 @@ import {
   fillMaterialsFromSuggestions,
 } from './recoverySuggestions';
 import { fetchProjectSites } from '../material-catalog/catalogApi';
+import {
+  isQuantityAllowed,
+  normalizeQuantityType,
+  quantityErrorMessage,
+  quantityPrecision,
+} from '../quantity-type';
 
 const { Text } = Typography;
 
@@ -35,6 +41,10 @@ interface MaterialOption {
   unit: string;
   category?: string;
   isActive?: boolean;
+  /**
+   * H1 (BA 2026-12-06): loại số lượng — 'INTEGER' (mặc định) | 'DECIMAL'.
+   */
+  quantityType?: 'INTEGER' | 'DECIMAL';
 }
 
 
@@ -298,6 +308,28 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
       ['materials', rowIndex, 'materialGroup'],
       'category' in selected ? selected.category : '',
     );
+    // H1 (BA 2026-12-06): nhớ loại số lượng của vật tư để ô nhập dùng đúng
+    // precision/step (nguyên dương vs tối đa 3 chữ số lẻ).
+    if ('quantityType' in selected) {
+      form.setFieldValue(
+        ['materials', rowIndex, 'quantityType'],
+        normalizeQuantityType(selected.quantityType),
+      );
+    }
+  };
+
+  /**
+   * H1 (BA 2026-12-06): loại số lượng của dòng hiện tại.
+   * Ưu tiên giá trị đã lưu trong form; nếu chưa có thì tra danh mục theo mã.
+   */
+  const lineQuantityType = (rowIndex: number): 'INTEGER' | 'DECIMAL' => {
+    const stored = materials[rowIndex]?.quantityType;
+    if (stored) return normalizeQuantityType(stored);
+    const code = materials[rowIndex]?.materialCode;
+    const found = code
+      ? materialOptions.find((item) => item.code === code)
+      : undefined;
+    return normalizeQuantityType(found?.quantityType);
   };
 
   return (
@@ -356,29 +388,43 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 title: 'SL PHIẾU GIAO',
                 dataIndex: 'quantity',
                 width: 120,
-                render: (_, field) => (
-                  <Form.Item
-                    name={[field.name, 'quantity']}
-                    rules={[
-                      { required: true, message: 'Nhập số lượng' },
-                      { type: 'number', validator: (_, value) =>
-                        value == null || (Number.isFinite(value) && value > 0)
-                          ? Promise.resolve()
-                          : Promise.reject(new Error('Số lượng phải lớn hơn 0')) },
-                    ]}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <InputNumber
-                      disabled={readOnly}
-                      min={0}
-                      placeholder="Theo phiếu"
-                      controls={false}
-                      formatter={formatThousandVN}
-                      parser={parseThousandVN}
-                      style={{ width: '100%' }}
-                    />
-                  </Form.Item>
-                ),
+                render: (_, field) => {
+                  // H1 (BA 2026-12-06): ô số lượng bám đúng loại của vật tư —
+                  // INTEGER: precision 0 / step 1; DECIMAL: precision 3 / step 0.001.
+                  const qType = lineQuantityType(field.name);
+                  const precision = quantityPrecision(qType);
+                  return (
+                    <Form.Item
+                      name={[field.name, 'quantity']}
+                      rules={[
+                        { required: true, message: 'Nhập số lượng' },
+                        { type: 'number', validator: (_, value) => {
+                          if (value == null) return Promise.resolve();
+                          if (!Number.isFinite(value) || value <= 0) {
+                            return Promise.reject(new Error('Số lượng phải lớn hơn 0'));
+                          }
+                          if (!isQuantityAllowed(value, qType)) {
+                            return Promise.reject(new Error(quantityErrorMessage(qType)));
+                          }
+                          return Promise.resolve();
+                        } },
+                      ]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber
+                        disabled={readOnly}
+                        min={0}
+                        placeholder="Theo phiếu"
+                        controls={false}
+                        precision={precision.precision}
+                        step={precision.step}
+                        formatter={formatThousandVN}
+                        parser={parseThousandVN}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  );
+                },
               },
               {
                 title: 'ĐƠN GIÁ',
@@ -493,20 +539,27 @@ export default function ReceiptMaterialList({ readOnly = false }: { readOnly?: b
                 title: 'SL KIỂM ĐẾM',
                 dataIndex: 'countedQuantity',
                 width: 130,
-                render: (_, field) => (
-                  <Form.Item name={[field.name, 'countedQuantity']} style={{ marginBottom: 0 }}>
-                    <InputNumber
-                      aria-label={'Số lượng thực nhận dòng ' + (field.name + 1)}
-                      disabled={readOnly}
-                      min={0}
-                      placeholder="0"
-                      controls={false}
-                      formatter={formatThousandVN}
-                      parser={parseThousandVN}
-                      style={{ width: '100%' }}
-                    />
-                  </Form.Item>
-                ),
+                render: (_, field) => {
+                  // H1 (BA 2026-12-06): số lượng kiểm đếm cũng bám loại vật tư.
+                  const qType = lineQuantityType(field.name);
+                  const precision = quantityPrecision(qType);
+                  return (
+                    <Form.Item name={[field.name, 'countedQuantity']} style={{ marginBottom: 0 }}>
+                      <InputNumber
+                        aria-label={'Số lượng thực nhận dòng ' + (field.name + 1)}
+                        disabled={readOnly}
+                        min={0}
+                        placeholder="0"
+                        controls={false}
+                        precision={precision.precision}
+                        step={precision.step}
+                        formatter={formatThousandVN}
+                        parser={parseThousandVN}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  );
+                },
               },
               {
                 title: 'KẾT QUẢ ĐẾM',

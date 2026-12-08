@@ -1,8 +1,9 @@
 import VoucherPrint02VT from "../../components/VoucherPrint02VT";
 import { memo, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { Button, Modal, Space } from "antd";
+import { Button, Modal, Space, Tabs } from "antd";
 import { PrinterOutlined } from "@ant-design/icons";
+import ActivityHistoryTab from "../audit-log/ActivityHistoryTab";
 
 /**
  * Trạng thái phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
@@ -1000,6 +1001,13 @@ function OutboundList({
           }
         `}</style>
         {!selected ? null : (
+          <Tabs
+            defaultActiveKey="voucher"
+            items={[
+              {
+                key: "voucher",
+                label: "Nội dung phiếu",
+                children: (
           <div style={{ background: '#fff', borderRadius: 24, padding: 24, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'auto' }}>
             <VoucherPrint02VT
               kind="outbound"
@@ -1030,6 +1038,22 @@ function OutboundList({
               </div>
             )}
           </div>
+                ),
+              },
+              {
+                key: "activity",
+                label: "Lịch sử hoạt động",
+                children: (
+                  <div style={{ background: '#fff', borderRadius: 16, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)' }}>
+                    <ActivityHistoryTab
+                      entityId={selected.id ?? ''}
+                      actionGroup="outbound"
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />
         )}
       </Modal>
     </main>

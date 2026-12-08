@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { assertQuantityAllowed } from '../../common/quantity-type';
 import type {
   InventoryBalanceQuery,
   InventoryPostingInput,
@@ -30,7 +31,7 @@ const notFound = (code: string, message: string) => new NotFoundException({ stat
 export class InventoryCoreService implements InventoryPostingPort {
   async postInbound(tx: InventoryTransactionContext, input: InventoryPostingInput): Promise<void> {
     this.validateHeader(input);
-    if (!['INBOUND_VOUCHER', 'GOODS_RECEIPT'].includes(input.sourceType)) {
+    if (!['INBOUND_VOUCHER', 'GOODS_RECEIPT', 'STOCKTAKE_ADJUSTMENT'].includes(input.sourceType)) {
       throw badRequest('INVALID_INVENTORY_SOURCE', 'Nguồn giao dịch không hợp lệ cho nhập kho');
     }
     await this.post(tx, input, 'IN');
@@ -38,7 +39,7 @@ export class InventoryCoreService implements InventoryPostingPort {
 
   async postOutbound(tx: InventoryTransactionContext, input: InventoryPostingInput): Promise<void> {
     this.validateHeader(input);
-    if (!['OUTBOUND_VOUCHER', 'GOODS_ISSUE'].includes(input.sourceType)) {
+    if (!['OUTBOUND_VOUCHER', 'GOODS_ISSUE', 'STOCKTAKE_ADJUSTMENT'].includes(input.sourceType)) {
       throw badRequest('INVALID_INVENTORY_SOURCE', 'Nguồn giao dịch không hợp lệ cho xuất kho');
     }
     await this.post(tx, input, 'OUT');
@@ -106,7 +107,21 @@ export class InventoryCoreService implements InventoryPostingPort {
     `);
 
     const existing = await client.inventoryTransaction.findMany({
-      where: { sourceType: input.sourceType, sourceId: input.sourceId },
+      where: {
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        // BA 2026-12-06 (V2.13 - fix 409 khi duyệt kiểm kê có CẢ tăng và giảm):
+        // chỉ so với bản ghi CÙNG CHIỀU. Một phiếu kiểm kê có thể vừa có
+        // dòng tăng (postInbound -> 'IN') vừa có dòng giảm (postOutbound -> 'OUT');
+        // cả hai dùng chung (sourceType, sourceId) = id phiếu kiểm kê. Trước đây
+        // lần thứ hai nhìn thấy bản ghi của lần đầu -> `samePosting` lệch số
+        // dòng -> 409 INVENTORY_SOURCE_ALREADY_POSTED -> KHÔNG DUYỆT ĐƯỢC.
+        //
+        // An toàn: mỗi dòng chi tiết chỉ có 1 delta nên chỉ thuộc 1 chiều ->
+        // `source_line_key` không trùng giữa IN và OUT -> ràng buộc unique
+        // (sourceType, sourceId, sourceLineKey) vẫn nguyên vẹn.
+        transactionType: direction,
+      },
     });
     if (existing.length) {
       const replayMatches = this.samePosting(existing, lines, {
@@ -148,6 +163,9 @@ export class InventoryCoreService implements InventoryPostingPort {
       });
       if (ref) returnId = ref.id;
     }
+    // STOCKTAKE_ADJUSTMENT: không có receipt/issue/return (bảng stock_take_notes
+    // không được FK từ inventory_transactions theo quyết định BA 2026-12-06).
+    // Truy vết về phiếu gốc qua sourceType + sourceId.
 
     await client.inventoryTransaction.createMany({
       data: lines.map((line) => ({
@@ -243,7 +261,7 @@ export class InventoryCoreService implements InventoryPostingPort {
   private async resolveMaterial(client: Prisma.TransactionClient, idOrCode: string) {
     const material = await client.material.findFirst({
       where: { OR: [{ id: idOrCode }, { code: idOrCode }], isActive: true },
-      select: { code: true },
+      select: { code: true, quantityType: true },
     });
     if (!material) throw notFound('MATERIAL_NOT_FOUND', 'Không tìm thấy vật tư đang hoạt động');
     return material;
@@ -297,7 +315,12 @@ export class InventoryCoreService implements InventoryPostingPort {
       }
       const material = await this.resolveMaterial(client, line.materialId);
       const batch = await this.resolveBatch(client, line.lotId, material.code);
-      const quantity = this.quantity(line.quantity);
+      // H1 (BA 2026-12-06): số lượng phải khớp loại của vật tư — INTEGER thì
+      // không được có phần thập phân, DECIMAL thì tối đa 3 chữ số lẻ.
+      const quantity = assertQuantityAllowed(line.quantity, material.quantityType, {
+        materialCode: material.code,
+        lineLabel: sourceLineKey,
+      });
       const unitPrice = this.money(line.unitPrice);
       result.push({
         sourceLineKey,

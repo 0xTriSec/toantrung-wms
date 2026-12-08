@@ -3,6 +3,9 @@
 > 2026-11-24 (BA): frontend gộp nhật ký thành 1 trang duy nhất `Nhật Ký Nhập - Xuất`
 > (`/inventory/journal`); 2 route cũ `/inventory/journal-in` và `/inventory/journal-out`
 > chỉ còn là redirect tương thích. Không đổi API/BE/số liệu trong tài liệu này.
+>
+> 2026-12-06 (BA): bút toán điều chỉnh **kiểm kê** (`source_type = 'STOCKTAKE_ADJUSTMENT'`)
+> **KHÔNG** hiển thị ở Nhật Ký Nhập – Xuất — xem mục "Phạm vi hiển thị bút toán kiểm kê" bên dưới.
 
 ## Contract
 
@@ -144,6 +147,38 @@ Việc thêm `notifyInventoryChanged` cho các điểm chuyển trạng thái ch
 - `frontend/src/features/inventory/journalStatus.test.ts` — unit test đủ 6 nhánh nhập, 4 nhánh xuất, fallback, giá trị legacy và dữ liệu lỗi.
 - `frontend/src/features/inventory/JournalStatusColumn.test.tsx` — integration test render `InventoryJournalPage`, xác nhận đủ 6 nhãn nhập, 4 nhãn xuất, dòng không gắn phiếu không hiện `Đã ghi sổ`, và modal chi tiết hiện trạng thái động.
 - `backend/src/modules/inventory-journal/prisma-inventory-query.source.spec.ts` — assert SQL chiếu `sourceStatus`, `sourceConfirmedBy` và giữ nguyên `'POSTED'::text AS status`.
+
+## Phạm vi hiển thị bút toán kiểm kê (2026-12-06)
+
+BA phản ánh: `/inventory/journal` (Nhật Ký Nhập – Xuất) hiện dòng **phiếu kiểm kê** (`KK-KCTY-...`) với số lượng `+1` / `-100506.385` → kế toán tưởng là giao dịch nhập/xuất thật, trong khi đó là **chênh lệch đối chiếu tồn kho**.
+
+### Nguyên tắc
+
+Nhật Ký Nhập – Xuất là bảng kê theo **DÒNG PHIẾU** (mỗi dòng = 1 phiếu nhập / phiếu xuất / phiếu thu hồi). Phiếu kiểm kê là **thẻ đối chiếu tồn kho** → không thuộc phạm vi Nhật Ký. Cơ sở kỹ thuật: `InventoryCoreService.postInbound/postOutbound` ghi bút toán kiểm kê với `sourceType = 'STOCKTAKE_ADJUSTMENT'`, adapter ánh xạ thành `sourceType = 'STOCKTAKE'` trong `InventoryMovement`.
+
+### Phạm vi lọc (điểm mấu chốt)
+
+| Tầng | Hành vi | Lý do |
+|---|---|---|
+| `InventoryQueryService.journal()` | **LOẠI** dòng `sourceType === 'STOCKTAKE'` (trước khi tính `total`/phân trang → tổng + số trang khớp) | Nhật Ký là bảng kê dòng phiếu nhập/xuất/thu hồi |
+| `InventoryQueryService.card()` — thẻ kho | **GIỮ** | Bút toán kiểm kê là dòng ghi sổ **thật** → ảnh hưởng tồn; loại bỏ sẽ làm số dư lệch |
+| `InventoryQueryService.report()` — báo cáo tồn | **GIỮ** | Cùng lý do: số dư phải khớp sổ cái |
+| `card()` / `report()` / `journal()` — cùng dùng `load()` | `load()` **KHÔNG** lọc | Lọc ở tầng này sẽ làm lệch số dư thẻ kho + báo cáo |
+| AI Assistant (`prisma-inventory.adapter.ts`) | **GIỮ** | Đọc `inventory_transactions` trực tiếp (không qua `journal()`) → vẫn phân tích tồn có bút toán kiểm kê |
+
+Hằng số + helper: `STOCKTAKE_JOURNAL_SOURCE_TYPE = 'STOCKTAKE'` và `isStocktakeMovement()` trong `inventory-query.service.ts`.
+
+### Không đổi
+
+Schema DB (không migration) · tên bảng/cột · endpoint `GET /inventory-journals` · tên/mẫu response (chỉ bỏ dòng khỏi danh sách trả về) · ma trận quyền · module kiểm kê (`/stocktake` vẫn liệt kê đủ phiếu) · module thẻ kho / báo cáo tồn.
+
+### Kiểm thử
+
+`backend/src/modules/inventory-journal/inventory-query.service.spec.ts` — describe *"BA 2026-12-06: phiếu kiểm kê không hiện ở Nhật Ký Nhập – Xuất"* (4 case): loại khỏi journal + tìm "KK-" trả 0; tổng/phân trang khớp; **thẻ kho + báo cáo KHÔNG bị lọc** (closing 105 = 100 nhập + 5 điều chỉnh); không lọc nhầm `RECEIPT`/`ISSUE`/`RETURN`/`LEDGER`/thiếu `sourceType`.
+
+### Kiểm chứng thật (docker local)
+
+`GET /inventory-journals` quét hết 12 trang / 231 dòng → **0** dòng `KK-*`/`STOCKTAKE` (còn RECEIPT 45, ISSUE 15, LEDGER 171); `?q=KK-` → `total = 0`. Thẻ kho `A35` **vẫn giữ** 2 dòng `KK-KCTY-20261206-F3RH` / `-QUXC` (số dư 372/373). `GET /stock-reports` → 28 nhóm, số dư đúng. `GET /stocktakes` → 15 phiếu. UI `localhost:5173/inventory/journal` chỉ còn phiếu nhập `MH3702014`/`PNK67890` + phiếu xuất `PX2026000032`…
 
 ## Danh sách phiếu xuất kho: thứ tự cột bảng (2026-11-28)
 

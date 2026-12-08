@@ -317,13 +317,17 @@ describe('StocktakeService', () => {
       approvedById: approver.id,
     });
   });
-  it('approve rejects approval before pending', async () => {
+  it('approve rejects approval on a cancelled stocktake', async () => {
     const f = fixture();
     const approver = {
       id: 'general-test',
       permissions: ['stocktake:approve'],
       mustChangePassword: false,
     } as AuthUser;
+    // BA 2026-12-06 (V2.9): duyệt THẲNG đợt IN_PROGRESS được phép.
+    // Vì vậy test này dùng trạng thái CANCELLED (đã kết thúc) để khẳng định
+    // vẫn bị từ chối đúng như cũ.
+    f.record.status = 'CANCELLED';
     await expect(f.service.approve(approver, f.record.id)).rejects.toMatchObject(
       {
         response: { code: 'STOCKTAKE_NOT_PENDING' },

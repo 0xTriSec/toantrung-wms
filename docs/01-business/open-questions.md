@@ -90,4 +90,20 @@ Các quy tắc đã xác nhận được tổng hợp tại [confirmed-business-
 | 32  | Mã SPCT lấy từ hợp đồng nào, nhập tay hay chọn từ danh sách hợp đồng? Hệ thống có bảng hợp đồng không?                                                                                                               | Câu 4       | Chưa hỏi   |             |
 | 33  | Tiến trình đơn nhập (Vừa tạo đơn, Đang giao, Hoàn thành): ai chuyển trạng thái, có thêm trạng thái Hủy hoặc Giao thiếu không?                                                                                        | Câu 5       | Chưa hỏi   |             |
 
+## 7. Câu hỏi phát sinh từ đợt rà soát H0–H4 (2026-12-06)
+
+Nguồn: `E:\UTH-2026\HKDN\DSCV\` — `Vat_tu_thap_phan.xlsx`, `Nguong_canh_bao_nhap_kho.xlsx`,
+`data/DANH MỤC VẬT TƯ.xlsx`.
+Chi tiết đối chiếu: [ba-material-code-mapping-2026-12-06.md](../03-implementation/ba-material-code-mapping-2026-12-06.md).
+
+| STT | Câu hỏi                                                                                                                | Liên quan | Trạng thái | Câu trả lời |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | --------- | ---------- | ----------- |
+| 34  | Ngưỡng cảnh báo tính trên **tồn thực kiểm 24/09** (cột "Tồn thực tế" của file) hay **tồn sổ** (cột "Tồn cuối (sổ)")? `threshold-rules.ts` hiện dùng `inventories.closing_stock`. | H3        | Chưa hỏi   |             |
+| 35  | 11 mã thập phân không có trong danh mục (CAP1.5DENLION, CAP2.5DEN, CAP2.5MAUDO, CAP2.5MAUTE, CAP2.5VANG, CAP2.5XANH, DAYBUS, INOXHOP304, ONGTEO, TOL1MM_1, TOLE0.6MM, TOLE1MM): tạo mã mới hay gộp vào `VTxxx` sẵn có? Nếu tạo mới, đặt mã theo quy ước nào? | H1        | Chưa hỏi   |             |
+| 36  | 122 mã ngưỡng chưa ánh xạ được về mã hệ thống: BA cung cấp bảng ánh xạ `ledger_code` → `catalog_code` cho các mã này? | H3        | Chưa hỏi   |             |
+| 37  | Đơn vị đo của 20 mã thập phân trong file là `Tấm` / `Kg`, nhưng `materials.unit` đang lưu `Cai`. Chốt đơn vị nào khi tạo mã? | H1        | Chưa hỏi   |             |
+| 38  | `quantity_type` gắn theo mã vật tư chi tiết (mỗi dòng thập phân là 1 mã riêng) hay gắn theo nhóm `VTxxx`? Ảnh hưởng: `VT006` có 3 biến thể màu. | H1        | Chưa hỏi   |             |
+| 39  | Điều kiện "tái sử dụng được" của vật tư thu hồi: `usable` / `repair` / `discard` — vật tư `repair` có được đề xuất tái sử dụng không? | H4        | Chưa hỏi   |             |
+| 40  | Bảng `material_thresholds` hiện khoá theo `materialCode`, không có `warehouseId`. Ngưỡng có khác nhau giữa kho cty và kho thu hồi không? | H3        | Chưa hỏi   |             |
+
 

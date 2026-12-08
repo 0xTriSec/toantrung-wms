@@ -10,7 +10,10 @@ import {
   Modal,
   Space,
   Spin,
+  Tabs,
 } from 'antd';
+
+import ActivityHistoryTab from '../audit-log/ActivityHistoryTab';
 
 import type { SavedReceipt } from './receiptForm.types';
 
@@ -111,6 +114,12 @@ export default function ReceiptDetailModal({
           />
         )
       ) : (
+        <Tabs
+          defaultActiveKey="voucher"
+          items={[{
+            key: "voucher",
+            label: "Nội dung phiếu",
+            children: (
         <div style={{ background: '#fff', borderRadius: 24, padding: 24, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)', overflowX: 'auto' }}>
           <VoucherPrint02VT
             kind="inbound"
@@ -133,6 +142,22 @@ export default function ReceiptDetailModal({
             }))}
           />
         </div>
+            ),
+          },
+          {
+            key: "activity",
+            label: "Lịch sử hoạt động",
+            children: (
+              <div style={{ background: '#fff', borderRadius: 16, padding: 16, boxShadow: '0 1px 6px rgb(15 60 107 / 8%)' }}>
+                <ActivityHistoryTab
+                  entityId={receipt?.id ?? ''}
+                  actionGroup="inbound"
+                />
+              </div>
+            ),
+          },
+        ]}
+        />
       )}
     </Modal>
   );

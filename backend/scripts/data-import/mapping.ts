@@ -19,7 +19,14 @@ export type MappingStatus =
   | 'CONTRACT_LIKE_CODE'
   | 'MISSING_MATERIAL_CODE'
   | 'HELD_PENDING_CONFIRMATION'
-  | 'LOW_CONFIDENCE_MATCH';
+  | 'LOW_CONFIDENCE_MATCH'
+  /**
+   * H1 (BA 2026-12-07): dong co so luong thap phan o vat tu `INTEGER`.
+   *
+   * Dong bi loai RIENG (khong lam hong ca file) — cac dong khac trong cung
+   * phieu van duoc ghi binh thuong.
+   */
+  | 'FRACTIONAL_QUANTITY_ON_INTEGER_MATERIAL';
 
 /** Ma CCDC BA tam hoan cho den khi ke toan kho xac nhan (quyet dinh E3). */
 export const HELD_CODES = new Set<string>(['N_G612C_1']);
@@ -252,4 +259,34 @@ export function resolveMaterial(
   }
 
   return { targetCode: '', status: 'UNMATCHED', note: 'Khong tim thay ma vat tu' };
+}
+
+/**
+ * H1 (BA 2026-12-07): so luong co phan le tren vat tu `INTEGER` -> loai DONG do.
+ *
+ * Vì sao loại ở tầng KẾ HOẠCH chứ không để tầng ghi sổ báo lỗi:
+ *   Mỗi voucher trong import là MỘT transaction riêng. Nếu để tầng ghi sổ
+ *   ném lỗi thì CẢ voucher bị rollback — mất luôn các dòng hợp lệ khác trong
+ *   cùng phiếu. Loại ở tầng kế hoạch giúp:
+ *     - dòng lỗi được báo rõ (mã vật tư + số dòng Excel) trong báo cáo,
+ *     - các dòng hợp lệ còn lại vẫn được ghi sổ bình thường.
+ *
+ * @param quantity       số lượng dạng chuỗi (đúng như đọc từ Excel).
+ * @param quantityType   `quantity_type` của vật tư trong danh mục hệ thống.
+ * @returns `null` nếu hợp lệ; nếu không, trả về lý do để báo cáo.
+ */
+export function checkFractionalQuantity(
+  quantity: string,
+  quantityType: string | undefined,
+): string | null {
+  if ((quantityType ?? 'INTEGER').toUpperCase() !== 'INTEGER') return null;
+  const raw = String(quantity ?? '').trim();
+  if (!raw) return null;
+  // Chỉ xét phần thập phân; dùng chuỗi để khỏi lỗi số thực.
+  const dot = raw.indexOf('.');
+  if (dot < 0) return null;
+  const fraction = raw.slice(dot + 1);
+  if (!fraction) return null;
+  if (/^0+$/.test(fraction)) return null; // 5.000 van la so nguyen
+  return `So luong "${raw}" co phan le nhung vat tu chi nhap/xuat bang so nguyen duong`;
 }

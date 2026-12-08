@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { assertQuantityTypeAllowed } from '../../common/quantity-type.guard';
 import type { CreateInboundVoucherDto } from './inbound-voucher.dto';
 import type { Transaction } from './inbound-voucher.ports';
 
@@ -125,6 +126,18 @@ export class InboundCatalogAdapter {
         code: 'INVALID_MATERIAL',
         message: 'Vật tư không hợp lệ',
       });
+    }
+    // H1 (BA 2026-12-07): báo lỗi SỚM khi tạo/sửa phiếu nháp — vật tư
+    // `INTEGER` không được nhập bằng số thập phân. Cờ `ENFORCE_QUANTITY_TYPE`
+    // mặc định TẮT (xem `common/quantity-type.ts`).
+    if (quantity !== undefined) {
+      await assertQuantityTypeAllowed(client, [
+        {
+          materialCode: material.code,
+          quantity,
+          lineLabel: material.code,
+        },
+      ]);
     }
     const lotCode = (lotIdOrCode ?? '').trim();
     if (!lotCode) return { materialCode: material.code, batchId: null };

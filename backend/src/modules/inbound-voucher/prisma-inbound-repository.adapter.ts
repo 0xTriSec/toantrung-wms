@@ -8,6 +8,7 @@ import type {
 } from './inbound-voucher.dto';
 import type { Actor, Transaction } from './inbound-voucher.ports';
 import { normalizeInboundStatus } from './inbound-voucher.status';
+import { INBOUND_AUDIT_ACTIONS } from '../../common/audit-actions';
 import { InboundCatalogAdapter } from './prisma-catalog.adapter';
 
 type ReceiptWithDetails = Prisma.GoodsReceiptNoteGetPayload<{
@@ -570,22 +571,52 @@ export class PrismaInboundRepositoryAdapter {
   async audit(
     tx: Transaction,
     event: {
-      action: 'CREATE' | 'UPDATE' | 'CONFIRM' | 'CANCEL';
+      action: 'CREATE' | 'UPDATE' | 'CONFIRM' | 'CANCEL' | 'STATUS_CHANGE';
       actor: Actor;
       before: InboundVoucherResponseDto | null;
       after: InboundVoucherResponseDto;
+      /**
+       * Chi tiết bổ sung cho hành động CHUYỂN TRẠNG THÁI (H2).
+       *
+       * - `fromStatus` / `toStatus`: trạng thái nguồn / đích (mã nghiệp vụ).
+       * - `reason`: lý do người dùng nhập (VD hàng chưa đủ SL/QC chưa đạt).
+       * - `changedFields`: danh sách field hành động đã đổi (dùng cho UI mở rộng).
+       */
+      statusChange?: {
+        fromStatus?: string;
+        toStatus?: string;
+        reason?: string;
+        changedFields?: string[];
+      };
     },
   ): Promise<void> {
     // Fail-safe: lỗi ghi log TUYỆT ĐỐI không làm hỏng nghiệp vụ phiếu nhập.
     try {
       const client = this.client(tx);
+      const isStatusChange = event.action === 'STATUS_CHANGE';
       const detail = JSON.parse(
-        JSON.stringify({ before: event.before, after: event.after }),
+        JSON.stringify({
+          before: event.before,
+          after: event.after,
+          // H2: thêm khối chi tiết chuyển trạng thái để UI mở rộng hiển thị.
+          ...(isStatusChange
+            ? {
+                statusChange: {
+                  fromStatus: event.statusChange?.fromStatus ?? null,
+                  toStatus: event.statusChange?.toStatus ?? null,
+                  reason: event.statusChange?.reason ?? null,
+                  changedFields: event.statusChange?.changedFields ?? [],
+                },
+              }
+            : {}),
+        }),
       ) as Prisma.InputJsonValue;
       await client.auditLog.create({
         data: {
           actorId: event.actor.userId,
-          action: `INBOUND_${event.action}`,
+          action: isStatusChange
+            ? INBOUND_AUDIT_ACTIONS.STATUS_CHANGE
+            : `INBOUND_${event.action}`,
           entity: 'inbound-voucher',
           entityId: event.after.id,
           detail,

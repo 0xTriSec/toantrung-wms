@@ -185,6 +185,46 @@ function buildDatabaseUrl(database: string): string {
 }
 
 /**
+ * H1 (BA 2026-12-07): doc `quantity_type` cua danh muc vat tu de loai DONG co
+ * so luong thap phan o vat tu `INTEGER`.
+ *
+ * Vì sao doc tu DB (khong hardcode): cot `materials.quantity_type` la noi
+ * su that duy nhat — cung bo voi muc tieu ghi so (inventory-core) va API.
+ *
+ * Neu khong doc duoc (DB khong truy cap / cot chua co) -> tra map rong -> MOI
+ * duong co phan le deu duoc xem la hop le (khong loai gi) -> an toan cho
+ * lich su cua du lieu, va muc do chet theo co `ENFORCE_QUANTITY_TYPE` se lo
+ * dong do o tang ghi so.
+ */
+async function loadQuantityTypes(
+  database: string,
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  // Che do kho thuong khong chi dinh --database -> bo qua (khong loai dong nao).
+  if (!database) return map;
+  let prisma: PrismaClient;
+  try {
+    prisma = new PrismaClient({
+      datasources: { db: { url: buildDatabaseUrl(database) } },
+    });
+  } catch {
+    return map;
+  }
+  try {
+    const rows = await prisma.material.findMany({
+      select: { code: true, quantityType: true },
+    });
+    for (const row of rows) map.set(row.code, row.quantityType);
+  } catch {
+    // Khong doc duoc -> bo qua (khong loai dong nao).
+    return new Map<string, string>();
+  } finally {
+    await prisma.$disconnect();
+  }
+  return map;
+}
+
+/**
  * Ghi nhat ky cho che do kho (dry-run) ra file JSON.
  *
  * Che do kho khong ket noi database nen nhat ky duoc ghi ra file trong thu
@@ -450,12 +490,17 @@ async function main(): Promise<void> {
 
   // 4. Lap ke hoach.
   console.log('[4/6] Lap ke hoach import ...');
+  // H1 (BA 2026-12-07): doc `quantity_type` de loai DONG co so luong thap phan
+  // o vat tu INTEGER (khong lam hong ca file). Khong doc duoc -> bo qua.
+  const quantityTypeByCode = await loadQuantityTypes(options.database);
+  console.log(`  Loai SL da doc: ${quantityTypeByCode.size} ma vat tu`);
   const plan: ImportPlan = buildImportPlan({
     inbound: inboundResult.vouchers,
     outbound: outboundResult.vouchers,
     stocktake,
     mapping,
     catalogCodes: new Set(catalog.keys()),
+    quantityTypeByCode,
     cutoff: options.cutoff,
     openingWarehouseCode: options.openingWarehouse,
     includeOpeningBalance: !options.skipOpeningBalance,

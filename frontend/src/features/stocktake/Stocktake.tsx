@@ -8,6 +8,7 @@ import type {
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ROUTES } from "../../routes/paths";
+import { notifyInventoryChanged } from "../inventory/inventoryRealtime";
 
 import {
   ArrowDownOutlined,
@@ -70,6 +71,10 @@ import {
 import { formatViQty, parseViQtyInput } from "./format";
 import { getPendingNotice } from "./stocktakeNotice";
 import CreateStocktakeModal from "./CreateStocktakeModal";
+import ApproveResultNotice, {
+  EMPTY_NOTICE,
+  type StocktakeNoticeState,
+} from "./ApproveResultNotice";
 
 import "./Stocktake.css";
 
@@ -984,6 +989,9 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   // Logic thật: đợt kiểm kê lấy trực tiếp từ backend.
   // - ?batch=<uuid> → dùng đúng đợt đó (ưu tiên activeDoc, fallback trong docs).
   // - Không có ?batch mà backend đã có danh sách → tự chọn đợt mới nhất (docs[0]).
+  // BA 2026-12-06 (V1.2): `activeDoc` là đợt ĐANG MỞ (được nạp đầy đủ `lines`
+  // ở Stocktake root). Luôn ưu tiên `activeDoc` để không nhảy sang đợt khác khi
+  // F5 / copy link; chỉ fallback `docs[0]` khi chưa có activeDoc.
   const liveDoc: StocktakeDoc | undefined =
     (batchParam && activeDoc && activeDoc.id === batchParam
       ? activeDoc
@@ -1008,6 +1016,11 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
   const [status, setStatus] = useState("all");
   const [warehouse, setWarehouse] = useState("KCTY");
   const [saving, setSaving] = useState(false);
+  // BA 2026-12-06 (V2.11): sau khi Lưu kết quả kiểm kê thành công -> hiện
+  // nút "Đến bước kế tiếp" (bước 3: Xử lý chênh lệch) để người dùng không
+  // phải tự bấm lên thanh bước phía trên. Chỉ hiện khi vừa lưu xong trong
+  // phiên hiện tại (không phải khi F5 -> không gây phiền).
+  const [justSaved, setJustSaved] = useState(false);
   // Giữ chuỗi thô đang gõ (không parse ngay khi gõ) để không mất ký tự đầu,
   // không nhảy con trỏ; chỉ parse khi hiển thị lệch và khi Lưu.
   const [draftCounts, setDraftCounts] = useState<Record<string, string>>({});
@@ -1024,6 +1037,10 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
 
   // Logic thật: rows hiển thị map trực tiếp từ snapshot backend (doc.lines).
   // Asia chỉ để đối chiếu, không phải số tồn hệ thống.
+  // BA 2026-12-06: khi CHƯA tải file Asia, `asia` phải là null (không phải 0)
+  // để cột "Tồn Asia" hiện rõ "chưa có file" và cột "Lệch so với Asia" không
+  // tính ra số giả (đếm 190 - 0 = +190 là sai).
+  const hasAsiaFile = data.asia.items.length > 0;
   const liveRows: CountItem[] = (liveDoc?.lines ?? []).map((line) => {
     const asiaHit = data.asia.items.find(
       (a) => a.code === line.materialCode && (a.lot || "") === (line.batchCode || ""),
@@ -1035,7 +1052,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
       lot: line.batchCode ?? "",
       unit: line.unit ?? "",
       warehouse: liveDoc!.warehouseCode ?? liveDoc!.warehouseId,
-      asia: asiaHit?.asia ?? 0,
+      asia: asiaHit ? asiaHit.asia : null,
       web: formatQty(line.systemQuantity) ?? 0,
       counted: line.isCounted ? formatQty(line.actualQuantity) : null,
       note: line.discrepancyReason ?? "",
@@ -1078,7 +1095,9 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
       (status === "uncounted" && item.counted === null) ||
       (status === "difference" &&
         item.counted !== null &&
-        (item.counted !== item.asia || item.counted !== item.web));
+        // BA 2026-12-06: chênh lệch so với Asia chỉ có nghĩa khi ĐÃ có file
+        // Asia (asia !== null). Không có file -> chỉ so với tồn hệ thống.
+        ((item.asia !== null && item.counted !== item.asia) || item.counted !== item.web));
 
     return (
       matchesSearch &&
@@ -1110,8 +1129,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
     if (!access.canCount) {
       message.error("Bạn không có quyền ghi số thực kiểm.");
       return;
-    }
-    if (!liveDoc) {
+    }    if (!liveDoc) {
       message.error(
         backendFailed
           ? (backendNotice ?? "Không tải được dữ liệu kiểm kê.")
@@ -1148,11 +1166,12 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
       message.success(`Đã ghi ${payloadLines.length} dòng thực kiểm.`);
       setDraftCounts({});
       setDraftNotes({});
+      setJustSaved(true);
       await refreshActive(liveDoc.id);
     } catch (err) {
       const parsed = stocktakeErrorMessage(err);
       if (parsed.code === "ALREADY_COUNTED") message.error("Dòng đã kiểm đếm; cần quy trình kiểm lại có lưu vết.");
-      else if (parsed.code === "STOCKTAKE_NOT_EDITABLE") message.error("Đợt kiểm kê không còn ở bước nhập liệu.");
+      else if (parsed.code === "STOCKTAKE_LOCKED") message.error(parsed.message);
       else if (parsed.status === 403) message.error("Bạn không có quyền ghi số thực kiểm.");
       else message.error(parsed.message);
     } finally {
@@ -1193,7 +1212,19 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
     { title: "TÊN VẬT TƯ", dataIndex: "name", width: 230 },
     { title: "MÃ LÔ", dataIndex: "lot", width: 145 },
     { title: "ĐVT", dataIndex: "unit", width: 65 },
-    { title: "TỒN ASIA", key: "asia", width: 95, render: (_, item) => formatViQty(item.asia) },
+    {
+      title: "TỒN ASIA",
+      key: "asia",
+      width: 105,
+      render: (_, item) =>
+        item.asia === null ? (
+          <span className="st-muted" title="Chưa tải file Excel tồn Asia để đối chiếu">
+            Chưa có file
+          </span>
+        ) : (
+          formatViQty(item.asia)
+        ),
+    },
     { title: "TỒN HỆ THỐNG", key: "web", width: 110, render: (_, item) => formatViQty(item.web) },
     {
       title: "THỰC KIỂM",
@@ -1241,6 +1272,10 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
       width: 135,
       render: (_, item) => {
         if (item.counted === null) return "—";
+        // BA 2026-12-06: chưa có file Asia -> không có số đối chiếu, KHÔNG
+        // tính lệch (trước đây coi Asia = 0 -> ra lệch giả +190/+200).
+        if (item.asia === null)
+          return <span className="st-muted">Chưa có file</span>;
 
         const value = item.counted - item.asia;
 
@@ -1300,7 +1335,7 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
         title="Thực hiện kiểm kê"
         subtitle={
           liveDoc
-            ? `Số tồn hệ thống chốt lúc tạo đợt ${liveDoc.stockTakeNumber}; thực kiểm chỉ ghi một lần, kiểm kê không làm thay đổi tồn kho`
+            ? `Số tồn hệ thống chốt lúc tạo đợt ${liveDoc.stockTakeNumber}; thực kiểm chỉ ghi một lần. Duyệt chênh lệch sẽ ghi bút toán điều chỉnh vào sổ kho theo số thực kiểm.`
             : backendFailed
               ? "Không tải được dữ liệu kiểm kê. Vui lòng kiểm tra mạng và thử lại."
               : "Chưa có đợt kiểm kê nào. Hãy tạo đợt kiểm kê để bắt đầu."
@@ -1461,7 +1496,9 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
         <div className="st-count-warning">
           <InfoCircleOutlined />
           <span>
-            Kiểm kê không làm thay đổi tồn kho. Thực kiểm ghi một lần duy nhất; dòng đã đếm cần quy trình kiểm lại có lưu vết. Gửi duyệt yêu cầu đủ 100% dòng đã đếm và đủ lý do chênh lệch.
+            {/* BA 2026-12-06 (V3): quyết định mới thay thế ghi chú cũ "kiểm kê
+                không làm thay đổi tồn kho". */}
+            Kiểm kê chỉ ghi nhận số thực kiểm; khi duyệt chênh lệch, hệ thống ghi bút toán điều chỉnh vào sổ kho để tồn hệ thống bằng số thực kiểm. Thực kiểm ghi một lần duy nhất; dòng đã đếm cần quy trình kiểm lại có lưu vết. Gửi duyệt yêu cầu đủ 100% dòng đã đếm và đủ lý do chênh lệch.
           </span>
         </div>
 
@@ -1476,6 +1513,23 @@ function StocktakeCounting({ data, access, docs, activeDoc, backendNotice, refre
                   : "Tồn Asia chỉ để đối chiếu. Số tồn hệ thống và thực kiểm giữ nguyên từ lúc tạo đợt."}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
+            {/* BA 2026-12-06 (V2.11): sau khi Lưu kết quả kiểm kê thành công ->
+                nút "Đến bước kế tiếp" sang bước 3 (Xử lý chênh lệch).
+                Chỉ hiện khi vừa lưu xong; dùng `navigate` nên không gọi thêm
+                API nào (giữ nguyên hợp đồng, không ảnh hưởng chức năng khác). */}
+            {justSaved && liveDoc && (
+              <Button
+                type="primary"
+                onClick={() =>
+                  navigate(
+                    `${ROUTES.stocktakeDiscrepancies}?batch=${encodeURIComponent(liveDoc.id)}`,
+                  )
+                }
+                title="Sang bước 3: giải trình nguyên nhân chênh lệch và duyệt"
+              >
+                Đến bước kế tiếp
+              </Button>
+            )}
             {liveDoc?.status === "IN_PROGRESS" && (
               <Button disabled={!access.canCount || saving} onClick={submitLive} loading={saving}>
                 Gửi duyệt
@@ -1517,11 +1571,20 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
   // Không fallback sang toàn bộ danh sách khi đã chọn đợt (?batch=...):
   // tránh duyệt nhầm đợt khác khi đợt đang xem chưa tải kịp.
   // Nếu đợt đang xem chưa nằm trong trang danh sách (phân trang), lấy từ chi tiết đã tải.
-  const batchDocs = batchParam ? liveDocs.filter((d) => d.id === batchParam) : liveDocs;
+  // BA 2026-12-06 (V1.3): luôn bám theo đợt ĐANG CHỌN (activeDoc) để có
+  // đầy đủ `lines` (danh sách `docs` chỉ là snapshot trang đầu, có thể thiếu
+  // dòng và gây màn trắng khi mở thẳng /stocktake/discrepancies).
+  // - Có ?batch=... -> lấy đợt đó từ danh sách, thiếu thì dùng activeDoc.
+  // - Không có ?batch=... -> dùng activeDoc (đợt đang mở, đã nạp đầy đủ).
+  const batchDocs = batchParam ? liveDocs.filter((d) => d.id === batchParam) : [];
   const effectiveDocs =
     batchParam && batchDocs.length === 0 && activeDoc && activeDoc.id === batchParam
       ? [activeDoc]
-      : batchDocs;
+      : batchDocs.length > 0
+        ? batchDocs
+        : activeDoc
+          ? [activeDoc]
+          : [];
 
   const liveDiffs = effectiveDocs.flatMap((doc) =>
     doc.lines
@@ -1550,6 +1613,9 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
   const [reason, setReason] = useState("");
   const [handlingNote, setHandlingNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // BA 2026-12-06 (V2.12): bảng thông báo kết quả duyệt (20s, có nút tắt).
+  const [notice, setNotice] = useState<StocktakeNoticeState>(EMPTY_NOTICE);
+  const closeNotice = useCallback(() => setNotice(EMPTY_NOTICE), []);
 
   // Logic thật: danh sách chênh lệch lấy trực tiếp từ snapshot backend (đã đếm và lệch hệ thống ≠ 0).
   const list: Array<{
@@ -1574,6 +1640,34 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
   });
 
   const selected = list.find((item) => item.id === selectedId) ?? null;
+
+  /**
+   * BA 2026-12-06 (V2): đợt chỉ sửa được khi còn ở trạng thái nhập
+   * (IN_PROGRESS). Đợt đã gửi duyệt / đã duyệt / đã hủy -> khoá toàn bộ ô
+   * nhập (số thực kiểm, nguyên nhân giải trình, ghi chú xử lý) và ẩn/disable
+   * nút Lưu, Gửi duyệt, Duyệt, Hủy.
+   */
+  const docLocked =
+    !!selected?.doc &&
+    selected.doc.status !== "IN_PROGRESS" &&
+    selected.doc.status !== "PENDING_APPROVAL";
+
+  /**
+   * BA 2026-12-06 (V2.9 - fix "duyệt phải qua 2 bước"): người có quyền
+   * duyệt (stocktake:approve) được duyệt THẲNG đợt đang kiểm kê, không
+   * bắt buộc bấm "Gửi duyệt" trước ở một tab khác. BE xử lý chuyển
+   * IN_PROGRESS -> PENDING_APPROVAL -> APPROVED trong cùng transaction.
+   */
+  const canApproveSelected =
+    !!selected?.doc &&
+    (selected.doc.status === "PENDING_APPROVAL" ||
+      selected.doc.status === "IN_PROGRESS");
+
+  /**
+   * BA 2026-12-06 (V2.12): đợt đang xem đã được duyệt -> nút "Duyệt chênh lệch"
+   * hiển thị dạng mờ/khóa với nhãn "Đã duyệt" (tránh bấm nhầm 2 lần).
+   */
+  const approvedSelected = selected?.doc?.status === "APPROVED";
 
   useEffect(() => {
     setSelectedId((prev) => {
@@ -1621,12 +1715,56 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
     }
     setBusy(true);
     try {
+      // BA 2026-12-06 (V2.9 - fix "duyệt phải qua 2 bước"): nếu đợt đang
+      // IN_PROGRESS thì gửi duyệt luôn trước khi duyệt, để người dùng chỉ
+      // cần 1 lần bấm "Duyệt chênh lệch" ngay tại màn chênh lệch. Backend
+      // cũng tự xử lý được (approve nhận IN_PROGRESS) nên đây là lớp an toàn
+      // cho FE cũ / client khác -> hành vi luôn nhất quán.
+      if (doc.status === "IN_PROGRESS") {
+        await submitStocktake(doc.id);
+      }
       await approveStocktake(doc.id);
-      message.success(`Đã duyệt đợt ${doc.stockTakeNumber}. Kiểm kê không làm thay đổi tồn kho.`);
+      // BA 2026-12-06 (V3): duyệt đã GHI BÚT TOÁN ĐIỀU CHỈNH vào sổ kho ->
+      // tồn kho, thẻ kho, nhật ký và dashboard phải tự tươi (dùng chung kênh
+      // realtime với phiếu nhập/xuất, không thêm API).
+      notifyInventoryChanged("outbound-changed");
+      // BA 2026-12-06 (V2.12): báo rõ bằng BẢNG THÔNG BÁO 20s (có nút tắt)
+      // thay cho toast 3s của antd — kế toán cần đọc được tồn đã ghi sổ.
+      const diffLines = (doc.lines ?? []).filter(
+        (l) =>
+          l.isCounted &&
+          l.actualQuantity !== null &&
+          Number(l.actualQuantity) !== Number(l.systemQuantity),
+      );
+      const up = diffLines.filter(
+        (l) => Number(l.actualQuantity ?? 0) > Number(l.systemQuantity),
+      ).length;
+      const down = diffLines.length - up;
+      setNotice({
+        open: true,
+        kind: "success",
+        title: `Đã duyệt chênh lệch đợt ${doc.stockTakeNumber}`,
+        body:
+          `Đợt kiểm kê đã được chốt và bút toán điều chỉnh đã ghi sổ kho theo số thực kiểm.\n` +
+          `Tồn hệ thống được cập nhật bằng số thực kiểm của ${diffLines.length} dòng chênh lệch` +
+          (up || down
+            ? ` (${up} dòng tăng, ${down} dòng giảm).`
+            : "."),
+        hint:
+          "Tồn kho, thẻ kho, nhật ký và báo cáo đã được cập nhật. Mỗi dòng bút toán truy ngược được về phiếu kiểm kê gốc.",
+      });
       await refreshActive(doc.id);
+      await refreshDocs();
     } catch (err) {
       const parsed = stocktakeErrorMessage(err);
       if (parsed.status === 403) message.error("Bạn không có quyền duyệt.");
+      else if (parsed.code === "INSUFFICIENT_STOCK")
+        message.error(
+          parsed.message ||
+            "Không thể duyệt: tồn hiện tại không đủ để ghi bút toán điều chỉnh (đã xuất sau lúc kiểm kê).",
+        );
+      else if (parsed.code === "DISCREPANCY_REASON_REQUIRED")
+        message.error("Cần lý do cho từng chênh lệch trước khi duyệt.");
       else message.error(parsed.message);
     } finally {
       setBusy(false);
@@ -1649,9 +1787,37 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
   return (
     <>
       <StocktakeSteps />
+      {/* BA 2026-12-06 (V2.12): bảng thông báo kết quả duyệt (20s, có nút ✕
+          và nút "Đã hiểu"). Không gọi API, chỉ là lớp hiển thị. */}
+      <ApproveResultNotice notice={notice} onClose={closeNotice} />
       <PageHeading
         title="Chênh lệch kiểm kê"
-        subtitle="Kế toán kho giải trình; Kế toán tổng hợp duyệt chênh lệch — kiểm kê không tự điều chỉnh tồn"
+        subtitle="Kế toán kho giải trình; Kế toán tổng hợp duyệt chênh lệch — duyệt sẽ ghi bút toán điều chỉnh vào sổ kho"
+        action={
+          // BA 2026-12-06 (V2.7): badge trạng thái đợt thống nhất ở mọi màn con.
+          selected?.doc ? (
+            <StatusPill
+              text={
+                selected.doc.status === "APPROVED"
+                  ? "Đã chốt"
+                  : selected.doc.status === "PENDING_APPROVAL"
+                    ? "Chờ duyệt"
+                    : selected.doc.status === "CANCELLED"
+                      ? "Đã hủy"
+                      : "Đang kiểm kê"
+              }
+              type={
+                selected.doc.status === "APPROVED"
+                  ? "green"
+                  : selected.doc.status === "PENDING_APPROVAL"
+                    ? "orange"
+                    : selected.doc.status === "CANCELLED"
+                      ? "gray"
+                      : "blue"
+              }
+            />
+          ) : undefined
+        }
       />
 
       {backendFailed ? (
@@ -1676,13 +1842,13 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
           showIcon
           message={
             selected.doc.status === "APPROVED"
-              ? `Đợt ${selected.doc.stockTakeNumber} đã duyệt — số liệu đã chốt, không tự đổi tồn kho.`
+              ? `Đợt ${selected.doc.stockTakeNumber} đã duyệt — bút toán điều chỉnh đã ghi sổ, tồn hệ thống đã cập nhật theo số thực kiểm.`
               : selected.doc.status === "PENDING_APPROVAL"
                 ? access.canAdjust
-                  ? `Đợt ${selected.doc.stockTakeNumber} đang chờ bạn duyệt: kiểm tra lý do rồi bấm “Duyệt chênh lệch”.`
+                  ? `Đợt ${selected.doc.stockTakeNumber} đang chờ bạn duyệt: kiểm tra lý do rồi bấm “Duyệt chênh lệch”. Duyệt sẽ ghi bút toán điều chỉnh vào sổ kho.`
                   : `Đợt ${selected.doc.stockTakeNumber} đã gửi duyệt, đang chờ Kế toán tổng hợp duyệt. Vui lòng chờ.`
                 : access.canAdjust
-                  ? `Đợt ${selected.doc.stockTakeNumber} đang kiểm kê — Kế toán kho nhập đủ 100% thực kiểm ở bước 2 rồi Gửi duyệt, sau đó bạn duyệt tại đây.`
+                  ? `Đợt ${selected.doc.stockTakeNumber} đang kiểm kê — bạn có thể duyệt thẳng tại đây, hệ thống sẽ tự ghi mốc gửi duyệt rồi chốt và ghi bút toán điều chỉnh vào sổ kho. Nếu Kế toán kho đang nhập liệu, hãy chờ họ gửi duyệt.`
                   : `Đợt ${selected.doc.stockTakeNumber} đang kiểm kê — hãy nhập đủ 100% thực kiểm ở bước 2 rồi bấm “Gửi duyệt”. Nút “Duyệt chênh lệch” chỉ mở sau khi gửi duyệt.`
           }
           style={{ marginBottom: 12 }}
@@ -1717,7 +1883,10 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
                     <small>{item.lot}</small>
                   </div>
 
-                  <b>{item.counted - (item.asia ?? 0)}</b>
+                  <b>
+                    {/* BA 2026-12-06: chưa có file Asia -> không hiện lệch giả. */}
+                    {item.asia === null ? "—" : item.counted - item.asia}
+                  </b>
                 </button>
               ))
             )}
@@ -1735,33 +1904,56 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
                   <h2>{selected.name}</h2>
                 </div>
 
+                {/* BA 2026-12-06 (V2.8 - fix "không duyệt được"): badge hiển thị
+                    TRẠNG THÁI THẬT của đợt. Trước đây dùng `selected.status`
+                    ("Chờ giải trình") cho MỌI đợt chưa duyệt -> người dùng
+                    tưởng đợt đã gửi duyệt trong khi thực tế vẫn IN_PROGRESS,
+                    nên nút "Duyệt chênh lệch" không bật và tưởng lỗi. */}
                 <StatusPill
                   text={
-                    selected.status === "pending"
-                      ? "Chờ giải trình"
-                      : selected.status === "recount"
-                        ? "Yêu cầu kiểm lại"
-                        : "Đã điều chỉnh"
+                    selected.doc?.status === "APPROVED"
+                      ? "Đã chốt"
+                      : selected.doc?.status === "PENDING_APPROVAL"
+                        ? "Chờ duyệt"
+                        : selected.doc?.status === "CANCELLED"
+                          ? "Đã hủy"
+                          : selected.doc?.status === "IN_PROGRESS"
+                            ? "Đang kiểm kê"
+                            : selected.status === "recount"
+                              ? "Yêu cầu kiểm lại"
+                              : "Chờ giải trình"
                   }
                   type={
-                    selected.status === "pending"
-                      ? "orange"
-                      : selected.status === "recount"
-                        ? "blue"
-                        : "green"
+                    selected.doc?.status === "APPROVED"
+                      ? "green"
+                      : selected.doc?.status === "PENDING_APPROVAL"
+                        ? "orange"
+                        : selected.doc?.status === "CANCELLED"
+                          ? "gray"
+                          : selected.doc?.status === "IN_PROGRESS"
+                            ? "blue"
+                            : selected.status === "recount"
+                              ? "blue"
+                              : "orange"
                   }
                 />
               </div>
 
               <div className="st-difference-stats">
                 {[
-                  { label: "Tồn Asia", value: formatViQty(selected.asia) },
+                  {
+                    label: "Tồn Asia",
+                    // BA 2026-12-06: chưa có file Asia -> hiện rõ "Chưa có file",
+                    // không dùng 0 (sẽ sinh lệch giả).
+                    value: selected.asia === null ? "Chưa có file" : formatViQty(selected.asia),
+                  },
                   { label: "Tồn hệ thống", value: formatViQty(selected.web) },
                   { label: "Thực kiểm", value: formatViQty(selected.counted) },
                   {
                     label: "Lệch với Asia",
                     value: (() => {
-                      const v = selected.counted - (selected.asia ?? 0);
+                      if (selected.asia === null) return "Chưa có file";
+                      const v = selected.counted - selected.asia;
                       return v > 0 ? `+${formatViQty(v)}` : v < 0 ? `−${formatViQty(Math.abs(v))}` : "0";
                     })(),
                   },
@@ -1802,11 +1994,22 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
                   rows={3}
                   value={reason}
                   maxLength={1000}
-                  disabled={!access.canExplain && !access.canAdjust}
+                  // BA 2026-12-06 (V2.6): đợt đã gửi duyệt / đã duyệt / đã hủy
+                  // -> KHOÁ ô giải trình. Trước đây chỉ kiểm tra quyền nên
+                  // kế toán vẫn sửa được nguyên nhân của đợt đã chốt.
+                  disabled={
+                    (!access.canExplain && !access.canAdjust) ||
+                    docLocked ||
+                    selected.status === "adjusted"
+                  }
                   onChange={(event) =>
                     setReason(event.target.value)
                   }
-                  placeholder="Nhập nguyên nhân chênh lệch..."
+                  placeholder={
+                    docLocked
+                      ? "Đợt đã khóa, không sửa được nguyên nhân"
+                      : "Nhập nguyên nhân chênh lệch..."
+                  }
                 />
 
                 <label htmlFor="st-handling-note">
@@ -1818,25 +2021,37 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
                   rows={3}
                   value={handlingNote}
                   maxLength={1000}
-                  disabled={!access.canAdjust}
+                  disabled={!access.canAdjust || docLocked}
                   onChange={(event) =>
                     setHandlingNote(event.target.value)
                   }
-                  placeholder="Nhập nội dung xử lý hoặc yêu cầu kiểm lại..."
+                  placeholder={
+                    docLocked
+                      ? "Đợt đã khóa, không sửa được ghi chú"
+                      : "Nhập nội dung xử lý hoặc yêu cầu kiểm lại..."
+                  }
                 />
 
                 <div className="st-difference-notice">
                   <InfoCircleOutlined />
                   <span>
-                    Kiểm kê không làm thay đổi tồn kho. Duyệt để chốt số liệu đợt và ghi người, ngày duyệt.
+                    {/* BA 2026-12-06 (V3): quyết định mới — duyệt chênh lệch
+                        GHI BÚT TOÁN ĐIỀU CHỈNH để tồn hệ thống bằng số thực
+                        kiểm. Thay đổi này thay thế ghi chú cũ "kiểm kê không làm
+                        thay đổi tồn kho". */}
+                    Duyệt chênh lệch sẽ ghi bút toán điều chỉnh vào sổ kho: tồn hệ thống được cập nhật theo số thực kiểm (delta so với tồn lúc đếm). Mỗi dòng bút toán truy ngược được về phiếu kiểm kê gốc.
                   </span>
                 </div>
               </div>
 
               <div className="st-difference-actions">
-                {/* Kho gửi duyệt, Tổng hợp duyệt: chỉ hiện Gửi duyệt khi đợt còn IN_PROGRESS và người xem không có quyền duyệt.
-                    Gửi duyệt chính thực hiện ở bước 2 (Thực hiện kiểm kê). Đợt PENDING/APPROVED thì ẩn hẳn, tránh nút mờ gây rối. */}
-                {selected?.doc?.status === "IN_PROGRESS" && !access.canAdjust && (
+                {/* BA 2026-12-06 (V2.8 - fix "không duyệt được"): nút Gửi duyệt
+                    hiện cho MỌI người có quyền `stocktake:manage` khi đợt còn
+                    IN_PROGRESS. Trước đây điều kiện `&& !access.canAdjust` khiến
+                    Kế toán tổng hợp (có cả manage + approve) KHÔNG thấy nút Gửi
+                    duyệt ở bước 3 -> không có đường gửi duyệt -> nút "Duyệt
+                    chênh lệch" mãi không bật. Đợt PENDING/APPROVED thì ẩn hẳn. */}
+                {selected?.doc?.status === "IN_PROGRESS" && (
                   <Button
                     disabled={
                       !selected?.doc ||
@@ -1862,28 +2077,46 @@ function StocktakeDifferences({ data, access, docs, activeDoc, backendNotice, re
                   </Button>
                 )}
 
-                <Button
-                  type="primary"
-                  disabled={
-                    !selected?.doc ||
-                    busy ||
-                    !access.canAdjust ||
-                    selected.doc.status !== "PENDING_APPROVAL"
-                  }
-                  loading={busy}
-                  onClick={() =>
-                    selected?.doc && void approveDoc(selected.doc)
-                  }
-                  title={
-                    !access.canAdjust
-                      ? "Chỉ Kế toán tổng hợp được duyệt"
-                      : selected?.doc?.status !== "PENDING_APPROVAL"
-                        ? "Chỉ duyệt khi đợt đã gửi duyệt"
-                        : "Duyệt để chốt số liệu đợt kiểm kê"
-                  }
-                >
-                  Duyệt chênh lệch
-                </Button>
+                {/* BA 2026-12-06 (V2.12): sau khi duyệt xong nút phải LÀM MỜ
+                    (disabled + mờ chữ) và đổi nhãn "Đã duyệt" để kế toán
+                    không bấm nhầm lần 2. `approvedSelected` = đợt đang xem đã
+                    APPROVED. Vẫn giữ `canApproveSelected` trong điều kiện disable
+                    để không đổi hành vi quyền/luồng cũ. */}
+                {approvedSelected ? (
+                  <Button
+                    disabled
+                    className="st-approve-done"
+                    style={{ opacity: 0.55 }}
+                    title="Đợt kiểm kê đã được duyệt — bút toán điều chỉnh đã ghi sổ kho"
+                  >
+                    Đã duyệt
+                  </Button>
+                ) : (
+                  <Button
+                    type="primary"
+                    disabled={
+                      !selected?.doc ||
+                      busy ||
+                      !access.canAdjust ||
+                      !canApproveSelected
+                    }
+                    loading={busy}
+                    onClick={() =>
+                      selected?.doc && void approveDoc(selected.doc)
+                    }
+                    title={
+                      !access.canAdjust
+                        ? "Chỉ Kế toán tổng hợp được duyệt"
+                        : !canApproveSelected
+                          ? "Chỉ duyệt khi đợt đang kiểm kê hoặc đã gửi duyệt"
+                          : selected?.doc?.status === "IN_PROGRESS"
+                            ? "Duyệt thẳng: hệ thống tự ghi mốc gửi duyệt rồi chốt, ghi bút toán điều chỉnh tồn kho theo số thực kiểm"
+                            : "Duyệt để chốt số liệu đợt kiểm kê"
+                    }
+                  >
+                    Duyệt chênh lệch
+                  </Button>
+                )}
               </div>
             </>
           )}
@@ -1954,15 +2187,45 @@ export default function Stocktake() {
       setData(result);
       await refreshDocs();
       const batchParam = new URLSearchParams(location.search).get("batch");
-      if (
-        batchParam &&
-        (location.pathname.startsWith("/stocktake/count") ||
-          location.pathname.startsWith("/stocktake/discrepancies")) &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchParam)
-      ) {
+      const isChildScreen =
+        location.pathname.startsWith("/stocktake/count") ||
+        location.pathname.startsWith("/stocktake/discrepancies");
+      const isUuid = (value: string | null) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          value ?? "",
+        );
+
+      if (batchParam && isChildScreen && isUuid(batchParam)) {
+        // Co ?batch=<uuid> -> tai chi tiet dot do (co du `lines`).
         try {
           const doc = await fetchStocktake(batchParam);
           setActiveDoc(doc);
+        } catch {
+          setActiveDoc(null);
+        }
+      } else if (isChildScreen) {
+        // BA 2026-12-06 (V1.1/V1.2): mo thang /stocktake/count hoac
+        // /stocktake/discrepancies (ke ca F5 / copy link) chua co ?batch ->
+        // tu chon dot DANG MO gan nhat va nap URL de nguoi dung thay dung
+        // dot, tranh roi ve "docs[0]" (dot moi nhat) hoac man trang.
+        try {
+          const page = await fetchStocktakes(1, 50);
+          const candidates = page.items.filter(
+            (doc) =>
+              doc.status === "IN_PROGRESS" || doc.status === "PENDING_APPROVAL",
+          );
+          const target = candidates[0] ?? page.items[0];
+          if (target) {
+            const doc = await fetchStocktake(target.id);
+            setActiveDoc(doc);
+            // Ghi ?batch vao URL (replace) de F5 / copy link giu nguyen dot.
+            navigate(
+              `${location.pathname}?batch=${encodeURIComponent(doc.id)}`,
+              { replace: true },
+            );
+          } else {
+            setActiveDoc(null);
+          }
         } catch {
           setActiveDoc(null);
         }
