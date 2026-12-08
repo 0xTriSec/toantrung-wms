@@ -18,6 +18,16 @@ import {
 } from './aiReportService';
 import { postAiLowStock, postAiReport, postAiReusable } from './aiService';
 import {
+  filterByKeyword,
+  filterByMaterial,
+  filterByWarehouse,
+  thresholdSourceColor,
+  thresholdSourceLabel,
+  toWarehouseOptions,
+  type WarehouseOption,
+} from './warehouseThreshold';
+import { fetchWarehouses } from '../stock-report/stockReportApi';
+import {
   Alert,
   Button,
   Card,
@@ -97,6 +107,8 @@ export default function AiReportPage() {
   const [materialCode, setMaterialCode] = useState('');
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined);
+  // H3 (câu 40): danh sách kho để chọn (thay vì gõ tay) + kho đang chọn.
+  const [warehouses, setWarehouses] = useState<WarehouseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string>('');
@@ -130,6 +142,25 @@ export default function AiReportPage() {
     if (tab === 'lowstock' && restock?.window) return `Cửa sổ quan sát ${restock.window.from} → ${restock.window.to} · ${restock.window.monthsObserved} tháng`;
     return `${from?.format('YYYY-MM-DD') ?? ''} → ${to?.format('YYYY-MM-DD') ?? ''}`;
   }, [tab, restock, from, to]);
+
+  /**
+   * H3 (câu 40): nạp danh sách kho để có ô chọn kho (thay vì gõ tay).
+   * Lỗi không chặn trang — bộ lọc vẫn gõ tay được.
+   */
+  const loadWarehouses = useCallback(async () => {
+    try {
+      const rows = await fetchWarehouses();
+      setWarehouses(
+        rows.map((w) => ({
+          warehouseCode: w.warehouseCode,
+          warehouseName: w.warehouseName,
+          warehouseType: w.warehouseType,
+        })),
+      );
+    } catch {
+      setWarehouses([]);
+    }
+  }, []);
 
   const loadPeriod = useCallback(async () => {
     setLoading(true); setError(null);
@@ -217,6 +248,12 @@ export default function AiReportPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, periodPage, reusePage, activityPage, activityEntity, activityAction]);
 
+  // H3 (câu 40): nạp danh sách kho MỘT LẦN khi mở trang (dùng cho ô chọn
+  // kho ở tab cảnh báo tồn thấp). Lỗi -> bỏ qua, người dùng vẫn gõ tay.
+  useEffect(() => {
+    void loadWarehouses();
+  }, [loadWarehouses]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       if (tab === 'lowstock') return; // lọc client, không fetch lại -> hết nháy
@@ -229,10 +266,10 @@ export default function AiReportPage() {
   }, [keyword, warehouseCode, materialCode, from, to]);
 
   // Lọc client cho tab gợi ý nhập: bấm KPI / gõ tìm kiếm không gọi API, không unmount -> mượt, không nháy.
+  // H3 (câu 40): dùng helper chung để lọc THEO KHO / theo mã / theo từ khoá.
   const restockFiltered = useMemo(() => {
     const items = restock?.items ?? [];
-    const kw = keyword.trim().toLowerCase();
-    return items.filter((r) => {
+    const byStatus = items.filter((r) => {
       if (statusFilter && statusFilter !== '__watch') {
         if (!String(r.status ?? '').includes(statusFilter)) return false;
       }
@@ -240,18 +277,11 @@ export default function AiReportPage() {
         const s = String(r.status ?? '');
         if (s.includes('HẾT HÀNG') || s.includes('Dưới ngưỡng') || s.includes('Sắp chạm') || s.includes('An toàn') || s.includes('Thu hồi')) return false;
       }
-      if (kw) {
-        const hay = `${r.warehouseCode ?? ''} ${r.materialCode ?? ''} ${r.materialName ?? ''}`.toLowerCase();
-        if (!hay.includes(kw)) return false;
-      }
-      if (warehouseCode.trim()) {
-        if (!String(r.warehouseCode ?? '').toUpperCase().includes(warehouseCode.trim().toUpperCase())) return false;
-      }
-      if (materialCode.trim()) {
-        if (!String(r.materialCode ?? '').toUpperCase().includes(materialCode.trim().toUpperCase())) return false;
-      }
       return true;
     });
+    const byWarehouse = filterByWarehouse(byStatus, warehouseCode);
+    const byMaterial = filterByMaterial(byWarehouse, materialCode);
+    return filterByKeyword(byMaterial, keyword);
   }, [restock, statusFilter, keyword, warehouseCode, materialCode]);
 
   const restockPaged = useMemo(() => {
@@ -358,6 +388,14 @@ export default function AiReportPage() {
     { title: 'Ngưỡng', dataIndex: 'threshold', key: 'threshold', align: 'right', width: 90, render: fmtN },
     { title: 'Thiếu', dataIndex: 'shortage', key: 'shortage', align: 'right', width: 90, render: fmtN },
     { title: 'Tình trạng', dataIndex: 'status', key: 'status', width: 220, render: (v: string) => statusTag(v) },
+    {
+      // H3 (câu 40): cho biết ngưỡng đang dùng lấy từ đâu — riêng theo kho,
+      // chung theo mã, hay công thức BA.
+      title: 'Nguồn ngưỡng', dataIndex: 'thresholdSource', key: 'thresholdSource', width: 150,
+      render: (v: string | undefined) => (
+        <Tag color={thresholdSourceColor(v)}>{thresholdSourceLabel(v)}</Tag>
+      ),
+    },
     {
       title: 'Thao tác', key: 'act', width: 130, fixed: 'right' as const,
       render: (_, r) => (
@@ -486,8 +524,23 @@ export default function AiReportPage() {
           {(tab === 'lowstock' || tab === 'reusable') && (
             <>
               <Col xs={12} md={7}>
-                <div style={labelStyle}>Kho (ví dụ KCTY)</div>
-                <Input value={warehouseCode} onChange={(e) => setWarehouseCode(e.target.value)} placeholder="Lọc theo mã kho, ví dụ KCTY" style={ctrlStyle} aria-label="Kho" allowClear />
+                {/*
+                  H3 (câu 40): chọn KHO từ danh sách thật (kể cả kho thu hồi)
+                  — mỗi kho một ngưỡng riêng. Vẫn gõ tay được nếu API kho lỗi.
+                */}
+                <div style={labelStyle}>Kho</div>
+                <Select
+                  value={warehouseCode || undefined}
+                  onChange={(value) => setWarehouseCode(String(value ?? ''))}
+                  placeholder="Tất cả kho"
+                  style={ctrlStyle}
+                  aria-label="Kho"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  options={toWarehouseOptions(warehouses)}
+                  notFoundContent="Chưa tải được danh sách kho — có thể gõ mã kho"
+                />
               </Col>
               <Col xs={12} md={7}>
                 <div style={labelStyle}>Mã vật tư</div>
@@ -599,6 +652,14 @@ export default function AiReportPage() {
               <Descriptions.Item label="Cửa sổ quan sát">{restock.window ? `${restock.window.from} → ${restock.window.to}` : '—'}</Descriptions.Item>
               <Descriptions.Item label="Số tháng quan sát">{restock.window?.monthsObserved ?? '—'}</Descriptions.Item>
               <Descriptions.Item label="Công thức ngưỡng" span={2}>TB xuất/tháng = Tổng xuất ÷ số tháng · Ngưỡng = MAX(1, CEIL(TB × tháng dự phòng))</Descriptions.Item>
+              {/*
+                H3 (câu 40): ngưỡng có thể khác nhau giữa các kho. Cột "Nguồn
+                ngưỡng" trong bảng cho biết dòng này đang dùng ngưỡng riêng của
+                kho hay ngưỡng chung theo mã.
+              */}
+              <Descriptions.Item label="Nguồn ngưỡng" span={2}>
+                Ngưỡng riêng theo kho (ưu tiên) → ngưỡng chung theo mã → công thức BA A–H
+              </Descriptions.Item>
             </Descriptions>
             <Row gutter={[12, 12]} style={{ marginBottom: 4 }}>
               <Col xs={24} md={8}>

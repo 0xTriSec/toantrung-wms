@@ -37,6 +37,13 @@ export interface RestockItem {
   shortage: string;
   status: string;
   actualCountDate: string | null;
+  /**
+   * H3 (BA 2026-12-06, câu 40): nguồn của ngưỡng đã dùng.
+   * - `WAREHOUSE` : ngưỡng riêng của đúng kho này (bảng `warehouse_thresholds`).
+   * - `MATERIAL`  : ngưỡng chung theo mã (bảng `material_thresholds` của GĐ4).
+   * - `COMPUTED`  : không có ngưỡng trong DB -> dùng công thức BA A–H.
+   */
+  thresholdSource?: 'WAREHOUSE' | 'MATERIAL' | 'COMPUTED';
 }
 
 export interface RestockResponse {

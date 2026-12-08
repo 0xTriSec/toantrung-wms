@@ -165,6 +165,17 @@ export interface LowStockAlertItem {
   status: string;
   /** Ngay thuc kiem gan nhat (ISO) khi dung nguon thuc kiem; null khi dung ton so. */
   actualCountDate?: string | null;
+  /**
+   * H3 (câu 40): nguồn ngưỡng đã dùng cho dòng cảnh báo này.
+   * - 'WAREHOUSE': ngưỡng riêng theo kho (`warehouse_thresholds`).
+   * - 'MATERIAL': ngưỡng chung theo mã vật tư (`material_thresholds`).
+   * - 'COMPUTED': công thức A–H của BA.
+   */
+  thresholdSource?: 'WAREHOUSE' | 'MATERIAL' | 'COMPUTED';
+  /** Nhóm ngưỡng A–H lấy từ DB (có thể khác nhóm tự phân loại). */
+  configuredGroupCode?: string | null;
+  /** Tháng dự phòng lấy từ DB (nếu có). */
+  configuredSafetyMonths?: number | null;
 }
 
 export interface LowStockAlertResult {
