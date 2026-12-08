@@ -8,6 +8,13 @@
 .env.*
 !.env.example
 
+# File scratch cua ky kiem tra (KHONG commit):
+# - e2e*.txt / *-result.txt: log chay test, chua DATABASE_URL that + mat khau DB.
+# - PR_DESCRIPTION*.txt: ban nhap PR tao tay, dung lam tham so.
+e2e*.txt
+*-result.txt
+PR_DESCRIPTION*.txt
+
 # Dependencies and build
 node_modules/
 dist/
@@ -31,6 +38,11 @@ qa/data/*.csv
 # BAO CAO sinh khi chay bai kiem tra doi chieu (khong commit)
 qa/data/threshold-excel-report.json
 qa/data/threshold-excel-recalc.json
+# Thu muc review cua BA (H0 2026-12-06): CHUA DU LIEU THAT cua doanh nghiep —
+# ten khach hang/hop dong (Benh vien 175, Truong Canada...), so ton thuc te, va file
+# .xlsx goc cua BA. KHONG commit (CONTRIBUTING §5 "Khong chua du lieu that").
+# File van nam tren may de doi chieu noi bo, khong dua len repo.
+qa/data/review/
 # File Excel/JSON phuc vu AN DANH HOA so luong (sinh cuc bo, khong commit):
 # chua so luong thay the sinh tu file BA goc de tinh lai bang engine cong thuc.
 qa/data/*.anonymized.xlsx
