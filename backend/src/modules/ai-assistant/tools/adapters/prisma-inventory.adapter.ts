@@ -29,6 +29,11 @@ import {
   monthsObservedForPeriod,
   type StockSourceMode,
 } from '../threshold-rules';
+import {
+  RECOVERY_CONDITION_UNKNOWN,
+  isReusableCondition,
+  normalizeRecoveryCondition,
+} from '../../../../common/recovery-condition';
 
 type TxRow = {
   id: string;
@@ -573,8 +578,13 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
       : [];
     const condMap = new Map<string, any>();
     for (const d of details as any[]) {
-      const c = String(d.materialCondition ?? d.material_condition ?? '');
-      if (c === 'TOT' || c === 'TAI_SU_DUNG' || c === 'GOOD') condMap.set(d.materialCode ?? d.material_code, d);
+      // H4 (BA 2026-12-06, câu 13): CHUẨN DUY NHẤT là `usable|repair|discard`
+      // (DTO `recovery.dto.ts` + `recovery.service.ts` ghi DB đúng 3 giá trị này).
+      // BUG CŨ: adapter lọc `TOT|TAI_SU_DUNG|GOOD` -> KHÔNG mã nào khớp ->
+      // `listReusableRecovered` luôn trả `condition = 'CHUA_QC'`.
+      // Chỉ `usable` là đủ điều kiện tái sử dụng (repair/discard thì không).
+      if (isReusableCondition(d.materialCondition ?? d.material_condition))
+        condMap.set(d.materialCode ?? d.material_code, d);
     }
     return {
       total: useRows.length,
@@ -586,7 +596,10 @@ export class PrismaInventoryAdapter implements AiInventoryPort {
           materialName: r.material?.name ?? r.materialCode,
           warehouseCode: r.warehouse?.warehouseCode ?? '',
           quantity: new Prisma.Decimal(r.closingStock ?? 0).toFixed(3),
-          condition: d ? String(d.materialCondition ?? d.material_condition) : 'CHUA_QC',
+          condition: d
+            ? (normalizeRecoveryCondition(d.materialCondition ?? d.material_condition) ??
+              RECOVERY_CONDITION_UNKNOWN)
+            : RECOVERY_CONDITION_UNKNOWN,
           note: d ? String(d.note ?? '') : '',
         };
       }),

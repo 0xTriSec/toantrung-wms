@@ -3,6 +3,11 @@ import type { CSSProperties } from "react";
 
 import { isQuantityAllowed, quantityErrorMessage } from "../quantity-type";
 import type { OutboundVoucher } from "./OutboundList";
+import {
+  fetchReuseSuggestions,
+  toOutboundLines,
+  type ReuseSuggestion,
+} from "./reuseSuggestions";
 
 /**
  * Form phiếu xuất — chuẩn BE (Giai đoạn 2, P0.1).
@@ -173,6 +178,67 @@ export default function OutboundCreate({
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+
+  // H4 (BA 2026-12-06, câu 15): "Dùng hàng thu hồi" — mở bảng chọn vật tư
+  // thu hồi đủ điều kiện tái sử dụng (tình trạng `usable`).
+  const [reusePanelOpen, setReusePanelOpen] = useState(false);
+  const [reuseItems, setReuseItems] = useState<ReuseSuggestion[]>([]);
+  const [reuseLoading, setReuseLoading] = useState(false);
+  const [reuseError, setReuseError] = useState("");
+  const [reuseSelected, setReuseSelected] = useState<string[]>([]);
+
+  const openReusePanel = async () => {
+    setReusePanelOpen(true);
+    setReuseError("");
+    setReuseLoading(true);
+    try {
+      const items = await fetchReuseSuggestions({ pageSize: 100 });
+      setReuseItems(items);
+      // Mặc định chọn hết — người dùng bỏ bớt được.
+      setReuseSelected(items.map((item) => item.materialCode));
+    } catch (error) {
+      setReuseItems([]);
+      setReuseSelected([]);
+      setReuseError(
+        error instanceof Error
+          ? error.message
+          : "Không tải được danh sách hàng thu hồi."
+      );
+    } finally {
+      setReuseLoading(false);
+    }
+  };
+
+  const toggleReuseItem = (materialCode: string) => {
+    setReuseSelected((current) =>
+      current.includes(materialCode)
+        ? current.filter((code) => code !== materialCode)
+        : [...current, materialCode]
+    );
+  };
+
+  const applyReuseSelection = () => {
+    const chosen = reuseItems.filter((item) =>
+      reuseSelected.includes(item.materialCode)
+    );
+    const nextLines = toOutboundLines(chosen);
+    if (!nextLines.length) {
+      setReuseError("Chưa chọn vật tư nào để dùng.");
+      return;
+    }
+    // Kho xuất = kho thu hồi (nơi đang có hàng) — BA chốt tạo PHIẾU XUẤT RIÊNG
+    // từ kho thu hồi, không đổi cấu trúc phiếu hiện có.
+    const recoveryWarehouse = warehouses.find(
+      (item) => item.code.toUpperCase() === "THUHOI"
+    );
+    if (recoveryWarehouse) setWarehouseId(recoveryWarehouse.id);
+    setLines(nextLines);
+    setReusePanelOpen(false);
+    setReuseError("");
+    setMessage(
+      `Đã điền ${nextLines.length} dòng từ hàng thu hồi. Kiểm tra lại số lượng trước khi lưu nháp.`
+    );
+  };
 
   useEffect(() => {
     if (!warehouseId && warehouses.length) {
@@ -526,16 +592,42 @@ export default function OutboundCreate({
             Danh sách vật tư xuất
           </h2>
 
-          <button
-            type="button"
-            onClick={addLine}
-            style={{
-              ...buttonStyle,
-              color: COLORS.blue,
-            }}
-          >
-            + Thêm vật tư
-          </button>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {/*
+              H4 (BA 2026-12-06, câu 15): "Dùng hàng thu hồi" — mở bảng chọn
+              vật tư thu hồi tình trạng `usable` để điền sẵn dòng phiếu xuất.
+              Người dùng CÓ THỂ bỏ qua (nút không chặn luồng tạo phiếu bình thường).
+            */}
+            <button
+              type="button"
+              onClick={openReusePanel}
+              disabled={isEditing}
+              title={
+                isEditing
+                  ? "Chỉ dùng được khi tạo phiếu mới"
+                  : "Điền dòng từ vật tư thu hồi đủ điều kiện dùng lại"
+              }
+              style={{
+                ...buttonStyle,
+                color: COLORS.green,
+                borderColor: "#86efac",
+                background: "#f0fdf4",
+              }}
+            >
+              ♻ Dùng hàng thu hồi
+            </button>
+
+            <button
+              type="button"
+              onClick={addLine}
+              style={{
+                ...buttonStyle,
+                color: COLORS.blue,
+              }}
+            >
+              + Thêm vật tư
+            </button>
+          </div>
         </div>
 
         <div style={{ overflowX: "auto" }}>
@@ -801,6 +893,239 @@ export default function OutboundCreate({
               : "Lưu nháp"}
         </button>
       </div>
+
+      {/* H4 (BA 2026-12-06, câu 15): BẢNG CHỌN HÀNG THU HỒI ĐỦ ĐIỀU KIỆN TÁI SỬ DỤNG */}
+      {reusePanelOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1600,
+            background: "rgba(15,23,42,0.55)",
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setReusePanelOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reuse-panel-title"
+            style={{
+              background: "#fff",
+              width: "100%",
+              maxWidth: 760,
+              maxHeight: "86vh",
+              display: "flex",
+              flexDirection: "column",
+              borderRadius: 12,
+              boxShadow: "0 20px 50px #0003",
+              overflow: "hidden",
+              color: COLORS.dark,
+            }}
+          >
+            <div
+              style={{
+                padding: "16px 20px",
+                borderBottom: `1px solid ${COLORS.border}`,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <h2
+                  id="reuse-panel-title"
+                  style={{ fontSize: 17, margin: "0 0 4px" }}
+                >
+                  ♻ Dùng hàng thu hồi
+                </h2>
+                <div style={{ fontSize: 12, color: "#58728d" }}>
+                  Chỉ hiển thị vật tư có tình trạng{" "}
+                  <strong>usable</strong> (đủ điều kiện tái sử dụng). Bỏ chọn
+                  mã không cần dùng.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReusePanelOpen(false)}
+                aria-label="Đóng"
+                style={{
+                  ...buttonStyle,
+                  background: "#fff",
+                  borderColor: COLORS.border,
+                  color: "#58728d",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ padding: "12px 20px", overflow: "auto", flex: 1 }}>
+              {reuseError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: 11,
+                    marginBottom: 12,
+                    border: "1px solid #fecaca",
+                    background: "#fef2f2",
+                    color: "#b91c1c",
+                    borderRadius: 7,
+                    fontSize: 13,
+                  }}
+                >
+                  {reuseError}
+                </div>
+              )}
+
+              {reuseLoading && (
+                <div style={{ padding: 20, textAlign: "center", color: "#58728d" }}>
+                  Đang tải danh sách hàng thu hồi...
+                </div>
+              )}
+
+              {!reuseLoading && !reuseItems.length && !reuseError && (
+                <div style={{ padding: 20, textAlign: "center", color: "#58728d" }}>
+                  Không có vật tư thu hồi nào đủ điều kiện tái sử dụng.
+                </div>
+              )}
+
+              {!reuseLoading && reuseItems.length > 0 && (
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr>
+                      <th
+                        style={{
+                          padding: 9,
+                          textAlign: "left",
+                          fontSize: 11,
+                          color: "#58728d",
+                          borderBottom: `1px solid ${COLORS.border}`,
+                        }}
+                      >
+                        CHỌN
+                      </th>
+                      <th
+                        style={{
+                          padding: 9,
+                          textAlign: "left",
+                          fontSize: 11,
+                          color: "#58728d",
+                          borderBottom: `1px solid ${COLORS.border}`,
+                        }}
+                      >
+                        MÃ VẬT TƯ
+                      </th>
+                      <th
+                        style={{
+                          padding: 9,
+                          textAlign: "left",
+                          fontSize: 11,
+                          color: "#58728d",
+                          borderBottom: `1px solid ${COLORS.border}`,
+                        }}
+                      >
+                        TÊN
+                      </th>
+                      <th
+                        style={{
+                          padding: 9,
+                          textAlign: "right",
+                          fontSize: 11,
+                          color: "#58728d",
+                          borderBottom: `1px solid ${COLORS.border}`,
+                        }}
+                      >
+                        TỒN THU HỒI
+                      </th>
+                      <th
+                        style={{
+                          padding: 9,
+                          textAlign: "left",
+                          fontSize: 11,
+                          color: "#58728d",
+                          borderBottom: `1px solid ${COLORS.border}`,
+                        }}
+                      >
+                        KHO THU HỒI
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reuseItems.map((item) => (
+                      <tr
+                        key={item.materialCode}
+                        style={{ borderBottom: "1px solid #e9eff5" }}
+                      >
+                        <td style={{ padding: 9 }}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn ${item.materialCode}`}
+                            checked={reuseSelected.includes(item.materialCode)}
+                            onChange={() => toggleReuseItem(item.materialCode)}
+                          />
+                        </td>
+                        <td style={{ padding: 9, fontSize: 12, fontWeight: 700 }}>
+                          {item.materialCode}
+                        </td>
+                        <td style={{ padding: 9, fontSize: 12 }}>{item.materialName ?? "—"}</td>
+                        <td
+                          style={{
+                            padding: 9,
+                            fontSize: 12,
+                            textAlign: "right",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {item.quantity}
+                        </td>
+                        <td style={{ padding: 9, fontSize: 12 }}>{item.warehouseCode ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: "12px 20px",
+                borderTop: `1px solid ${COLORS.border}`,
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setReusePanelOpen(false)}
+                style={buttonStyle}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={applyReuseSelection}
+                disabled={reuseLoading || reuseSelected.length === 0}
+                style={{
+                  ...buttonStyle,
+                  background: COLORS.green,
+                  borderColor: COLORS.green,
+                  color: "#fff",
+                }}
+              >
+                Điền vào phiếu ({reuseSelected.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

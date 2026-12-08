@@ -91,9 +91,11 @@ một dòng vật tư riêng.
 - File `data/PHAN_LOAI_CCDC_THEO_MAU_KIEM_KHO_24.09.xlsx` (sheet `Kho thu hồi`)
   liệt kê vật tư thu hồi kèm **mã ERP `R_*`**, ví dụ `R_P10DIP_1`,
   `R_Q2.5PI_DEMO`, `R_Q2HI_DEMO`.
-- Lỗi đã biết (chưa sửa, thuộc phạm vi H4): điều kiện lọc trong
+- Lỗi đã biết (**đã sửa ở H4**): điều kiện lọc trong
   `listReusableRecovered` so `TOT|TAI_SU_DUNG|GOOD`, trong khi DTO chỉ nhận
-  `usable|repair|discard` → điều kiện không bao giờ khớp.
+  `usable|repair|discard` → điều kiện không bao giờ khớp. Nay đã dùng chung
+  chuẩn `usable|repair|discard` từ `backend/src/common/recovery-condition.ts`
+  cho cả BE và FE; chỉ `usable` là đủ điều kiện tái sử dụng.
 
 ## 6. Việc BA cần làm
 
