@@ -1,5 +1,5 @@
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { exportStockReportExcel } from "./exportExcel";
 import "./report-liquid-glass.css";
@@ -23,6 +23,19 @@ export interface StockReportRow {
   inbound: number;
   outbound: number;
   materialGroup?: string;
+  /** Chuỗi mở đầu chính xác của BE (giữ phần thập phân). */
+  openingRaw?: string;
+  /** Chuỗi nhập chính xác của BE (giữ phần thập phân). */
+  inboundRaw?: string;
+  /** Chuỗi xuất chính xác của BE (giữ phần thập phân). */
+  outboundRaw?: string;
+  /**
+   * BA 2026-12-07: chuỗi tồn cuối CHÍNH XÁC do BE tính (Decimal, 3 chữ số
+   * lẻ). Giữ chuỗi thay vì `number` vì `Number` làm mất phần thập phân
+   * (vd -95.442893 -> -95.443 khi format). `undefined` = BE không trả
+   * (dòng demo / dữ liệu cũ) -> FE tự tính từ opening + inbound - outbound.
+   */
+  closingRaw?: string;
 }
 
 export interface StockReportProps {
@@ -32,6 +45,13 @@ export interface StockReportProps {
   error?: string | null;
   enableFinishedGoods?: boolean;
   onRetry?: () => void;
+  /**
+   * BA 2026-12-07: báo cáo là màn hình "gần realtime" — khi phiếu nhập/xuất
+   * được ghi sổ ở tab khác, báo cáo tự làm mới mà không cần F5.
+   * `refreshToken` đổi -> component gọi `onRefresh` (poll hoặc sự kiện realtime).
+   */
+  refreshToken?: number;
+  onRefresh?: () => void;
 }
 
 type ReportType = "ALL" | ReportCategory;
@@ -48,6 +68,11 @@ interface SummaryRow {
   inbound: number;
   outbound: number;
   closing: number;
+  /** Các số dạng chuỗi chính xác (3 chữ số lẻ) để hiển thị & cộng dồn. */
+  openingText: string;
+  inboundText: string;
+  outboundText: string;
+  closingText: string;
   category: ReportCategory;
   materialGroup: string;
 }
@@ -217,6 +242,141 @@ const reportNames: Record<ReportType, string> = {
 const formatNumber = (value: number) =>
   value.toLocaleString("vi-VN");
 
+/**
+ * BA 2026-12-07: định dạng số thập phân CHÍNH XÁC theo chuỗi BE trả về.
+ *
+ * Vì sao không dùng `Number` + `toLocaleString`?
+ * - BE tính bằng `Decimal` (precision 65) và trả chuỗi, ví dụ
+ *   `-95.442893` (6 chữ số lẻ) cho A200.
+ * - `Number("-95.442893").toLocaleString("vi-VN")` -> `-95,443` vì
+ *   `Intl` mặc định `maximumFractionDigits: 3` -> MẤT phần thập phân,
+ *   số hiển thị KHÔNG khớp số BE, kế toán đối chiếu lệch.
+ * - `Intl.NumberFormat` với `maximumFractionDigits: 3` cũng làm tròn.
+ *
+ * Cách đúng: cộng/tách trên CHỖI THẬP PHÂN dạng chuỗi, rồi format thủ
+ * công theo chuẩn vi-VN (dấu chấm hàng nghìn, dấu phẩy thập phân).
+ *
+ * LƯU Ý: giữ NGUYÊN số chữ số lẻ của dữ liệu (không ép về 3) vì BE có
+ * thể trả 6 chữ số lẻ (A200 = -95.442893). Chuỗi BE là nguồn sự thật.
+ */
+
+/** Quy ước 3 chữ số lẻ — dùng khi cần tạo chuỗi từ số JS (fallback). */
+const DECIMAL_SCALE = 1000;
+
+/**
+ * Tách chuỗi số thập phân thành (dấu, phần nguyên, phần thập phân).
+ * Phần thập phân giữ nguyên độ dài — không làm tròn, không cắt.
+ */
+function parseDecimal(value: string): {
+  sign: number;
+  units: string;
+  frac: string;
+} {
+  const raw = (value ?? "").trim();
+  const match = /^(-)?(\d+)(?:[.,](\d+))?$/.exec(raw);
+  if (!match) return { sign: 1, units: "0", frac: "" };
+  const sign = match[1] ? -1 : 1;
+  const units = match[2].replace(/^0+(?=\d)/, "");
+  const frac = match[3] ?? "";
+  return { sign, units, frac };
+}
+
+/** Độ chính xác (số chữ số lẻ) dùng cho phép tính giữa hai chuỗi. */
+function fracScale(a: string, b: string): number {
+  return Math.max(a.length, b.length);
+}
+
+/**
+ * Cộng hai chuỗi số thập phân, giữ đủ chữ số lẻ để không mất độ chính xác.
+ * Trả về chuỗi chuẩn hóa (phần nguyên không leading zero, phần lẻ giữ nguyên).
+ */
+function addDecimal(a: string, b: string): string {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  const scale = fracScale(left.frac, right.frac);
+  const toUnits = (
+    units: string,
+    frac: string,
+    sign: number,
+  ): number =>
+    sign *
+    (Number(units) * 10 ** scale + Number(frac.padEnd(scale, "0") || "0"));
+  const total =
+    toUnits(left.units, left.frac, left.sign) +
+    toUnits(right.units, right.frac, right.sign);
+  return formatDecimalParts(total, scale);
+}
+
+/** Trừ hai chuỗi số thập phân, giữ đủ chữ số lẻ. */
+function subtractDecimal(a: string, b: string): string {
+  const left = parseDecimal(a);
+  const right = parseDecimal(b);
+  const scale = fracScale(left.frac, right.frac);
+  const toUnits = (
+    units: string,
+    frac: string,
+    sign: number,
+  ): number =>
+    sign *
+    (Number(units) * 10 ** scale + Number(frac.padEnd(scale, "0") || "0"));
+  const total =
+    toUnits(left.units, left.frac, left.sign) -
+    toUnits(right.units, right.frac, right.sign);
+  return formatDecimalParts(total, scale);
+}
+
+/** Chuyển tổng nguyên (đã scale) về chuỗi thập phân chuẩn hóa. */
+function formatDecimalParts(total: number, scale: number): string {
+  const negative = total < 0;
+  const abs = Math.abs(total);
+  const divisor = 10 ** scale;
+  const units = String(Math.floor(abs / divisor));
+  const frac = scale
+    ? String(abs % divisor).padStart(scale, "0")
+    : "";
+  return `${negative ? "-" : ""}${units}${frac ? `.${frac}` : ""}`;
+}
+
+/** Chuỗi số thập phân -> số JS (chỉ dùng để so sánh dấu / sắp xếp). */
+function decimalToNumber(value: string): number {
+  return Number(value.replace(",", ".")) || 0;
+}
+
+/**
+ * Định dạng chuỗi số thập phân theo chuẩn vi-VN:
+ * "105.478" -> "105.478", "-95.442893" -> "-95.442,893", "200.920893" -> "200.920,893".
+ * Giữ đúng phần thập phân của dữ liệu (không làm tròn, không bỏ số 0 thừa).
+ */
+function formatDecimal(value: string): string {
+  const { sign, units, frac } = parseDecimal(value);
+  const grouped = units.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const trimmedFrac = frac.replace(/0+$/, "");
+  const decimalPart = trimmedFrac ? `,${trimmedFrac}` : "";
+  return `${sign < 0 ? "-" : ""}${grouped}${decimalPart}`;
+}
+
+/**
+ * Số dư âm = cảnh báo dữ liệu (tồn cuối < 0). Hiển thị dạng badge đỏ để
+ * kế toán nhận ra ngay mà không phải đọc chữ số. Không ẩn — vẫn hiện con
+ * số để đối chiếu (BA 2026-12-07).
+ */
+const NEGATIVE_THRESHOLD = -0.0000001;
+
+function isNegativeClosing(value: number): boolean {
+  return value < NEGATIVE_THRESHOLD;
+}
+
+/** Chuỗi dấu + cho số âm để kế toán đọc nhanh, ví dụ "-95.442,893". */
+function formatSignedNumber(value: number): string {
+  const text = formatNumber(Math.abs(value));
+  return value < 0 ? `-${text}` : text;
+}
+
+/** Tồn cuối âm theo CHUỖI (không qua Number để không mất phần thập phân). */
+function isNegativeDecimal(value: string): boolean {
+  return parseDecimal(value).sign < 0 && decimalToNumber(value) !== 0;
+}
+
 function getDateRange(
   period: Period,
   year: string,
@@ -259,6 +419,28 @@ function getTotal(
   return rows.reduce((total, row) => total + row[key], 0);
 }
 
+/**
+ * Tổng tồn cuối của nhóm — cộng trên CHUỖI thập phân để giữ đúng phần
+ * lẻ (vd -95.442893 + 9 = -86.442893, không phải -86.443).
+ */
+function getGroupClosingText(rows: SummaryRow[]): string {
+  return rows.reduce(
+    (total, row) => addDecimal(total, row.closingText),
+    "0"
+  );
+}
+
+/** Tổng một cột số của nhóm, cộng trên chuỗi thập phân. */
+function getGroupSumText(
+  rows: SummaryRow[],
+  key: "openingText" | "inboundText" | "outboundText"
+): string {
+  return rows.reduce(
+    (total, row) => addDecimal(total, row[key]),
+    "0"
+  );
+}
+
 export default function StockReport({
   data = [],
   warehouses = defaultWarehouses,
@@ -266,6 +448,8 @@ export default function StockReport({
   error = null,
   enableFinishedGoods = false,
   onRetry,
+  refreshToken = 0,
+  onRefresh,
 }: StockReportProps) {
   const [period, setPeriod] = useState<Period>("YEAR");
   const [year, setYear] = useState("2026");
@@ -288,8 +472,14 @@ export default function StockReport({
     groupMode: "GROUP",
   });
 
-  const [expandedGroups, setExpandedGroups] =
-    useState<string[]>([]);
+  /**
+   * BA 2026-12-07: nhóm mở SẴN (mặc định) — kế toán xem ngay số liệu
+   * không phải bấm thêm 1 nhóm. `null` = "chưa chọn gì" -> mặc định mở
+   * hết; mảng rỗng = đã bấm "Thu gọn tất cả".
+   */
+  const [expandedGroups, setExpandedGroups] = useState<
+    string[] | null
+  >(null);
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -327,6 +517,16 @@ export default function StockReport({
     [data]
   );
 
+  /**
+   * BA 2026-12-07: khi trang báo cáo được yêu cầu làm mới (poll hoặc phiếu
+   * nhập/xuất vừa ghi sổ ở tab khác), gọi `onRefresh` -> trang cha fetch
+   * lại số liệu. Không tự fetch trong component này để giữ 1 nguồn dữ liệu.
+   */
+  useEffect(() => {
+    if (refreshToken === 0) return;
+    onRefresh?.();
+  }, [refreshToken, onRefresh]);
+
   // Áp dụng bộ lọc khi người dùng nhấn nút.
   const applyFilters = () => {
     if (invalidPeriod) return;
@@ -339,7 +539,8 @@ export default function StockReport({
       groupMode,
     });
 
-    setExpandedGroups([]);
+    // Áp dụng bộ lọc mới -> mở lại tất cả nhóm để kế toán thấy ngay số.
+    setExpandedGroups(null);
     setExportError("");
   };
 
@@ -416,6 +617,20 @@ export default function StockReport({
         item.unit,
       ].join("::");
 
+      // Tồn cuối: lấy chuỗi CHÍNH XÁC của BE nếu có; không thì tự tính.
+      const itemOpening =
+        item.openingRaw ?? item.opening.toFixed(DECIMAL_SCALE);
+      const itemInbound =
+        item.inboundRaw ?? item.inbound.toFixed(DECIMAL_SCALE);
+      const itemOutbound =
+        item.outboundRaw ?? item.outbound.toFixed(DECIMAL_SCALE);
+      const itemClosing =
+        item.closingRaw ??
+        subtractDecimal(
+          addDecimal(itemOpening, itemInbound),
+          itemOutbound,
+        );
+
       const existing = map.get(key);
 
       if (existing) {
@@ -423,10 +638,24 @@ export default function StockReport({
         existing.inbound += item.inbound;
         existing.outbound += item.outbound;
 
-        existing.closing =
-          existing.opening +
-          existing.inbound -
-          existing.outbound;
+        // Cộng dồn trên CHUỖI thập phân -> không sai số lẻ.
+        existing.openingText = addDecimal(
+          existing.openingText,
+          itemOpening,
+        );
+        existing.inboundText = addDecimal(
+          existing.inboundText,
+          itemInbound,
+        );
+        existing.outboundText = addDecimal(
+          existing.outboundText,
+          itemOutbound,
+        );
+        existing.closingText = addDecimal(
+          existing.closingText,
+          itemClosing,
+        );
+        existing.closing = decimalToNumber(existing.closingText);
       } else {
         map.set(key, {
           key,
@@ -437,10 +666,11 @@ export default function StockReport({
           opening: item.opening,
           inbound: item.inbound,
           outbound: item.outbound,
-          closing:
-            item.opening +
-            item.inbound -
-            item.outbound,
+          openingText: itemOpening,
+          inboundText: itemInbound,
+          outboundText: itemOutbound,
+          closing: decimalToNumber(itemClosing),
+          closingText: itemClosing,
           category: item.category,
           materialGroup,
         });
@@ -492,6 +722,50 @@ export default function StockReport({
     summaryRows.map((row) => row.code)
   ).size;
 
+  /**
+   * BA 2026-12-07: đếm dòng tồn cuối âm để cảnh báo ngay đầu bảng —
+   * kế toán không phải lướt tìm ô đỏ.
+   */
+  const negativeRows = useMemo(
+    () =>
+      summaryRows.filter((row) => isNegativeClosing(row.closing)),
+    [summaryRows],
+  );
+
+  /**
+   * BA 2026-12-07: nhóm mở sẵn.
+   * - `expandedGroups === null` -> mở tất cả (mặc định).
+   * - `expandedGroups` là mảng -> chỉ mở các nhóm trong mảng.
+   * Từ khóa tìm kiếm luôn mở tất cả (người dùng đang tìm một mã cụ thể).
+   */
+  const isGroupExpanded = (key: string): boolean =>
+    keyword.trim().length > 0 ||
+    expandedGroups === null ||
+    expandedGroups.includes(key);
+
+  const toggleGroup = (key: string) => {
+    setExpandedGroups((previous) => {
+      const current =
+        previous === null
+          ? groupedRows.map((group) => group.key)
+          : previous;
+      return current.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...current, key];
+    });
+  };
+
+  /** Thu gọn / mở tất cả nhóm (nút một chạm cho kế toán). */
+  const allGroupsExpanded =
+    expandedGroups === null ||
+    expandedGroups.length >= groupedRows.length;
+
+  const toggleAllGroups = () => {
+    setExpandedGroups(
+      allGroupsExpanded ? [] : groupedRows.map((group) => group.key),
+    );
+  };
+
   const warehouseLabel =
     applied.warehouse === "ALL"
       ? "Tất cả kho"
@@ -519,7 +793,20 @@ export default function StockReport({
 
     try {
       await exportStockReportExcel({
-        rows: summaryRows,
+        rows: summaryRows.map((row) => ({
+          code: row.code,
+          name: row.name,
+          warehouse: row.warehouse,
+          unit: row.unit,
+          opening: row.opening,
+          inbound: row.inbound,
+          outbound: row.outbound,
+          closing: row.closing,
+          openingText: row.openingText,
+          inboundText: row.inboundText,
+          outboundText: row.outboundText,
+          closingText: row.closingText,
+        })),
         fromDate: applied.from,
         toDate: applied.to,
         warehouseLabel,
@@ -541,15 +828,28 @@ export default function StockReport({
     ...tdStyle,
     textAlign: "right",
     fontVariantNumeric: "tabular-nums",
-    color: value < 0 ? "#b91c1c" : "#355575",
+    color: isNegativeClosing(value) ? "#b91c1c" : "#355575",
+  });
+
+  /**
+   * Ô tồn cuối: số âm -> badge đỏ nổi bật (BA 2026-12-07). Vẫn hiện
+   * đủ con số để đối chiếu, chỉ thêm nền/viền cảnh báo.
+   */
+  const closingCell = (value: number): CSSProperties => ({
+    ...tdStyle,
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+    fontWeight: 700,
+    color: isNegativeClosing(value) ? "#b91c1c" : BLUE,
   });
 
   const renderMaterialRow = (
     row: SummaryRow,
     indent = false
   ) => (
-    <tr key={row.key}>
+    <tr key={row.key} className={indent ? "rpt-row-child" : "rpt-row"}>
       <td
+        className="rpt-cell-code"
         style={{
           ...tdStyle,
           paddingLeft: indent ? 31 : 12,
@@ -572,26 +872,34 @@ export default function StockReport({
       <td style={tdStyle}>{row.unit}</td>
 
       <td style={numberCell(row.opening)}>
-        {formatNumber(row.opening)}
+        {formatDecimal(row.openingText)}
       </td>
 
       <td style={numberCell(row.inbound)}>
-        {formatNumber(row.inbound)}
+        {formatDecimal(row.inboundText)}
       </td>
 
       <td style={numberCell(row.outbound)}>
-        {formatNumber(row.outbound)}
+        {formatDecimal(row.outboundText)}
       </td>
 
-      <td
-        style={{
-          ...numberCell(row.closing),
-          fontWeight: 700,
-          color: row.closing < 0 ? "#b91c1c" : BLUE,
-        }}
-      >
-        {formatNumber(row.closing)}
-      </td>
+      {isNegativeClosing(row.closing) ? (
+        <td
+          className="rpt-cell-closing rpt-cell-negative"
+          style={closingCell(row.closing)}
+        >
+          <span
+            className="rpt-neg-badge"
+            title="Tồn cuối âm — cần kiểm tra lại số liệu"
+          >
+            {formatDecimal(row.closingText)}
+          </span>
+        </td>
+      ) : (
+        <td className="rpt-cell-closing" style={closingCell(row.closing)}>
+          {formatDecimal(row.closingText)}
+        </td>
+      )}
     </tr>
   );
 
@@ -888,7 +1196,8 @@ export default function StockReport({
             className={reportType === tab ? "rpt-tab rpt-tab-active" : "rpt-tab"}
             onClick={() => {
               setReportType(tab);
-              setExpandedGroups([]);
+              // Đổi tab -> mở lại tất cả nhóm của tab mới.
+              setExpandedGroups(null);
             }}
             style={{
               border: "none",
@@ -1024,27 +1333,75 @@ export default function StockReport({
                 </div>
               </div>
 
-              <input
-                type="search"
-                className="rpt-input"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Tìm mã hoặc tên vật tư..."
-                aria-label="Tìm vật tư"
+              <div
+                className="rpt-table-tools"
                 style={{
-                  ...inputStyle,
-                  maxWidth: 285,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  flexWrap: "wrap",
                 }}
-              />
+              >
+                {applied.groupMode === "GROUP" &&
+                  groupedRows.length > 0 && (
+                    <button
+                      type="button"
+                      className="rpt-btn rpt-btn-ghost"
+                      onClick={toggleAllGroups}
+                      aria-label={
+                        allGroupsExpanded
+                          ? "Thu gọn tất cả nhóm"
+                          : "Mở tất cả nhóm"
+                      }
+                    >
+                      {allGroupsExpanded
+                        ? "▴ Thu gọn tất cả"
+                        : "▾ Mở tất cả"}
+                    </button>
+                  )}
+
+                <input
+                  type="search"
+                  className="rpt-input"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Tìm mã hoặc tên vật tư..."
+                  aria-label="Tìm vật tư"
+                  style={{
+                    ...inputStyle,
+                    maxWidth: 285,
+                  }}
+                />
+              </div>
             </div>
 
-            <div style={{ overflowX: "auto" }}>
+            {negativeRows.length > 0 && (
+              <p
+                role="status"
+                className="rpt-warn-strip"
+                style={{
+                  margin: 0,
+                  padding: "9px 15px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                }}
+              >
+                ⚠ {negativeRows.length} dòng có tồn cuối âm — kiểm tra
+                lại số liệu nhập/xuất trước khi dùng để đối chiếu.
+              </p>
+            )}
+
+            <div
+              className="rpt-table-scroll"
+              style={{ overflowX: "auto" }}
+            >
               <table
                 className="rpt-table"
                 style={{
                   width: "100%",
                   minWidth: 900,
-                  borderCollapse: "collapse",
+                  borderCollapse: "separate",
+                  borderSpacing: 0,
                 }}
               >
                 <thead>
@@ -1057,10 +1414,15 @@ export default function StockReport({
                       "NHẬP",
                       "XUẤT",
                       "TỒN CUỐI",
-                    ].map((heading) => (
+                    ].map((heading, index) => (
                       <th
                         key={heading}
                         scope="col"
+                        className={
+                          index === 0
+                            ? "rpt-sticky-col"
+                            : undefined
+                        }
                         style={thStyle}
                       >
                         {heading}
@@ -1080,9 +1442,7 @@ export default function StockReport({
                     // PHÂN LOẠI THEO NHÓM VẬT TƯ:
                     // Hiển thị nhóm và mở rộng từng mã.
                     groupedRows.map((group) => {
-                      const expanded =
-                        keyword.trim().length > 0 ||
-                        expandedGroups.includes(group.key);
+                      const expanded = isGroupExpanded(group.key);
 
                       const units = new Set(
                         group.rows.map((row) => row.unit)
@@ -1090,22 +1450,25 @@ export default function StockReport({
 
                       const mixedUnits = units.size > 1;
 
+                      const groupTotals = {
+                        opening: getTotal(group.rows, "opening"),
+                        inbound: getTotal(group.rows, "inbound"),
+                        outbound: getTotal(group.rows, "outbound"),
+                        closing: getTotal(group.rows, "closing"),
+                      };
+
+                      const groupClosingText =
+                        getGroupClosingText(group.rows);
+
                       return (
                         <Fragment key={group.key}>
-                          <tr style={{ background: "#e9f7fd" }}>
+                          <tr className="rpt-row-group">
                             <td style={tdStyle}>
                               <button
                                 type="button"
+                                className="rpt-group-toggle"
                                 aria-expanded={expanded}
-                                onClick={() =>
-                                  setExpandedGroups((previous) =>
-                                    previous.includes(group.key)
-                                      ? previous.filter(
-                                          (key) => key !== group.key
-                                        )
-                                      : [...previous, group.key]
-                                  )
-                                }
+                                onClick={() => toggleGroup(group.key)}
                                 style={{
                                   border: "none",
                                   background: "transparent",
@@ -1116,7 +1479,12 @@ export default function StockReport({
                                   textAlign: "left",
                                 }}
                               >
-                                {expanded ? "⌄" : "›"}{" "}
+                                <span
+                                  className="rpt-caret"
+                                  aria-hidden="true"
+                                >
+                                  {expanded ? "▾" : "▸"}
+                                </span>{" "}
                                 {group.name}{" "}
                                 <span
                                   style={{
@@ -1144,22 +1512,54 @@ export default function StockReport({
                                 "outbound",
                                 "closing",
                               ] as const
-                            ).map((key) => (
-                              <td
-                                key={key}
-                                style={{
-                                  ...tdStyle,
-                                  fontWeight: 700,
-                                  textAlign: "right",
-                                }}
-                              >
-                                {mixedUnits
-                                  ? "—"
-                                  : formatNumber(
-                                      getTotal(group.rows, key)
-                                    )}
-                              </td>
-                            ))}
+                            ).map((key) => {
+                              const value = groupTotals[key];
+                              const negative =
+                                key === "closing" &&
+                                isNegativeDecimal(groupClosingText);
+
+                              if (negative) {
+                                return (
+                                  <td
+                                    key={key}
+                                    className="rpt-cell-closing rpt-cell-negative"
+                                  >
+                                    <span
+                                      className="rpt-neg-badge"
+                                      title="Tồn cuối âm — cần kiểm tra lại số liệu"
+                                    >
+                                      {formatDecimal(groupClosingText)}
+                                    </span>
+                                  </td>
+                                );
+                              }
+
+                              return (
+                                <td
+                                  key={key}
+                                  style={{
+                                    ...tdStyle,
+                                    fontWeight: 700,
+                                    textAlign: "right",
+                                    fontVariantNumeric:
+                                      "tabular-nums",
+                                  }}
+                                >
+                                  {mixedUnits
+                                    ? "—"
+                                    : formatDecimal(
+                                        getGroupSumText(
+                                          group.rows,
+                                          key === "opening"
+                                            ? "openingText"
+                                            : key === "inbound"
+                                              ? "inboundText"
+                                              : "outboundText",
+                                        ),
+                                      )}
+                                </td>
+                              );
+                            })}
                           </tr>
 
                           {expanded &&
